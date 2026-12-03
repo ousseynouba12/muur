@@ -9,8 +9,10 @@ const twMerge = extendTailwindMerge({
 	extend: {
 		classGroups: {
 			"font-size": [{ text: ["display", "h1", "h2", "h3", "lead", "eyebrow"] }],
-			"text-color": [{ text: ["bestseller"] }],
-			"border-color": [{ border: ["bestseller"] }],
+			"text-color": [{ text: ["bestseller", "hibiscus", "petal", "rose-mist", "warm-white", "warning"] }],
+			"border-color": [{ border: ["bestseller", "hibiscus", "petal"] }],
+			"bg-color": [{ bg: ["hibiscus", "petal", "rose-mist", "warm-white", "warning"] }],
+			rounded: [{ rounded: ["button", "card", "image"] }],
 		},
 	},
 });

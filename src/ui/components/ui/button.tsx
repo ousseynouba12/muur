@@ -9,25 +9,27 @@ import { cn } from "@/lib/utils";
  */
 export const buttonVariants = cva(
 	cn(
-		"inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-button font-medium",
-		"transition-all duration-200",
+		"inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-button font-semibold tracking-[0.01em]",
+		"transition-colors duration-base ease-standard motion-reduce:transition-none",
 		"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 	),
 	{
 		variants: {
 			variant: {
-				default: "hover:bg-primary/90 shadow-xs bg-primary text-primary-foreground",
-				secondary: "hover:bg-secondary/80 bg-secondary text-secondary-foreground",
+				default: "bg-primary text-primary-foreground hover:bg-hibiscus",
+				secondary: "bg-card text-card-foreground hover:bg-accent",
 				"outline-solid":
-					"shadow-xs border border-input bg-background hover:bg-accent hover:text-accent-foreground",
+					"border border-primary/25 bg-transparent text-foreground hover:border-primary hover:bg-card",
 				ghost: "hover:bg-accent hover:text-accent-foreground",
-				destructive: "hover:bg-destructive/90 shadow-xs bg-destructive text-destructive-foreground",
+				destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+				/** On Deep Bissap bands (hero, footer). */
+				inverse: "bg-warm-white text-primary hover:bg-petal",
 			},
 			size: {
-				default: "h-10 px-4 py-2 text-sm",
-				sm: "h-9 px-3 text-sm",
-				lg: "h-14 px-8 text-base",
-				icon: "h-10 w-10 p-0",
+				default: "h-11 px-6 text-sm",
+				sm: "h-9 px-4 text-sm",
+				lg: "h-13 px-8 text-[0.9375rem]",
+				icon: "h-11 w-11 p-0",
 			},
 		},
 		defaultVariants: {

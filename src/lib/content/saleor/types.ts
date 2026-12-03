@@ -11,6 +11,8 @@ type DeepPartial<T> = {
 /** Partial overrides merged onto code defaults — Saleor provider returns this shape only. */
 export type PartialStorefrontContent = {
 	policies?: DeepPartial<StorefrontContent["policies"]>;
+	contact?: DeepPartial<StorefrontContent["contact"]>;
+	payment?: DeepPartial<StorefrontContent["payment"]>;
 	chrome?: DeepPartial<StorefrontContent["chrome"]>;
 	surfaces?: DeepPartial<StorefrontContent["surfaces"]>;
 };

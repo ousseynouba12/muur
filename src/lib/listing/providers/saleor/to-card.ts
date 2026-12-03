@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { ProductListItemFragment } from "@/gql/graphql";
+import { ProductMediaType, type ProductListItemFragment } from "@/gql/graphql";
 import { getColorHex, isColorAttribute, isSizeAttribute } from "@/lib/colors";
 import { sortByOptionLabel } from "@/lib/sizes";
 import { localeConfig, resolveLocaleFromSlug } from "@/config/locale";
@@ -105,7 +105,8 @@ export function toProductCardData(
 			{ width: 1024, url: product.thumbnail?.url },
 		]),
 		imageAlt: product.thumbnail?.alt ?? productName,
-		hoverImage: null,
+		// MURIDEEN: second merchant-ordered photo (ProductListItemExtension.cardMedia).
+		hoverImage: product.cardMedia?.[1]?.type === ProductMediaType.Image ? product.cardMedia[1].url : null,
 		localeBcp47: resolveLocaleFromSlug(locale).bcp47,
 		href: buildStorefrontPath(locale, channel, `/products/${pickTranslatedSlug(product)}`),
 		badge: isSale ? "Sale" : null,

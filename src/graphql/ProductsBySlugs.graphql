@@ -1,0 +1,12 @@
+# MURIDEEN — products by slug (manual "À découvrir" selection, favourites).
+# Channel-scoped: unpublished / hidden products are simply absent from the result.
+query ProductsBySlugs($channel: String!, $languageCode: LanguageCodeEnum!, $slugs: [String!]!, $first: Int!) {
+	products(first: $first, channel: $channel, where: { slug: { oneOf: $slugs } }) {
+		edges {
+			node {
+				...ProductListItem
+				isAvailableForPurchase
+			}
+		}
+	}
+}

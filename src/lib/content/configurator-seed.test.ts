@@ -18,24 +18,26 @@ describe("buildConfiguratorSeedModels", () => {
 		]);
 	});
 
-	it("maps policy numbers from defaults", () => {
-		const [policies] = buildConfiguratorSeedModels(defaultStorefrontContent);
+	it("maps policy numbers", () => {
+		const [policies] = buildConfiguratorSeedModels({
+			...defaultStorefrontContent,
+			policies: { shipping: { freeShippingThreshold: 75 }, returns: { windowDays: 30 } },
+		});
 
 		expect(policies.attributes).toMatchObject({
-			"Free shipping threshold": defaultStorefrontContent.policies.shipping.freeShippingThreshold,
-			"Returns window days": defaultStorefrontContent.policies.returns.windowDays,
+			"Free shipping threshold": 75,
+			"Returns window days": 30,
 		});
 	});
 
-	it("rejects null free-shipping threshold for seed export", () => {
-		expect(() =>
-			buildConfiguratorSeedModels({
-				...defaultStorefrontContent,
-				policies: {
-					...defaultStorefrontContent.policies,
-					shipping: { freeShippingThreshold: null },
-				},
-			}),
-		).toThrow(/freeShippingThreshold is null/);
+	it("omits a null free-shipping threshold from the seed export", () => {
+		const [policies] = buildConfiguratorSeedModels({
+			...defaultStorefrontContent,
+			policies: {
+				...defaultStorefrontContent.policies,
+				shipping: { freeShippingThreshold: null },
+			},
+		});
+		expect(policies.attributes).not.toHaveProperty("Free shipping threshold");
 	});
 });

@@ -2,122 +2,179 @@ import { brandConfig } from "@/config/brand";
 import { STOREFRONT_CONTENT_VERSION, type StorefrontContent } from "@/lib/content/types";
 
 /**
- * Code fallback for all storefront marketing copy.
- * Saleor PageType overrides merge on top when CONTENT_PROVIDER=saleor.
+ * MURIDEEN — code fallback for all storefront editorial copy (French).
  *
- * English SoT for editorial copy — export to Configurator seed: pnpm content:export-seed
+ * This is the typed, centralized content configuration for the initial version.
+ * Saleor Models (CONTENT_PROVIDER=saleor) — and later MURIDEEN Studio — overlay
+ * partials on top of it via `mergeStorefrontContent`; empty values never wipe these.
+ *
+ * Rules:
+ * - Copy only. Brand colours, fonts and layouts are code-owned and never configurable.
+ * - Referenced entities (collections, products) are Saleor slugs; anything unpublished
+ *   or unavailable in the current channel is dropped at render time.
+ * - Unverified facts (phone, e-mail, delivery/returns policies) stay `null` until the
+ *   brand confirms them — the UI hides what is not set.
+ *
+ * Export to Configurator seed after editing: `pnpm content:export-seed`.
  */
 export const defaultStorefrontContent = {
 	version: STOREFRONT_CONTENT_VERSION,
-	// Single source of truth for channel-wide facts. Copy references these via
-	// `{freeShippingThreshold}` / `{returnsWindowDays}` tokens instead of baking the
-	// numbers into strings, so the cart math, announcement, and trust labels never drift.
+	// Channel-wide facts. `null` threshold = no free-shipping programme is advertised
+	// (no progress bar, no "free delivery over" claim) until the brand defines one.
 	policies: {
 		shipping: {
-			freeShippingThreshold: 75,
+			freeShippingThreshold: null,
 		},
 		returns: {
-			windowDays: 30,
+			windowDays: 14,
+		},
+	},
+	contact: {
+		instagram: `https://www.instagram.com/${brandConfig.social.instagram}/`,
+		email: null,
+		pages: {
+			contact: null,
+			delivery: null,
+			returns: null,
+			legal: null,
+			privacy: null,
+		},
+	},
+	// Manual settlement (Senegal launch): orders are placed unpaid, then settled by Wave or
+	// Orange Money outside the site. Numbers, holders and WhatsApp are merchant settings
+	// (Saleor channel metadata — src/lib/merchant-settings), never content defaults.
+	payment: {
+		manualSettlement: {
+			enabled: true,
+			instructions: [],
+			infoMessage: null,
 		},
 	},
 	chrome: {
 		announcementBar: {
+			enabled: true,
 			id: "",
-			message: "Free shipping on orders over {freeShippingThreshold}",
+			// Illustrative message — not a verified delivery policy. Edit or disable before launch.
+			message: "Livraison disponible partout au Sénégal",
 			href: null,
 			linkLabel: null,
-			dismissible: true,
+			dismissible: false,
 		},
 		nav: {
-			allProductsLabel: "All",
-			viewAllLabel: "View all {label}",
+			allProductsLabel: "Tout",
+			viewAllLabel: "Voir tout — {label}",
 		},
 	},
 	surfaces: {
 		homepage: {
 			hero: {
-				heading: "Discover our collection",
-				subheading: brandConfig.tagline,
-				primaryCtaLabel: "Shop all",
+				eyebrow: "La nouvelle collection",
+				heading: "Libre d'être soi.",
+				subheading: "Des silhouettes libres. Une identité affirmée.",
+				primaryCtaLabel: "Découvrir la collection",
+				// Approved editorial photography goes here (see docs/murideen/BRAND-ASSETS.md).
+				backgroundImage: null,
+				mobileImage: null,
+				imageAlt: "",
+				// Saleor collection slug; empty → first featured collection → catalogue.
+				collectionSlug: "",
 			},
+			featuredCollections: {
+				enabled: true,
+				heading: "Nos collections.",
+				ctaLabel: "Tout voir",
+				// Ordered slugs (max 4). Empty → first published collections of the channel.
+				collectionSlugs: [],
+			},
+			featuredProducts: {
+				enabled: true,
+				heading: "À découvrir.",
+				ctaLabel: "Tout voir",
+				mode: "automatic",
+				// Manual selection (max 8), preserved while mode is "automatic".
+				productSlugs: [],
+			},
+			// --- Legacy Paper homepage blocks (kept for Saleor Model compatibility; not rendered) ---
 			featuredCollection: {
-				heading: "Featured products",
+				heading: "À découvrir.",
 				collectionSlug: "featured-products",
 				limit: 8,
 			},
 			categories: {
-				heading: "Shop by category",
+				heading: "Nos catégories",
 			},
 			photoCredits: [],
 			brandStory: {
-				heading: "Our story",
-				paragraphs: [
-					"Tell shoppers who you are and what you stand for.",
-					"Edit this copy in Dashboard → Models → Storefront — Homepage.",
-				],
+				heading: "MURIDEEN",
+				paragraphs: [brandConfig.tagline],
 			},
 			values: {
-				heading: "Why shop with us",
-				columns: [
-					{
-						title: "Quality",
-						text: "Share what makes your products worth choosing.",
-					},
-					{
-						title: "Shipping",
-						text: "Describe how and when orders arrive.",
-					},
-					{
-						title: "Returns",
-						text: "Easy returns within {returnsWindowDays} days.",
-					},
-				],
+				heading: "La maison",
+				columns: [],
 				columnsDesktop: 3,
 			},
 			editorial: {
-				heading: "From the shop",
-				paragraphs: ["Highlight a collection, seasonal story, or campaign — then edit this block in Models."],
+				heading: "La maison",
+				paragraphs: [brandConfig.tagline],
 				imagePosition: "right",
-				ctaLabel: "Explore collections",
+				ctaLabel: "Découvrir les collections",
 				image: null,
 				imageAlt: "",
 			},
 		},
+		about: {
+			eyebrow: "La maison",
+			title: "MURIDEEN by Bousso Sally.",
+			intro: "Une maison de mode féminine contemporaine, née au Sénégal.",
+			// Placeholder structure — replace with the brand's approved texts. No invented biography.
+			paragraphs: [
+				"MURIDEEN imagine des silhouettes libres pour des femmes qui affirment leur identité.",
+				"Chaque création célèbre la féminité, l'élégance et l'authenticité d'une identité africaine contemporaine.",
+			],
+			image: null,
+			imageAlt: "",
+			founder: null,
+		},
+		collections: {
+			title: "Nos collections.",
+			description: "Des histoires de matières, de couleurs et de silhouettes.",
+		},
 		products: {
-			title: "All Products",
-			description: "Browse our full catalog.",
+			title: "Le vestiaire.",
+			description: "Toutes nos créations, à votre rythme.",
 		},
 		cart: {
 			empty: {
-				title: "Your bag is empty",
-				body: "Looks like you haven't added anything to your bag yet.",
-				ctaLabel: "Start Shopping",
+				title: "Votre panier est vide",
+				body: "Prenez le temps de découvrir nos créations.",
+				ctaLabel: "Découvrir le vestiaire",
 			},
 			trust: {
-				freeShippingPrefix: "Free delivery over",
-				returnsLabel: "{returnsWindowDays}-day returns",
+				freeShippingPrefix: "Livraison offerte dès",
+				returnsLabel: "Retours sous {returnsWindowDays} jours",
 			},
 			drawer: {
-				title: "Your Bag",
-				addForFreeShipping: "Add {amount} more for free shipping",
-				freeShippingQualified: "You qualify for free shipping!",
+				title: "Votre panier",
+				addForFreeShipping: "Plus que {amount} pour la livraison offerte",
+				freeShippingQualified: "La livraison vous est offerte.",
 			},
 		},
 		checkout: {
 			emptyCart: {
-				title: "Your cart is empty",
-				body: "Looks like you haven't added anything to your cart yet.",
-				startShoppingLabel: "Start Shopping",
-				goBackLabel: "Go back",
+				title: "Votre panier est vide",
+				body: "Ajoutez une création à votre panier pour passer commande.",
+				startShoppingLabel: "Découvrir le vestiaire",
+				goBackLabel: "Retour",
 			},
 			emptySession: {
-				title: "Your cart is empty",
-				message: "Add items from the store, then return here to complete your purchase.",
+				title: "Votre panier est vide",
+				message: "Ajoutez des créations depuis la boutique, puis revenez ici pour finaliser votre commande.",
 			},
-			marketingOptInLabel: "Email me with news and offers",
+			marketingOptInLabel: "Recevoir les nouveautés MURIDEEN par e-mail",
 			trust: {
-				secureCheckout: "Secure checkout",
-				stripeProcessor: "Payments processed by Stripe",
+				// No online payment at launch — an empty label hides the "secure payment" cue.
+				secureCheckout: "",
+				stripeProcessor: "Paiements traités par Stripe",
 			},
 		},
 	},

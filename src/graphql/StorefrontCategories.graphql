@@ -1,0 +1,35 @@
+# MURIDEEN — hierarchical category navigation (header dropdown, mobile drawer, catalogue
+# pills, breadcrumbs). Flat list of every level; the tree is rebuilt from `parent.id`
+# in src/lib/catalog/category-tree.ts. No product data is fetched: `products.totalCount`
+# is channel-scoped and includes descendants, so empty branches can be hidden.
+query StorefrontCategories(
+	$channel: String!
+	$languageCode: LanguageCodeEnum!
+	$first: Int!
+	$after: String
+) {
+	categories(first: $first, after: $after, sortBy: { field: NAME, direction: ASC }) {
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				id
+				name
+				slug
+				level
+				parent {
+					id
+				}
+				translation(languageCode: $languageCode) {
+					name
+					slug
+				}
+				products(first: 1, channel: $channel) {
+					totalCount
+				}
+			}
+		}
+	}
+}

@@ -2,16 +2,17 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import Image from "next/image";
 import Link from "next/link";
 import { LinkWithChannel } from "@/ui/atoms/link-with-channel";
-import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, Truck, RotateCcw } from "lucide-react";
+import { Minus, Plus, Trash2, ArrowRight, Truck } from "lucide-react";
+import { BrandSignature } from "@/ui/components/brand/brand-signature";
 import { Button, buttonClassName } from "@/ui/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetCloseButton } from "@/ui/components/ui/sheet";
 import { useCart } from "./cart-context";
 import type { DeleteCartLine, UpdateCartLineQuantity } from "./cart-mutations";
 import { bumpChromeVersion } from "@/lib/chrome-sync";
 import { cn } from "@/lib/utils";
+import { ProductThumbnail } from "@/ui/components/shared/product-thumbnail";
 import { formatMoney } from "@/lib/utils";
 import { localeConfig, resolveLocaleFromSlug } from "@/config/locale";
 import { hasDiscount } from "@/lib/pricing";
@@ -178,18 +179,14 @@ export function CartDrawer({
 			? Math.min((subtotal / freeShippingThreshold) * 100, 100)
 			: 100;
 	const amountToFreeShipping = freeShippingEnabled ? Math.max(freeShippingThreshold - subtotal, 0) : 0;
-	const returnsLabel = formatContentLabel(cart.trust.returnsLabel, {
-		returnsWindowDays: policies.returns.windowDays,
-	});
 
 	return (
 		<Sheet open={isOpen} onOpenChange={(open) => !open && closeCart()}>
-			<SheetContent side="right" className="flex flex-col p-0">
+			<SheetContent side="right" className="flex w-full flex-col bg-background p-0 sm:max-w-md">
 				{/* Header */}
-				<SheetHeader className="justify-between border-b border-border px-6 py-4">
-					<div className="flex items-center gap-3">
-						<ShoppingBag className="h-5 w-5" />
-						<SheetTitle>{drawer.title}</SheetTitle>
+				<SheetHeader className="h-16 flex-row items-center justify-between space-y-0 border-b border-border px-5 sm:px-6">
+					<div className="flex items-baseline gap-3">
+						<SheetTitle className="font-display text-xl font-medium">{drawer.title}</SheetTitle>
 						<span className="text-sm text-muted-foreground">({t("itemCount", { count: itemCount })})</span>
 					</div>
 					<SheetCloseButton className="static" />
@@ -226,10 +223,8 @@ export function CartDrawer({
 				<div className="flex-1 overflow-y-auto">
 					{lines.length === 0 ? (
 						<div className="flex h-full flex-col items-center justify-center px-6 text-center">
-							<div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-secondary">
-								<ShoppingBag className="h-8 w-8 text-muted-foreground" />
-							</div>
-							<h3 className="mb-2 text-lg font-medium">{cart.empty.title}</h3>
+							<BrandSignature className="mb-6 w-20 opacity-80" />
+							<h3 className="mb-2 font-display text-2xl font-medium">{cart.empty.title}</h3>
 							<p className="mb-6 text-sm text-muted-foreground">{cart.empty.body}</p>
 							<LinkWithChannel
 								href="/products"
@@ -250,24 +245,22 @@ export function CartDrawer({
 								);
 
 								return (
-									<li key={line.id} className="px-6 py-4">
+									<li key={line.id} className="px-5 py-4 sm:px-6">
 										<div className="flex gap-4">
 											{/* Product Image */}
 											<LinkWithChannel
 												href={`/products/${line.variant.product.slug}?variant=${line.variant.id}`}
 												onClick={closeCart}
-												className="group relative h-24 w-20 shrink-0 overflow-hidden rounded-lg bg-secondary"
+												className="group relative h-28 w-[5.25rem] shrink-0 overflow-hidden rounded-image bg-secondary"
 											>
-												{line.variant.product.thumbnail?.url && (
-													<Image
-														src={line.variant.product.thumbnail.url}
-														alt={line.variant.product.thumbnail.alt ?? line.variant.product.name}
-														fill
-														sizes={CART_THUMBNAIL_IMAGE_SIZES}
-														quality={PRODUCT_IMAGE_QUALITY}
-														className="object-cover transition-transform duration-300 group-hover:scale-105"
-													/>
-												)}
+												<ProductThumbnail
+													src={line.variant.product.thumbnail?.url}
+													alt={line.variant.product.thumbnail?.alt ?? line.variant.product.name}
+													fill
+													sizes={CART_THUMBNAIL_IMAGE_SIZES}
+													quality={PRODUCT_IMAGE_QUALITY}
+													className="object-cover transition-transform duration-300 group-hover:scale-105"
+												/>
 											</LinkWithChannel>
 
 											{/* Product Details */}
@@ -309,7 +302,7 @@ export function CartDrawer({
 													<Button
 														variant="ghost"
 														size="icon"
-														className="-mr-2 -mt-1 h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+														className="-mr-2 -mt-2 h-10 w-10 shrink-0 text-muted-foreground hover:text-destructive"
 														onClick={() => handleRemove(line.id)}
 														disabled={isCartBusy}
 													>
@@ -323,22 +316,27 @@ export function CartDrawer({
 												{/* Quantity & Price */}
 												<div className="mt-3 flex items-center justify-between">
 													{/* Quantity Selector */}
-													<div className="flex items-center rounded-lg border border-border">
+													<div className="flex items-center rounded-full border border-border bg-card">
 														<button
 															type="button"
 															onClick={() => handleUpdateQuantity(line.id, line.quantity - 1)}
 															disabled={line.quantity <= 1 || isCartBusy}
-															className="p-2 transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
+															className="inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
 														>
 															<Minus className="h-3 w-3" />
 															<span className="sr-only">{t("decreaseQuantity")}</span>
 														</button>
-														<span className="w-8 text-center text-sm font-medium">{line.quantity}</span>
+														<span
+															className="w-7 text-center text-sm font-medium tabular-nums"
+															aria-live="polite"
+														>
+															{line.quantity}
+														</span>
 														<button
 															type="button"
 															onClick={() => handleUpdateQuantity(line.id, line.quantity + 1)}
 															disabled={isCartBusy}
-															className="p-2 transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
+															className="inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
 														>
 															<Plus className="h-3 w-3" />
 															<span className="sr-only">{t("increaseQuantity")}</span>
@@ -347,7 +345,7 @@ export function CartDrawer({
 
 													{/* Price */}
 													<div className="text-right">
-														<span className="text-sm font-medium">
+														<span className="text-sm font-semibold tabular-nums">
 															{formatMoney(
 																line.totalPrice.gross.amount,
 																line.totalPrice.gross.currency,
@@ -376,7 +374,7 @@ export function CartDrawer({
 
 				{/* Footer */}
 				{lines.length > 0 && (
-					<div className="border-t border-border bg-background">
+					<div className="border-t border-border bg-card pb-[env(safe-area-inset-bottom)]">
 						{/* Order Summary */}
 						<div className="space-y-2 px-6 py-4">
 							<div className="flex items-center justify-between text-sm">
@@ -387,7 +385,7 @@ export function CartDrawer({
 								<span className="text-muted-foreground">{t("shipping")}</span>
 								<span>{qualifiesForFreeShipping ? t("shippingFree") : t("shippingCalculated")}</span>
 							</div>
-							<div className="flex items-center justify-between border-t border-border pt-2 text-base font-semibold">
+							<div className="flex items-center justify-between border-t border-border pt-3 text-base font-semibold">
 								<span>{t("total")}</span>
 								<span>{formatMoney(subtotal, currency, intlLocale)}</span>
 							</div>
@@ -408,7 +406,7 @@ export function CartDrawer({
 								className={buttonClassName({
 									asLink: true,
 									size: "lg",
-									className: "group h-12 w-full",
+									className: "group w-full",
 								})}
 							>
 								<span>{t("checkout")}</span>
@@ -421,26 +419,22 @@ export function CartDrawer({
 									asLink: true,
 									variant: "outline-solid",
 									size: "lg",
-									className: "h-12 w-full",
+									className: "w-full",
 								})}
 							>
 								{t("continueShopping")}
 							</LinkWithChannel>
 						</div>
 
-						{/* Trust Signals */}
-						<div className="flex items-center justify-center gap-6 border-t border-border px-6 pb-4 pt-4 text-xs text-muted-foreground">
-							{freeShippingEnabled && (
+						{/* Trust signal — only when a free-shipping programme is configured (no implied returns policy). */}
+						{freeShippingEnabled && (
+							<div className="flex items-center justify-center gap-6 border-t border-border px-6 pb-4 pt-4 text-xs text-muted-foreground">
 								<span className="flex items-center gap-1.5">
-									<Truck className="h-4 w-4" />
+									<Truck className="h-4 w-4" aria-hidden="true" />
 									{cart.trust.freeShippingPrefix} {formatMoney(freeShippingThreshold, currency, intlLocale)}
 								</span>
-							)}
-							<span className="flex items-center gap-1.5">
-								<RotateCcw className="h-4 w-4" />
-								{returnsLabel}
-							</span>
-						</div>
+							</div>
+						)}
 					</div>
 				)}
 			</SheetContent>

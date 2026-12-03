@@ -24,12 +24,22 @@
 	},
 	"productsListing": {
 		"breadcrumbHome": "Home",
-		"breadcrumbProducts": "Products"
+		"breadcrumbProducts": "Products",
+		"categoriesNavLabel": "Categories",
+		"allCategories": "All",
+		"subcategoriesNavLabel": "{category} subcategories"
 	},
 	"common": {
 		"pagination": {
 			"previous": "Previous",
 			"next": "Next"
+		},
+		"loading": {
+			"label": "Loading…"
+		},
+		"rail": {
+			"previous": "Show previous",
+			"next": "Show next"
 		}
 	},
 	"pdp": {
@@ -65,8 +75,8 @@
 			"productDetails": "Product Details",
 			"careInstructions": "Care Instructions",
 			"shippingReturns": "Shipping & Returns",
-			"shippingBody": "Free shipping on orders over {freeShippingThreshold}. Standard delivery 3-5 business days.",
-			"returnsBody": "Free returns within {returnsWindowDays} days of purchase. Items must be unworn with tags attached.",
+			"shippingBody": "Delivery methods available for your address, and their costs, are shown at checkout.",
+			"returnsBody": "A question about an order or a return? Contact us and we will gladly help.",
 			"yes": "Yes",
 			"no": "No"
 		},
@@ -101,7 +111,12 @@
 		"clearAllFilters": "Clear all filters ({count})",
 		"clearAll": "Clear all",
 		"removeFilter": "Remove {value} filter",
-		"noMatchingFilters": "No products match your filters."
+		"noMatchingFilters": "No products match your filters.",
+		"loadMore": "Show more pieces",
+		"loadingMore": "Loading pieces…",
+		"shownOf": "{shown} of {total} pieces",
+		"loadMoreError": "Loading failed. Please try again.",
+		"showResults": "{count, plural, =0 {No results} one {Show # piece} other {Show # pieces}}"
 	},
 	"search": {
 		"title": "Search",
@@ -124,11 +139,25 @@
 			"price-desc": "Price: High to Low",
 			"name": "Name",
 			"newest": "Newest"
+		},
+		"overlay": {
+			"open": "Search",
+			"title": "Search",
+			"label": "Search pieces",
+			"placeholder": "Search a dress, a set…",
+			"clear": "Clear search",
+			"close": "Close",
+			"hint": "Type at least two letters.",
+			"loading": "Searching…",
+			"error": "Search is temporarily unavailable. Please try again shortly.",
+			"empty": "No piece matches “{query}”.",
+			"count": "{count, plural, one {# result} other {# results}}",
+			"seeAll": "See all {count} results"
 		}
 	},
 	"nav": {
 		"header": {
-			"mainAriaLabel": "Main"
+			"mainAriaLabel": "Main navigation"
 		},
 		"breadcrumbAriaLabel": "Breadcrumb",
 		"cartButton": "{count, plural, one {# item in cart, view bag} other {# items in cart, view bag}}",
@@ -151,6 +180,25 @@
 			"languageDescription": "Site copy & formatting",
 			"marketTitle": "Market",
 			"marketDescription": "Currency, tax & shipping"
+		},
+		"primary": {
+			"home": "Home",
+			"shop": "Shop",
+			"collections": "Collections",
+			"about": "About"
+		},
+		"bottom": {
+			"ariaLabel": "Mobile navigation",
+			"home": "Home",
+			"shop": "Shop",
+			"favorites": "Favourites",
+			"cart": "Bag",
+			"profile": "Profile"
+		},
+		"shopMenu": {
+			"allCreations": "All creations",
+			"expand": "Show {category} subcategories",
+			"collapse": "Hide {category} subcategories"
 		}
 	},
 	"account": {
@@ -332,13 +380,20 @@
 			"needHelp": "Need Help?",
 			"signInRequired": "Sign in to view this order.",
 			"loadFailed": "We couldn't load this order. Please try again.",
-			"timeline": "Order Timeline"
+			"timeline": "Order Timeline",
+			"paymentTitle": "Payment",
+			"settlementHint": "Settle your order by mobile money, then send your receipt on WhatsApp quoting your order number.",
+			"helpWhatsappMessage": "Hello MURIDEEN, I have a question about my order #{number}."
 		},
 		"orderStatus": {
-			"UNFULFILLED": "Processing",
+			"UNFULFILLED": "Placed",
 			"UNCONFIRMED": "Pending confirmation",
 			"PARTIALLY_FULFILLED": "Partially shipped",
-			"FULFILLED": "Shipped"
+			"FULFILLED": "Shipped",
+			"CANCELED": "Cancelled",
+			"EXPIRED": "Expired",
+			"RETURNED": "Returned",
+			"PARTIALLY_RETURNED": "Partially returned"
 		},
 		"fulfillment": {
 			"orderConfirmed": "Order confirmed",
@@ -397,6 +452,11 @@
 		"unavailable": {
 			"title": "Unable to load your account",
 			"body": "The store is temporarily unavailable. Refresh the page or try again in a moment."
+		},
+		"paymentStatus": {
+			"awaiting": "Awaiting payment",
+			"partial": "Partially paid",
+			"paid": "Paid"
 		}
 	},
 	"checkout": {
@@ -407,7 +467,8 @@
 			"stepsAriaLabel": "Checkout steps",
 			"secureCheckout": "Secure checkout",
 			"complete": "Complete",
-			"stepOf": "Step {step} of {total}"
+			"stepOf": "Step {step} of {total}",
+			"confirmation": "Confirmation"
 		},
 		"actions": {
 			"saving": "Saving…",
@@ -427,7 +488,10 @@
 			"creatingOrder": "Creating order…",
 			"processingPayment": "Processing payment…",
 			"continueShopping": "Continue shopping",
-			"tryAgain": "Try again"
+			"tryAgain": "Try again",
+			"continueToConfirmation": "Continue to confirmation",
+			"confirmOrder": "Confirm my order",
+			"confirmingOrder": "Placing your order…"
 		},
 		"errors": {
 			"sessionExpiredTitle": "Checkout session expired",
@@ -456,7 +520,9 @@
 			"itemUnavailableRemoveFailed": "{count, plural, =1 {Could not remove this item. Try again.} other {Could not remove these items. Try again.}}",
 			"fulfillmentCheckFailed": "Could not verify item availability. Please try again.",
 			"crashTitle": "Checkout error",
-			"crashMessage": "Something went wrong loading checkout. Please try again."
+			"crashMessage": "Something went wrong loading checkout. Please try again.",
+			"invalidAddressValue": "This value is not valid for the address.",
+			"requiredAddressValue": "This field is required."
 		},
 		"contact": {
 			"title": "Contact",
@@ -492,7 +558,8 @@
 			"shipTo": "Ship to",
 			"method": "Method",
 			"delivery": "Delivery",
-			"digital": "Digital"
+			"digital": "Digital",
+			"shippingPending": "Calculated at the delivery step"
 		},
 		"promo": {
 			"placeholder": "Discount code",
@@ -509,7 +576,8 @@
 			"selectCountry": "Select country",
 			"backToSavedAddresses": "← Back to saved addresses",
 			"emptySavedShipping": "You don't have any saved addresses yet. Please enter your shipping address below.",
-			"selectShippingAddressSheet": "Select shipping address"
+			"selectShippingAddressSheet": "Select shipping address",
+			"businessDays": "{min}–{max} business days"
 		},
 		"billing": {
 			"title": "Billing address",
@@ -523,7 +591,9 @@
 			"setDefaultShipping": "Set as my default shipping address",
 			"setDefaultBilling": "Set as my default billing address",
 			"defaultBadge": "Default",
-			"emptySaved": "You don't have any saved addresses yet."
+			"emptySaved": "You don't have any saved addresses yet.",
+			"optional": "(optional)",
+			"selectField": "Select {field}"
 		},
 		"payment": {
 			"totalUpdatedTitle": "Your order total was updated",
@@ -565,16 +635,17 @@
 			"authorizedBody": "Your payment is authorized (capture happens when we fulfill the order). Tap below to place your order — you will not be charged again at checkout.",
 			"freeOrderBody": "Your order total is {total}. No payment is required — confirm below to place your order.",
 			"dummyTestMode": "Test mode. No card details needed — use Pay to complete a test order.",
-			"stripeLoadTitle": "Could not load Stripe"
+			"stripeLoadTitle": "Could not load Stripe",
+			"completionUncertain": "We could not confirm that your order was placed (connection interrupted). You can safely try again: an order that was already placed will not be created twice."
 		},
 		"confirmation": {
-			"orderNumber": "Order #{number}",
-			"thankYou": "Thank you for your order!",
+			"orderNumber": "Order no. {number}",
+			"thankYou": "Thank you for your order.",
 			"statusTitle": "Order status",
 			"confirmedTitle": "Your order is confirmed",
 			"publicTitle": "Your order",
 			"publicBody": "Items and totals are shown here. Confirm the email used at checkout to see the address and tracking.",
-			"confirmedEmail": "You'll receive a confirmation email at {email}",
+			"confirmedEmail": "Order linked to {email}.",
 			"emailSent": "Confirmation email sent",
 			"shippingAddress": "Shipping address",
 			"billingAddress": "Billing city",
@@ -582,7 +653,12 @@
 			"deliveryDays": "{days} days",
 			"tracking": "Tracking",
 			"createAccount": "Save this order to an account",
-			"signIn": "Sign in to view all order details"
+			"signIn": "Sign in to view all order details",
+			"registered": "Your order has been placed.",
+			"orderStatusLabel": "Order",
+			"paymentStatusLabel": "Payment",
+			"detailsTitle": "Order details",
+			"contactEmail": "Email"
 		},
 		"orderFind": {
 			"title": "Find your order",
@@ -617,7 +693,10 @@
 			"validationRulesUnavailable": "Validation rules not available",
 			"setDefaultAddressFailed": "Failed to set default address",
 			"dummyNotAllowed": "Test payment is not available in this environment.",
-			"stripeNotEnabled": "Stripe payments are not enabled in this environment. Set NEXT_PUBLIC_ENABLE_STRIPE_PAYMENTS=true on the storefront."
+			"stripeNotEnabled": "Stripe payments are not enabled in this environment. Set NEXT_PUBLIC_ENABLE_STRIPE_PAYMENTS=true on the storefront.",
+			"onlinePaymentDisabled": "Online payment is not offered by this store. Confirm your order, then settle it by mobile money transfer.",
+			"unpaidOrdersNotEnabled": "This store does not accept orders settled after confirmation yet. No order was created and no payment was requested. Please try again later.",
+			"manualOrderNotPlacedItemUnavailable": "An item sold out or became unavailable: no order was created. Review your cart and try again."
 		},
 		"gateways": {
 			"noneTitle": "No payment gateway configured",
@@ -633,6 +712,82 @@
 			"paymentTryAgain": "Payment failed. Please try again.",
 			"paymentWebhookFailed": "Payment app webhook failed. In Saleor Dashboard → Apps → Dummy Payment App, check webhook deliveries are succeeding.",
 			"paymentInitFailed": "Payment could not be initialized. Check that the payment app is running in Saleor."
+		},
+		"settlement": {
+			"reviewTitle": "Review your order",
+			"title": "Mobile money settlement",
+			"noChargeNotice": "No payment will be taken on this site. You can settle your order by mobile money transfer once it is confirmed.",
+			"methodsLabel": "Accepted methods",
+			"afterConfirmation": "After confirmation, your order number and settlement steps are shown on the next page.",
+			"howTitle": "How do I settle my order?",
+			"amountDue": "Amount due: {amount}",
+			"steps": {
+				"transfer": "Make your transfer via {methods} following the instructions provided.",
+				"transferGeneric": "Make your mobile money transfer following the instructions provided.",
+				"keepReceipt": "Keep your receipt.",
+				"sendReceipt": "Send your receipt on WhatsApp, quoting your order number."
+			},
+			"verificationNote": "Your payment will be confirmed once MURIDEEN has verified it. Until then, your order stays awaiting payment.",
+			"sendReceipt": "Send my receipt",
+			"opensWhatsApp": "(opens WhatsApp in a new tab)",
+			"attachHint": "WhatsApp opens with a prefilled message. Attach the screenshot of your receipt yourself before sending.",
+			"whatsappUnavailable": "Keep your receipt and your order number (no. {number}). The store’s WhatsApp contact is not available on this page yet.",
+			"whatsappMessage": "Hello MURIDEEN, I would like to send the payment receipt for my order #{number}, amounting to {amount}.",
+			"paidConfirmed": "Your payment has been confirmed by the store. Thank you!",
+			"amountDueLabel": "Amount due",
+			"methodsTitle": "Payment details",
+			"methodsUnavailable": "Payment details are not available on this page yet. Keep your order number.",
+			"holderLabel": "Account holder:",
+			"numberLabel": "{method} number:",
+			"copy": "Copy",
+			"copied": "Copied",
+			"copyNumberAria": "Copy {method} number {number}",
+			"copiedAnnouncement": "{method} number copied to the clipboard.",
+			"copyFailed": "Copy failed. Select the number to copy it.",
+			"receiptViaWhatsApp": "Payment receipt to be sent via WhatsApp"
 		}
+	},
+	"home": {
+		"collectionCount": "{count, plural, one {# piece} other {# pieces}}"
+	},
+	"favorites": {
+		"add": "Add {name} to favourites",
+		"remove": "Remove {name} from favourites",
+		"added": "{name} added to favourites",
+		"removed": "{name} removed from favourites",
+		"navLabel": "{count, plural, =0 {Favourites} one {Favourites, # piece} other {Favourites, # pieces}}",
+		"title": "Your favourites.",
+		"description": "The pieces you noticed.",
+		"localNotice": "Your favourites are saved on this device only.",
+		"emptyTitle": "No favourites yet",
+		"emptyBody": "Tap the heart on a piece to find it here.",
+		"emptyCta": "Explore the wardrobe",
+		"error": "We couldn't load your favourites right now.",
+		"retry": "Try again",
+		"unavailableNotice": "{count, plural, one {# piece is no longer available and was hidden.} other {# pieces are no longer available and were hidden.}}",
+		"clearUnavailable": "Remove from list"
+	},
+	"footer": {
+		"navLabel": "Information",
+		"socialLabel": "Social and contact",
+		"about": "About",
+		"contact": "Contact",
+		"delivery": "Delivery",
+		"returns": "Returns",
+		"legal": "Legal notice",
+		"privacy": "Privacy",
+		"instagram": "MURIDEEN on Instagram",
+		"whatsapp": "Message on WhatsApp",
+		"email": "Email {email}"
+	},
+	"collectionsIndex": {
+		"breadcrumb": "Collections",
+		"emptyTitle": "No collections yet",
+		"emptyBody": "Our next collections are coming soon.",
+		"emptyCta": "See the wardrobe"
+	},
+	"about": {
+		"founderEyebrow": "The founder",
+		"cta": "Explore the collections"
 	}
 }

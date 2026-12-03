@@ -130,8 +130,8 @@ export function FilterBar({
 		selectedCategories.length + selectedColors.length + selectedSizes.length + (selectedPriceRange ? 1 : 0);
 
 	return (
-		<div className="sticky top-16 z-30 border-b border-border bg-background">
-			<div className="container-content py-4">
+		<div className="sticky top-16 z-30 border-b border-border/70 bg-background/95 backdrop-blur-sm">
+			<div className="container-content py-3">
 				{/* Main Filter Row */}
 				<div className="flex items-center justify-between gap-4">
 					{/* Left: Filters */}
@@ -151,8 +151,12 @@ export function FilterBar({
 										)}
 									</Button>
 								</SheetTrigger>
-								<SheetContent side="left" className="flex w-[280px] flex-col p-0">
-									<SheetHeader className="flex-row items-center justify-between border-b border-border px-4 py-4">
+								<SheetContent
+									side="bottom"
+									className="flex max-h-[88dvh] flex-col rounded-t-card border-none bg-background p-0 pb-[env(safe-area-inset-bottom)]"
+								>
+									<div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-primary/20" />
+									<SheetHeader className="flex-row items-center justify-between space-y-0 border-b border-border px-5 pb-3 pt-2">
 										<SheetTitle>{t("filtersButton")}</SheetTitle>
 										<SheetCloseButton />
 									</SheetHeader>
@@ -161,8 +165,8 @@ export function FilterBar({
 										<div className="divide-y divide-border">
 											{/* Mobile Category Filter */}
 											{categoryOptions.length > 0 && onCategoryToggle && (
-												<div className="px-4 py-6">
-													<h3 className="mb-4 text-sm font-medium uppercase tracking-wide text-muted-foreground">
+												<div className="px-5 py-5">
+													<h3 className="mb-3 text-eyebrow uppercase text-muted-foreground">
 														{filterLabel("category")}
 													</h3>
 													<div className="space-y-3">
@@ -172,12 +176,12 @@ export function FilterBar({
 																<button
 																	key={category.slug}
 																	onClick={() => onCategoryToggle(category.slug)}
-																	className="flex w-full items-center gap-3 text-left"
+																	className="flex min-h-11 w-full items-center gap-3 text-left"
 																>
 																	<span
 																		className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
 																			isSelected
-																				? "border-foreground bg-foreground text-background"
+																				? "border-primary bg-primary text-primary-foreground"
 																				: "border-border"
 																		}`}
 																	>
@@ -193,8 +197,8 @@ export function FilterBar({
 
 											{/* Mobile Color Filter */}
 											{colorOptions.length > 0 && onColorToggle && (
-												<div className="px-4 py-6">
-													<h3 className="mb-4 text-sm font-medium uppercase tracking-wide text-muted-foreground">
+												<div className="px-5 py-5">
+													<h3 className="mb-3 text-eyebrow uppercase text-muted-foreground">
 														{filterLabel("color")}
 													</h3>
 													<div className="space-y-3">
@@ -205,12 +209,12 @@ export function FilterBar({
 																<button
 																	key={value}
 																	onClick={() => onColorToggle(value)}
-																	className="flex w-full items-center gap-3 text-left"
+																	className="flex min-h-11 w-full items-center gap-3 text-left"
 																>
 																	<span
 																		className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
 																			isSelected
-																				? "border-foreground bg-foreground text-background"
+																				? "border-primary bg-primary text-primary-foreground"
 																				: "border-border"
 																		}`}
 																	>
@@ -233,8 +237,8 @@ export function FilterBar({
 
 											{/* Mobile Size Filter */}
 											{sizeOptions.length > 0 && onSizeToggle && (
-												<div className="px-4 py-6">
-													<h3 className="mb-4 text-sm font-medium uppercase tracking-wide text-muted-foreground">
+												<div className="px-5 py-5">
+													<h3 className="mb-3 text-eyebrow uppercase text-muted-foreground">
 														{filterLabel("size")}
 													</h3>
 													<div className="flex flex-wrap gap-2">
@@ -245,10 +249,10 @@ export function FilterBar({
 																<button
 																	key={value}
 																	onClick={() => onSizeToggle(value)}
-																	className={`rounded-md border px-4 py-2 text-sm transition-colors ${
+																	className={`min-h-11 min-w-11 rounded-full border px-4 py-2 text-sm transition-colors ${
 																		isSelected
-																			? "border-foreground bg-foreground text-background"
-																			: "border-border hover:border-foreground"
+																			? "border-primary bg-primary text-primary-foreground"
+																			: "border-border bg-card hover:border-primary"
 																	}`}
 																>
 																	{size.name}
@@ -261,8 +265,8 @@ export function FilterBar({
 
 											{/* Mobile Price Filter */}
 											{priceRanges.length > 0 && onPriceRangeChange && (
-												<div className="px-4 py-6">
-													<h3 className="mb-4 text-sm font-medium uppercase tracking-wide text-muted-foreground">
+												<div className="px-5 py-5">
+													<h3 className="mb-3 text-eyebrow uppercase text-muted-foreground">
 														{filterLabel("price")}
 													</h3>
 													<div className="space-y-3">
@@ -272,11 +276,11 @@ export function FilterBar({
 																<button
 																	key={range.value}
 																	onClick={() => onPriceRangeChange(isSelected ? null : range.value)}
-																	className="flex w-full items-center gap-3 text-left"
+																	className="flex min-h-11 w-full items-center gap-3 text-left"
 																>
 																	<span
 																		className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${
-																			isSelected ? "border-foreground bg-foreground" : "border-border"
+																			isSelected ? "border-primary bg-primary" : "border-border"
 																		}`}
 																	>
 																		{isSelected && <span className="h-2 w-2 rounded-full bg-background" />}
@@ -291,21 +295,23 @@ export function FilterBar({
 										</div>
 									</div>
 
-									{/* Footer with Clear/Apply buttons */}
-									{activeFilterCount > 0 && onClearFilters && (
-										<div className="border-t border-border p-4">
+									{/* Footer: reset + show results */}
+									<div className="flex gap-3 border-t border-border p-4">
+										{activeFilterCount > 0 && onClearFilters ? (
 											<Button
 												variant="outline-solid"
-												className="w-full"
+												className="flex-1"
 												onClick={() => {
 													onClearFilters();
-													setMobileFiltersOpen(false);
 												}}
 											>
-												{t("clearAllFilters", { count: activeFilterCount })}
+												{t("clearAll")}
 											</Button>
-										</div>
-									)}
+										) : null}
+										<Button className="flex-1" onClick={() => setMobileFiltersOpen(false)}>
+											{t("showResults", { count: resultCount })}
+										</Button>
+									</div>
 								</SheetContent>
 							</Sheet>
 						)}

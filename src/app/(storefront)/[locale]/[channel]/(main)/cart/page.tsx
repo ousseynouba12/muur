@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
-import Image from "next/image";
+import { ProductThumbnail } from "@/ui/components/shared/product-thumbnail";
 import { type Metadata } from "next";
 import { deleteCartLine } from "@/app/actions";
 import { CheckoutLink } from "./checkout-link";
@@ -61,8 +61,8 @@ async function CartContent({
 	if (!checkout || checkout.lines.length < 1) {
 		return (
 			<div className="mt-12">
-				<h1 className="text-balance text-h1 text-foreground">{t("title")}</h1>
-				<p className="my-12 text-sm text-muted-foreground">{cart.empty.body}</p>
+				<h1 className="text-balance text-h1 text-foreground">{cart.empty.title}</h1>
+				<p className="my-8 text-sm text-muted-foreground">{cart.empty.body}</p>
 				<LinkWithChannel href="/products" className={buttonClassName({ className: "max-w-full sm:px-16" })}>
 					{cart.empty.ctaLabel}
 				</LinkWithChannel>
@@ -83,16 +83,14 @@ async function CartContent({
 						const variantName = variantDisplayName(item.variant);
 						return (
 							<li key={item.id} className="flex py-4">
-								<div className="aspect-square h-24 w-24 shrink-0 overflow-hidden rounded-md border bg-muted sm:h-32 sm:w-32">
-									{item.variant?.product?.thumbnail?.url && (
-										<Image
-											src={item.variant.product.thumbnail.url}
-											alt={item.variant.product.thumbnail.alt ?? item.variant.product.name}
-											width={200}
-											height={200}
-											className="h-full w-full object-contain object-center"
-										/>
-									)}
+								<div className="relative aspect-[3/4] w-24 shrink-0 overflow-hidden rounded-image bg-secondary sm:w-28">
+									<ProductThumbnail
+										src={item.variant?.product?.thumbnail?.url}
+										alt={item.variant?.product?.thumbnail?.alt ?? item.variant?.product?.name ?? ""}
+										width={200}
+										height={200}
+										className="h-full w-full object-cover object-center"
+									/>
 								</div>
 								<div className="relative flex min-w-0 flex-1 flex-col justify-between p-4 py-2">
 									<div className="flex justify-between justify-items-start gap-4">
@@ -121,7 +119,9 @@ async function CartContent({
 										</p>
 									</div>
 									<div className="flex justify-between">
-										<div className="text-sm font-bold">{t("quantity", { count: item.quantity })}</div>
+										<div className="text-sm font-medium text-muted-foreground">
+											{t("quantity", { count: item.quantity })}
+										</div>
 										<DeleteLineButton deleteLine={deleteCartLine.bind(null, checkoutId, item.id)} />
 									</div>
 								</div>
@@ -131,7 +131,7 @@ async function CartContent({
 				</ul>
 
 				<div className="mt-12">
-					<div className="rounded-md border bg-muted px-4 py-2">
+					<div className="rounded-card bg-card px-5 py-3">
 						<div className="flex items-center justify-between gap-2 py-2">
 							<div>
 								<p className="font-semibold text-foreground">{t("yourTotal")}</p>

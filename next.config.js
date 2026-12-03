@@ -41,6 +41,19 @@ const imageRemotePatterns = [
 	...(isDevelopment ? [{ hostname: "*" }] : []),
 ];
 
+/**
+ * Next 16 refuses to optimize images whose host resolves to a private/loopback IP
+ * (`images.dangerouslyAllowLocalIP`, SSRF protection) and answers 400 — the cause of
+ * broken thumbnails against a local Docker Saleor (`localhost:8000`). Allowed only when
+ * the Saleor API itself is on a loopback host in development, or explicitly via
+ * IMAGE_ALLOW_LOCAL_IP=true (self-hosted private network — understand the SSRF risk).
+ */
+function allowLocalImageIp() {
+	if (process.env.IMAGE_ALLOW_LOCAL_IP === "true") return true;
+	const host = saleorApiHostname();
+	return isDevelopment && (host === "localhost" || host === "127.0.0.1" || host === "[::1]");
+}
+
 const THIRTY_ONE_DAYS_IN_SECONDS = 2678400;
 
 /** A typo here would otherwise become `NaN` and silently disable image caching. */
@@ -82,6 +95,7 @@ const config = {
 		// WebP only: AVIF cold-encodes add ~500ms+ to first /_next/image hit on Vercel (hurts LCP).
 		formats: ["image/webp"],
 		remotePatterns: imageRemotePatterns,
+		dangerouslyAllowLocalIP: allowLocalImageIp(),
 
 		// Vercel bills image *transformations* and image *cache writes*. The default 4h TTL
 		// re-optimizes the same catalog image ~180x/month; Saleor thumbnail URLs are stable

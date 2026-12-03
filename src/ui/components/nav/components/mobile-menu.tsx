@@ -36,22 +36,22 @@ export const MobileMenu = ({ children }: Props) => {
 			<SheetTrigger asChild>
 				<button
 					type="button"
-					className="flex h-10 w-10 items-center justify-center rounded-md transition-colors hover:bg-accent md:hidden"
+					className="inline-flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
 					aria-label={t("open")}
 				>
-					<Menu className="h-5 w-5" />
+					<Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
 				</button>
 			</SheetTrigger>
-			<SheetContent side="left" className="flex w-full flex-col p-0 sm:max-w-sm">
+			<SheetContent side="right" className="flex w-full flex-col bg-background p-0 sm:max-w-sm">
 				<SheetTitle className="sr-only">{t("title")}</SheetTitle>
-				<SheetHeader className="justify-between border-b border-border px-4 py-4">
+				<SheetHeader className="h-16 flex-row items-center justify-between space-y-0 border-b border-border px-4">
 					<Logo />
 					<SheetCloseButton className="static" />
 				</SheetHeader>
 				<nav className="flex-1 overflow-y-auto" aria-label={t("title")}>
 					<MobileMenuContext.Provider value={{ close }}>
 						<ul
-							className="flex flex-col whitespace-nowrap p-4 [&>*:nth-child(n+2)]:border-t [&>*:nth-child(n+2)]:border-border [&>li]:py-3"
+							className="flex flex-col gap-1 px-6 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-6"
 							id="mobile-menu"
 							onClick={(e) => {
 								// Close menu when a link is clicked

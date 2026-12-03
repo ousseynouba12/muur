@@ -1,4 +1,10 @@
 # Fork-owned fields on listing cards. Add selections here; do not edit ProductListItem.graphql.
 fragment ProductListItemExtension on Product {
 	__typename
+	# MURIDEEN: second photograph for the desktop hover transition on product cards.
+	# Saleor returns media in merchant order; the card uses index 1 when it is an image.
+	cardMedia: media {
+		type
+		url(size: 1024, format: WEBP)
+	}
 }

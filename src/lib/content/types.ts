@@ -27,6 +27,8 @@ export type StorefrontPolicies = {
 };
 
 export type AnnouncementBarContent = {
+	/** Master switch — `false` hides the bar regardless of message (merchant toggle). */
+	enabled?: boolean;
 	/**
 	 * Optional campaign slug for dismissal persistence. When empty (default), dismissals
 	 * are keyed by a hash of `message` + `href` + `linkLabel` — copy edits re-show the
@@ -48,6 +50,48 @@ export type HomepageHeroContent = {
 	primaryCtaLabel: string;
 	/** Set only when Saleor storefront-homepage model provides hero-image (FILE). */
 	backgroundImage?: string | null;
+	/** Optional art-directed portrait crop for < 768px. Falls back to `backgroundImage`. */
+	mobileImage?: string | null;
+	/** Alt text for the hero photograph (describe the look, not "hero image"). */
+	imageAlt?: string;
+	/**
+	 * Saleor collection slug the CTA opens. Validated against the current channel at
+	 * render time; when empty/unavailable the CTA falls back to the first featured
+	 * collection, then to the catalogue. Never a hardcoded route.
+	 */
+	collectionSlug?: string;
+};
+
+/** Max homepage collection cards (MURIDEEN business rule). */
+export const FEATURED_COLLECTIONS_MAX = 4;
+/** Max homepage "À découvrir" products (MURIDEEN business rule). */
+export const FEATURED_PRODUCTS_MAX = 8;
+
+export type HomepageFeaturedCollectionsContent = {
+	enabled: boolean;
+	heading: string;
+	ctaLabel: string;
+	/**
+	 * Ordered Saleor collection slugs (max {@link FEATURED_COLLECTIONS_MAX}). Unpublished
+	 * or channel-unavailable entries are dropped. Empty → the first published
+	 * collections of the channel (automatic fallback).
+	 */
+	collectionSlugs: readonly string[];
+};
+
+export type FeaturedProductsMode = "automatic" | "manual";
+
+export type HomepageFeaturedProductsContent = {
+	enabled: boolean;
+	heading: string;
+	ctaLabel: string;
+	/** `automatic` = latest published in channel · `manual` = `productSlugs` in order. */
+	mode: FeaturedProductsMode;
+	/**
+	 * Merchant's manual selection (max {@link FEATURED_PRODUCTS_MAX}), kept even while
+	 * `mode` is `automatic` so switching back restores it.
+	 */
+	productSlugs: readonly string[];
 };
 
 export type HomepageFeaturedCollectionContent = {
@@ -99,6 +143,8 @@ export type HomepagePhotoCredit = {
 
 export type HomepageContent = {
 	hero: HomepageHeroContent;
+	featuredCollections: HomepageFeaturedCollectionsContent;
+	featuredProducts: HomepageFeaturedProductsContent;
 	featuredCollection: HomepageFeaturedCollectionContent;
 	categories: HomepageCategoriesContent;
 	/** Photographer attribution for hero + category lifestyle images. */
@@ -183,16 +229,83 @@ export type ProductsListingContent = {
 	description: string;
 };
 
+/** Editorial About page (`/a-propos`). Founder block renders only when provided. */
+export type AboutContent = {
+	eyebrow?: string;
+	title: string;
+	intro: string;
+	paragraphs: readonly string[];
+	image?: string | null;
+	imageAlt?: string;
+	founder?: {
+		name: string;
+		role?: string;
+		bio: readonly string[];
+		image?: string | null;
+	} | null;
+};
+
+/** Collections index (`/collections`). */
+export type CollectionsIndexContent = {
+	title: string;
+	description: string;
+};
+
 export type StorefrontSurfacesContent = {
 	homepage: HomepageContent;
+	about: AboutContent;
+	collections: CollectionsIndexContent;
 	products: ProductsListingContent;
 	cart: CartContent;
 	checkout: CheckoutContent;
 };
 
+/**
+ * Brand contact channels. Unverified details stay `null` — the footer omits them
+ * rather than showing invented numbers or addresses.
+ */
+export type ContactContent = {
+	instagram: string | null;
+	email: string | null;
+	/** Optional info pages (Saleor Page slugs served at `/pages/{slug}`). */
+	pages: {
+		contact: string | null;
+		delivery: string | null;
+		returns: string | null;
+		legal: string | null;
+		privacy: string | null;
+	};
+};
+
+/**
+ * Manual settlement (no online payment): the customer places a real unpaid Saleor
+ * order, pays by mobile money outside the site, then sends the receipt on WhatsApp
+ * (merchant settings, see `@/lib/merchant-settings`). The merchant marks the order as paid in Saleor after checking.
+ *
+ * Provider credentials and gateway settings stay in the Saleor Dashboard — this is
+ * customer-facing copy only.
+ */
+export type ManualSettlementContent = {
+	/** When true the checkout's last step is "Confirmation" and no gateway UI is shown. */
+	enabled: boolean;
+	/**
+	 * Verified, brand-approved settlement steps. Empty → the generic steps from the
+	 * code-owned i18n catalog (`checkout.settlement.steps`).
+	 */
+	instructions: readonly string[];
+	/** Optional extra note (e.g. processing hours). `null` hides it. */
+	infoMessage: string | null;
+};
+
+export type PaymentContent = {
+	manualSettlement: ManualSettlementContent;
+};
+
 export type StorefrontContent = {
 	version: typeof STOREFRONT_CONTENT_VERSION;
 	policies: StorefrontPolicies;
+	contact: ContactContent;
+	payment: PaymentContent;
 	chrome: StorefrontChromeContent;
 	surfaces: StorefrontSurfacesContent;
 };

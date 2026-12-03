@@ -33,7 +33,7 @@ export function Breadcrumbs({ items, ariaLabel, surface = "default", className }
 		<nav
 			aria-label={ariaLabel}
 			className={cn(
-				"text-sm",
+				"text-xs sm:text-sm",
 				isPill && "inline-flex w-fit items-center rounded-full bg-background/85 px-3 py-1.5 shadow-sm",
 				className,
 			)}

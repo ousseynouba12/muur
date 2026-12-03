@@ -1,0 +1,28 @@
+/**
+ * MURIDEEN primary navigation — intentionally short (no mega menu).
+ * Labels are code-owned UI strings (`messages/*.json` → `nav.primary`).
+ */
+export const PRIMARY_NAV = [
+	{ key: "home", href: "/" },
+	{ key: "shop", href: "/products" },
+	{ key: "collections", href: "/collections" },
+	{ key: "about", href: "/a-propos" },
+] as const;
+
+export type PrimaryNavKey = (typeof PRIMARY_NAV)[number]["key"];
+
+/** Shared look for round header icon buttons (≥ 44px touch target). */
+export const HEADER_ICON_CLASSES =
+	"relative inline-flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors duration-fast hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
+/** Path below `/{locale}/{channel}` — `"/"` for the homepage. */
+export function storefrontRelativePath(pathname: string | null): string {
+	if (!pathname) return "/";
+	const parts = pathname.split("/").filter(Boolean);
+	return `/${parts.slice(2).join("/")}`;
+}
+
+export function isActivePath(current: string, href: string): boolean {
+	if (href === "/") return current === "/";
+	return current === href || current.startsWith(`${href}/`);
+}

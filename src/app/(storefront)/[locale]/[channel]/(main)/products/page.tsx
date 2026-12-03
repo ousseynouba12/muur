@@ -8,6 +8,7 @@ import { loadListingView } from "@/lib/listing/load";
 import { listingProviderFor } from "@/lib/listing/registry";
 import { templates } from "@/config/templates";
 import { CategoryHero, PlpListingClient } from "@/ui/components/plp";
+import { CategoryPills } from "@/ui/components/plp/category-pills";
 import { buildStorefrontPath } from "@/lib/storefront-path";
 
 // Prefetch: default (auto) under global `partialPrefetching` — App Shell only.
@@ -63,7 +64,11 @@ export default async function Page(props: PageProps) {
 						description={productsCopy.description}
 						breadcrumbs={breadcrumbs}
 						breadcrumbAriaLabel={tNav("breadcrumbAriaLabel")}
-					/>
+					>
+						<Suspense fallback={<div className="mt-6 h-10" aria-hidden="true" />}>
+							<CategoryPills locale={params.locale} channel={params.channel} />
+						</Suspense>
+					</CategoryHero>
 				),
 				results: (
 					<Suspense fallback={<templates.plp.Skeleton />}>

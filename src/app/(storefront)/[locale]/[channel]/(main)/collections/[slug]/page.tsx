@@ -82,6 +82,10 @@ export default async function Page(props: PageProps) {
 	const breadcrumbs = [
 		{ label: tListing("breadcrumbHome"), href: buildStorefrontPath(params.locale, params.channel) },
 		{
+			label: tNav("primary.collections"),
+			href: buildStorefrontPath(params.locale, params.channel, "/collections"),
+		},
+		{
 			label: collection.name,
 			href: buildStorefrontPath(params.locale, params.channel, collectionPath),
 		},

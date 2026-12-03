@@ -31,5 +31,5 @@ export function DiscountPercentLabel({ percent, size = "inline", className }: Di
 		);
 	}
 
-	return <span className={cn("text-sm font-medium text-destructive", className)}>-{percent}%</span>;
+	return <span className={cn("text-xs font-semibold text-hibiscus", className)}>-{percent}%</span>;
 }

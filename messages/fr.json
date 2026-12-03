@@ -24,12 +24,22 @@
 	},
 	"productsListing": {
 		"breadcrumbHome": "Accueil",
-		"breadcrumbProducts": "Produits"
+		"breadcrumbProducts": "Boutique",
+		"categoriesNavLabel": "Catégories",
+		"allCategories": "Toutes",
+		"subcategoriesNavLabel": "Sous-catégories de {category}"
 	},
 	"common": {
 		"pagination": {
 			"previous": "Précédent",
 			"next": "Suivant"
+		},
+		"loading": {
+			"label": "Chargement…"
+		},
+		"rail": {
+			"previous": "Voir les précédents",
+			"next": "Voir les suivants"
 		}
 	},
 	"pdp": {
@@ -65,8 +75,8 @@
 			"productDetails": "Détails du produit",
 			"careInstructions": "Entretien",
 			"shippingReturns": "Livraison et retours",
-			"shippingBody": "Livraison gratuite pour les commandes supérieures à {freeShippingThreshold}. Livraison standard sous 3 à 5 jours ouvrés.",
-			"returnsBody": "Retours gratuits sous {returnsWindowDays} jours après l'achat. Les articles doivent être non portés et avec leurs étiquettes.",
+			"shippingBody": "Les modes de livraison disponibles pour votre adresse, ainsi que leurs frais, sont indiqués au moment de la commande.",
+			"returnsBody": "Une question sur une commande ou un retour ? Contactez-nous, nous vous répondrons avec attention.",
 			"yes": "Oui",
 			"no": "Non"
 		},
@@ -91,17 +101,22 @@
 		},
 		"sort": "Trier",
 		"sortOptions": {
-			"featured": "En vedette",
-			"newest": "Plus récents",
-			"price_asc": "Prix : croissant",
-			"price_desc": "Prix : décroissant",
+			"featured": "Sélection",
+			"newest": "Nouveautés",
+			"price_asc": "Prix croissant",
+			"price_desc": "Prix décroissant",
 			"bestselling": "Meilleures ventes"
 		},
-		"resultCount": "{count, plural, one {# produit} other {# produits}}",
-		"clearAllFilters": "Effacer les filtres ({count})",
-		"clearAll": "Tout effacer",
+		"resultCount": "{count, plural, one {# création} other {# créations}}",
+		"clearAllFilters": "Réinitialiser les filtres ({count})",
+		"clearAll": "Réinitialiser",
 		"removeFilter": "Retirer le filtre {value}",
-		"noMatchingFilters": "Aucun produit ne correspond à vos filtres."
+		"noMatchingFilters": "Aucune création ne correspond à vos filtres.",
+		"loadMore": "Afficher plus de créations",
+		"loadingMore": "Chargement des créations…",
+		"shownOf": "{shown} sur {total} créations",
+		"loadMoreError": "Le chargement a échoué. Réessayez.",
+		"showResults": "{count, plural, =0 {Aucun résultat} one {Voir # création} other {Voir # créations}}"
 	},
 	"search": {
 		"title": "Recherche",
@@ -124,11 +139,25 @@
 			"price-desc": "Prix : décroissant",
 			"name": "Nom",
 			"newest": "Plus récents"
+		},
+		"overlay": {
+			"open": "Rechercher",
+			"title": "Recherche",
+			"label": "Rechercher une création",
+			"placeholder": "Rechercher une robe, un ensemble…",
+			"clear": "Effacer la recherche",
+			"close": "Fermer",
+			"hint": "Saisissez au moins deux lettres.",
+			"loading": "Recherche en cours…",
+			"error": "La recherche est momentanément indisponible. Réessayez dans un instant.",
+			"empty": "Aucune création ne correspond à « {query} ».",
+			"count": "{count, plural, one {# résultat} other {# résultats}}",
+			"seeAll": "Voir les {count} résultats"
 		}
 	},
 	"nav": {
 		"header": {
-			"mainAriaLabel": "Principal"
+			"mainAriaLabel": "Navigation principale"
 		},
 		"breadcrumbAriaLabel": "Fil d'Ariane",
 		"cartButton": "{count, plural, one {# article dans le panier, voir le panier} other {# articles dans le panier, voir le panier}}",
@@ -151,6 +180,25 @@
 			"languageDescription": "Textes et formatage",
 			"marketTitle": "Marché",
 			"marketDescription": "Devise, taxes et livraison"
+		},
+		"primary": {
+			"home": "Accueil",
+			"shop": "Boutique",
+			"collections": "Collections",
+			"about": "À propos"
+		},
+		"bottom": {
+			"ariaLabel": "Navigation mobile",
+			"home": "Accueil",
+			"shop": "Boutique",
+			"favorites": "Favoris",
+			"cart": "Panier",
+			"profile": "Profil"
+		},
+		"shopMenu": {
+			"allCreations": "Toutes les créations",
+			"expand": "Afficher les sous-catégories de {category}",
+			"collapse": "Masquer les sous-catégories de {category}"
 		}
 	},
 	"account": {
@@ -332,13 +380,20 @@
 			"needHelp": "Besoin d'aide ?",
 			"signInRequired": "Connectez-vous pour voir cette commande.",
 			"loadFailed": "Impossible de charger cette commande. Veuillez réessayer.",
-			"timeline": "Suivi de commande"
+			"timeline": "Suivi de commande",
+			"paymentTitle": "Paiement",
+			"settlementHint": "Réglez votre commande par transfert mobile, puis envoyez votre justificatif sur WhatsApp en indiquant votre numéro de commande.",
+			"helpWhatsappMessage": "Bonjour MURIDEEN, j’ai une question concernant ma commande #{number}."
 		},
 		"orderStatus": {
-			"UNFULFILLED": "En cours de traitement",
+			"UNFULFILLED": "Enregistrée",
 			"UNCONFIRMED": "En attente de confirmation",
 			"PARTIALLY_FULFILLED": "Partiellement expédiée",
-			"FULFILLED": "Expédiée"
+			"FULFILLED": "Expédiée",
+			"CANCELED": "Annulée",
+			"EXPIRED": "Expirée",
+			"RETURNED": "Retournée",
+			"PARTIALLY_RETURNED": "Partiellement retournée"
 		},
 		"fulfillment": {
 			"orderConfirmed": "Commande confirmée",
@@ -397,6 +452,11 @@
 		"unavailable": {
 			"title": "Impossible de charger votre compte",
 			"body": "La boutique est temporairement indisponible. Actualisez la page ou réessayez dans un instant."
+		},
+		"paymentStatus": {
+			"awaiting": "En attente de paiement",
+			"partial": "Paiement partiel reçu",
+			"paid": "Payée"
 		}
 	},
 	"checkout": {
@@ -407,7 +467,8 @@
 			"stepsAriaLabel": "Étapes du paiement",
 			"secureCheckout": "Paiement sécurisé",
 			"complete": "Terminé",
-			"stepOf": "Étape {step} sur {total}"
+			"stepOf": "Étape {step} sur {total}",
+			"confirmation": "Confirmation"
 		},
 		"actions": {
 			"saving": "Enregistrement…",
@@ -427,7 +488,10 @@
 			"creatingOrder": "Création de la commande…",
 			"processingPayment": "Traitement du paiement…",
 			"continueShopping": "Continuer vos achats",
-			"tryAgain": "Réessayer"
+			"tryAgain": "Réessayer",
+			"continueToConfirmation": "Continuer vers la confirmation",
+			"confirmOrder": "Confirmer ma commande",
+			"confirmingOrder": "Enregistrement de votre commande…"
 		},
 		"errors": {
 			"sessionExpiredTitle": "Session de paiement expirée",
@@ -448,15 +512,17 @@
 			"updateEmailFailed": "Échec de la mise à jour de l'e-mail",
 			"createAccountFailed": "Échec de la création du compte",
 			"updateAddressFailed": "Échec de la mise à jour de l'adresse",
-			"crashTitle": "Erreur de paiement",
-			"crashMessage": "Un problème est survenu lors du chargement du paiement. Veuillez réessayer.",
+			"crashTitle": "Une erreur est survenue",
+			"crashMessage": "Cette page n’a pas pu s’afficher. Veuillez réessayer.",
 			"itemUnavailableTitle": "{count, plural, =1 {An item isn’t available} other {Some items aren’t available}}",
 			"itemUnavailableMessage": "This item can’t be fulfilled for the address you entered. Try a different destination.",
 			"itemUnavailableRemoveMessage": "{count, plural, =1 {This item can’t be fulfilled for the address you entered. Remove it to continue, or try a different destination.} other {These items can’t be fulfilled for the address you entered. Remove them to continue, or try a different destination.}}",
 			"itemOutOfStockMessage": "{count, plural, =1 {Cet article est épuisé ou n’est plus disponible dans la quantité choisie. Retirez-le pour continuer.} other {Ces articles sont épuisés ou ne sont plus disponibles dans les quantités choisies. Retirez-les pour continuer.}}",
 			"itemUnavailableRemove": "{count, plural, =1 {Remove item} other {Remove # items}}",
 			"itemUnavailableRemoveFailed": "{count, plural, =1 {Could not remove this item. Try again.} other {Could not remove these items. Try again.}}",
-			"fulfillmentCheckFailed": "Could not verify item availability. Please try again."
+			"fulfillmentCheckFailed": "Could not verify item availability. Please try again.",
+			"invalidAddressValue": "Cette valeur n’est pas valide pour cette adresse.",
+			"requiredAddressValue": "Ce champ est obligatoire."
 		},
 		"contact": {
 			"title": "Contact",
@@ -490,9 +556,10 @@
 			"method": "Mode",
 			"delivery": "Livraison",
 			"digital": "Numérique",
-			"soldOut": "Sold out",
-			"unavailableHint": "{count, plural, =1 {An item isn’t available} other {Some items aren’t available}}",
-			"removeItem": "Remove"
+			"soldOut": "Épuisé",
+			"unavailableHint": "{count, plural, =1 {Un article n’est plus disponible} other {Certains articles ne sont plus disponibles}}",
+			"removeItem": "Retirer",
+			"shippingPending": "Calculée à l’étape Livraison"
 		},
 		"promo": {
 			"placeholder": "Code promo",
@@ -509,7 +576,8 @@
 			"selectCountry": "Sélectionner un pays",
 			"backToSavedAddresses": "← Retour aux adresses enregistrées",
 			"emptySavedShipping": "Vous n'avez pas encore d'adresses enregistrées. Veuillez saisir votre adresse de livraison ci-dessous.",
-			"selectShippingAddressSheet": "Sélectionner l'adresse de livraison"
+			"selectShippingAddressSheet": "Sélectionner l'adresse de livraison",
+			"businessDays": "{min}–{max} jours ouvrés"
 		},
 		"billing": {
 			"title": "Adresse de facturation",
@@ -523,7 +591,9 @@
 			"setDefaultShipping": "Définir comme adresse de livraison par défaut",
 			"setDefaultBilling": "Définir comme adresse de facturation par défaut",
 			"defaultBadge": "Par défaut",
-			"emptySaved": "Vous n'avez pas encore d'adresses enregistrées."
+			"emptySaved": "Vous n'avez pas encore d'adresses enregistrées.",
+			"optional": "(facultatif)",
+			"selectField": "Sélectionner : {field}"
 		},
 		"payment": {
 			"totalUpdatedTitle": "Le total de votre commande a été mis à jour",
@@ -565,16 +635,17 @@
 			"authorizedBody": "Votre paiement est autorisé (le prélèvement interviendra lors de l'expédition). Appuyez ci-dessous pour passer votre commande — vous ne serez pas débité à nouveau au paiement.",
 			"freeOrderBody": "Le total de votre commande est de {total}. Aucun paiement requis — confirmez ci-dessous pour passer votre commande.",
 			"dummyTestMode": "Mode test. Aucune carte requise — utilisez Payer pour finaliser une commande test.",
-			"stripeLoadTitle": "Impossible de charger Stripe"
+			"stripeLoadTitle": "Impossible de charger Stripe",
+			"completionUncertain": "Nous n’avons pas pu confirmer l’enregistrement de votre commande (connexion interrompue). Vous pouvez réessayer sans risque : une commande déjà enregistrée ne sera pas créée une seconde fois."
 		},
 		"confirmation": {
-			"orderNumber": "Commande #{number}",
-			"thankYou": "Merci pour votre commande !",
+			"orderNumber": "Commande n° {number}",
+			"thankYou": "Merci pour votre commande.",
 			"statusTitle": "État de la commande",
 			"confirmedTitle": "Votre commande est confirmée",
 			"publicTitle": "Votre commande",
-			"publicBody": "Les articles et les totaux sont affichés. Confirmez l’e-mail utilisé au paiement pour voir l’adresse et le suivi.",
-			"confirmedEmail": "Vous recevrez un e-mail de confirmation à {email}",
+			"publicBody": "Les articles et les totaux sont affichés. Confirmez l’adresse e-mail utilisée lors de la commande pour voir les autres détails.",
+			"confirmedEmail": "Commande associée à l’adresse {email}.",
 			"emailSent": "E-mail de confirmation envoyé",
 			"shippingAddress": "Adresse de livraison",
 			"billingAddress": "Ville de facturation",
@@ -583,14 +654,19 @@
 			"tracking": "Suivi",
 			"createAccount": "Enregistrer cette commande sur un compte",
 			"signIn": "Connectez-vous pour voir tous les détails",
-			"estimatedDelivery": "Livraison estimée"
+			"estimatedDelivery": "Livraison estimée",
+			"registered": "Votre commande a bien été enregistrée.",
+			"orderStatusLabel": "Commande",
+			"paymentStatusLabel": "Paiement",
+			"detailsTitle": "Détails de la commande",
+			"contactEmail": "E-mail"
 		},
 		"orderFind": {
 			"title": "Retrouver votre commande",
-			"body": "Saisissez le numéro de commande de votre e-mail et l’adresse utilisée au paiement.",
-			"emailGateBody": "Confirmez l’e-mail utilisé au paiement pour voir l’adresse et le suivi.",
+			"body": "Saisissez votre numéro de commande et l’adresse e-mail utilisée lors de la commande.",
+			"emailGateBody": "Confirmez l’adresse e-mail utilisée lors de la commande pour afficher l’adresse de livraison et le suivi.",
 			"emailLabel": "E-mail",
-			"emailPlaceholder": "you@example.com",
+			"emailPlaceholder": "vous@exemple.com",
 			"numberLabel": "Numéro de commande",
 			"numberPlaceholder": "Numéro de commande",
 			"confirmEmail": "Voir les détails de la commande",
@@ -618,7 +694,10 @@
 			"validationRulesUnavailable": "Règles de validation non disponibles",
 			"setDefaultAddressFailed": "Échec de la définition de l'adresse par défaut",
 			"dummyNotAllowed": "Le paiement test n'est pas disponible dans cet environnement.",
-			"stripeNotEnabled": "Les paiements Stripe ne sont pas activés dans cet environnement. Définissez NEXT_PUBLIC_ENABLE_STRIPE_PAYMENTS=true sur la boutique."
+			"stripeNotEnabled": "Les paiements Stripe ne sont pas activés dans cet environnement. Définissez NEXT_PUBLIC_ENABLE_STRIPE_PAYMENTS=true sur la boutique.",
+			"onlinePaymentDisabled": "Le paiement en ligne n’est pas proposé sur cette boutique. Confirmez votre commande, puis réglez-la par transfert mobile.",
+			"unpaidOrdersNotEnabled": "La boutique n’accepte pas encore les commandes réglées après confirmation. Aucune commande n’a été créée et aucun paiement n’a été demandé. Merci de réessayer plus tard.",
+			"manualOrderNotPlacedItemUnavailable": "Un article a été épuisé ou est devenu indisponible : aucune commande n’a été créée. Vérifiez votre panier, puis réessayez."
 		},
 		"gateways": {
 			"noneTitle": "Aucune passerelle de paiement configurée",
@@ -634,6 +713,82 @@
 			"paymentTryAgain": "Paiement échoué. Veuillez réessayer.",
 			"paymentWebhookFailed": "Échec du webhook de l'application de paiement. Dans Saleor Dashboard → Apps → Dummy Payment App, vérifiez que les livraisons de webhooks réussissent.",
 			"paymentInitFailed": "Le paiement n'a pas pu être initialisé. Vérifiez que l'application de paiement fonctionne dans Saleor."
+		},
+		"settlement": {
+			"reviewTitle": "Vérifiez votre commande",
+			"title": "Règlement par transfert mobile",
+			"noChargeNotice": "Aucun paiement ne sera prélevé sur ce site. Vous pourrez régler votre commande par transfert mobile après sa confirmation.",
+			"methodsLabel": "Moyens de règlement",
+			"afterConfirmation": "Après confirmation, votre numéro de commande et les étapes de règlement s’affichent sur la page suivante.",
+			"howTitle": "Comment régler votre commande ?",
+			"amountDue": "Montant à régler : {amount}",
+			"steps": {
+				"transfer": "Effectuez votre transfert via {methods} en suivant les instructions fournies.",
+				"transferGeneric": "Effectuez votre transfert mobile en suivant les instructions fournies.",
+				"keepReceipt": "Conservez votre justificatif.",
+				"sendReceipt": "Envoyez votre justificatif sur WhatsApp en précisant votre numéro de commande."
+			},
+			"verificationNote": "Votre paiement sera confirmé après vérification par MURIDEEN. D’ici là, votre commande reste en attente de paiement.",
+			"sendReceipt": "Envoyer mon justificatif",
+			"opensWhatsApp": "(ouvre WhatsApp dans un nouvel onglet)",
+			"attachHint": "WhatsApp s’ouvre avec un message prérempli. Ajoutez vous-même la capture de votre justificatif avant d’envoyer.",
+			"whatsappUnavailable": "Conservez votre justificatif et votre numéro de commande (n° {number}). Le contact WhatsApp de la boutique n’est pas encore disponible sur cette page.",
+			"whatsappMessage": "Bonjour MURIDEEN, je souhaite transmettre le justificatif de paiement de ma commande #{number}, d’un montant de {amount}.",
+			"paidConfirmed": "Votre paiement a été confirmé par la boutique. Merci !",
+			"amountDueLabel": "Montant à régler",
+			"methodsTitle": "Coordonnées de règlement",
+			"methodsUnavailable": "Les coordonnées de règlement ne sont pas encore disponibles sur cette page. Conservez votre numéro de commande.",
+			"holderLabel": "Titulaire :",
+			"numberLabel": "Numéro {method} :",
+			"copy": "Copier",
+			"copied": "Copié",
+			"copyNumberAria": "Copier le numéro {method} {number}",
+			"copiedAnnouncement": "Numéro {method} copié dans le presse-papiers.",
+			"copyFailed": "La copie a échoué. Sélectionnez le numéro pour le copier.",
+			"receiptViaWhatsApp": "Justificatif de règlement à envoyer par WhatsApp"
 		}
+	},
+	"home": {
+		"collectionCount": "{count, plural, one {# création} other {# créations}}"
+	},
+	"favorites": {
+		"add": "Ajouter {name} aux favoris",
+		"remove": "Retirer {name} des favoris",
+		"added": "{name} ajouté aux favoris",
+		"removed": "{name} retiré des favoris",
+		"navLabel": "{count, plural, =0 {Favoris} one {Favoris, # création} other {Favoris, # créations}}",
+		"title": "Vos favoris.",
+		"description": "Les créations que vous avez remarquées.",
+		"localNotice": "Vos favoris sont enregistrés sur cet appareil uniquement.",
+		"emptyTitle": "Aucun favori pour le moment",
+		"emptyBody": "Touchez le cœur d'une création pour la retrouver ici.",
+		"emptyCta": "Découvrir le vestiaire",
+		"error": "Impossible de charger vos favoris pour le moment.",
+		"retry": "Réessayer",
+		"unavailableNotice": "{count, plural, one {# création n'est plus disponible et a été masquée.} other {# créations ne sont plus disponibles et ont été masquées.}}",
+		"clearUnavailable": "Retirer de la liste"
+	},
+	"footer": {
+		"navLabel": "Informations",
+		"socialLabel": "Réseaux et contact",
+		"about": "À propos",
+		"contact": "Contact",
+		"delivery": "Livraison",
+		"returns": "Retours",
+		"legal": "Mentions légales",
+		"privacy": "Confidentialité",
+		"instagram": "MURIDEEN sur Instagram",
+		"whatsapp": "Écrire sur WhatsApp",
+		"email": "Écrire à {email}"
+	},
+	"collectionsIndex": {
+		"breadcrumb": "Collections",
+		"emptyTitle": "Aucune collection pour le moment",
+		"emptyBody": "Nos prochaines collections arrivent bientôt.",
+		"emptyCta": "Voir le vestiaire"
+	},
+	"about": {
+		"founderEyebrow": "La fondatrice",
+		"cta": "Découvrir les collections"
 	}
 }

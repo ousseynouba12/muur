@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
+import enMessages from "../../../../messages/en.json";
 
 import { ACTIVE_PDP_GALLERY, ACTIVE_PDP_TEMPLATE } from "@/config/template-selection";
 import { templates } from "@/config/templates";
@@ -46,6 +48,7 @@ describe("PDP templates", () => {
 
 	it("places the gallery and buy box slots once in every template", () => {
 		const presetWidth: Record<string, string> = {
+			murideen: "container-content",
 			immersive: "container-super-wide",
 			standard: "container-content",
 			mosaic: "container-content",
@@ -53,15 +56,22 @@ describe("PDP templates", () => {
 		};
 
 		for (const template of Object.values(PDP_TEMPLATES)) {
+			// Templates may place client islands (e.g. the favourite button) that read
+			// next-intl — the storefront layout always provides it.
 			const html = renderToStaticMarkup(
-				createElement(template.Layout, {
-					product,
-					slots: {
-						gallery: slot("pdp-slot-gallery"),
-						buyBox: slot("pdp-slot-buybox"),
-						breadcrumbs: slot("pdp-slot-breadcrumbs"),
-						attributes: slot("pdp-slot-attributes"),
-					},
+				// eslint-disable-next-line react/no-children-prop -- typed createElement requires `children` in props
+				createElement(NextIntlClientProvider, {
+					locale: "en",
+					messages: enMessages,
+					children: createElement(template.Layout, {
+						product,
+						slots: {
+							gallery: slot("pdp-slot-gallery"),
+							buyBox: slot("pdp-slot-buybox"),
+							breadcrumbs: slot("pdp-slot-breadcrumbs"),
+							attributes: slot("pdp-slot-attributes"),
+						},
+					}),
 				}),
 			);
 

@@ -5,6 +5,8 @@ import { buildAnnouncementBarContent } from "@/lib/content/get-announcement-bar-
 
 const baseContent: StorefrontContent = {
 	...defaultStorefrontContent,
+	// Mechanism fixture — MURIDEEN ships without a free-shipping programme (null).
+	policies: { ...defaultStorefrontContent.policies, shipping: { freeShippingThreshold: 75 } },
 	chrome: {
 		...defaultStorefrontContent.chrome,
 		announcementBar: {

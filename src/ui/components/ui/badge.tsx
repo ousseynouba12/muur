@@ -10,7 +10,7 @@ export const badgeVariants = cva(
 				default: "bg-primary text-primary-foreground",
 				secondary: "bg-secondary text-secondary-foreground",
 				destructive: "bg-destructive text-destructive-foreground",
-				bestseller: "badge-bestseller border bg-transparent",
+				bestseller: "badge-bestseller border bg-warm-white/90",
 				"outline-solid": "border border-border text-foreground",
 			},
 		},

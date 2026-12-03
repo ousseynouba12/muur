@@ -7,7 +7,9 @@ export type OrderRowLabels = {
 	statusLabel: string;
 };
 
-type OrderStatusLabelKey = "UNFULFILLED" | "UNCONFIRMED" | "PARTIALLY_FULFILLED" | "FULFILLED";
+import type { CustomerOrderStatusKey } from "@/lib/order-status";
+
+type OrderStatusLabelKey = CustomerOrderStatusKey;
 
 type AccountOrderTranslator = (
 	key: "orders.orderNumber" | "common.itemCount",

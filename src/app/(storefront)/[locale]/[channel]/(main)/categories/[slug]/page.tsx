@@ -12,6 +12,9 @@ import { loadListingView } from "@/lib/listing/load";
 import { listingProviderFor } from "@/lib/listing/registry";
 import { templates } from "@/config/templates";
 import { CategoryHero, PlpListingClient } from "@/ui/components/plp";
+import { CategoryPills } from "@/ui/components/plp/category-pills";
+import { findCategoryPath } from "@/lib/catalog/category-tree";
+import { getCategoryTree } from "@/lib/custom/storefront-merch";
 import { buildStorefrontPath } from "@/lib/storefront-path";
 import { pickTranslatedSlug } from "@/lib/saleor-translations";
 
@@ -56,10 +59,11 @@ export const generateMetadata = async (props: PageProps): Promise<Metadata> => {
  */
 export default async function Page(props: PageProps) {
 	const resolvedParams = await props.params;
-	const [category, tListing, tNav] = await Promise.all([
+	const [category, tListing, tNav, categoryTree] = await Promise.all([
 		getCategoryData(resolvedParams.slug, resolvedParams.channel, resolvedParams.locale),
 		getTranslations({ locale: resolvedParams.locale, namespace: "productsListing" }),
 		getTranslations({ locale: resolvedParams.locale, namespace: "nav" }),
+		getCategoryTree(resolvedParams.channel, resolvedParams.locale),
 	]);
 
 	if (!category) {
@@ -80,11 +84,22 @@ export default async function Page(props: PageProps) {
 	const plainDescription = parseEditorJSToText(category.description);
 	const categoryPath = catalogPathSuffix("categories", category);
 
+	// Ancestors from the cached tree (Accueil › Boutique › Robes › Longues). A category
+	// missing from the visible tree (e.g. no products in this channel) keeps a flat trail.
+	const ancestors = findCategoryPath(categoryTree, category.slug).slice(0, -1);
 	const breadcrumbs = [
 		{
 			label: tListing("breadcrumbHome"),
 			href: buildStorefrontPath(resolvedParams.locale, resolvedParams.channel),
 		},
+		{
+			label: tListing("breadcrumbProducts"),
+			href: buildStorefrontPath(resolvedParams.locale, resolvedParams.channel, "/products"),
+		},
+		...ancestors.map((ancestor) => ({
+			label: ancestor.name,
+			href: buildStorefrontPath(resolvedParams.locale, resolvedParams.channel, ancestor.href),
+		})),
 		{
 			label: category.name,
 			href: buildStorefrontPath(resolvedParams.locale, resolvedParams.channel, categoryPath),
@@ -108,7 +123,15 @@ export default async function Page(props: PageProps) {
 							backgroundImage={category.backgroundImage?.url}
 							breadcrumbs={breadcrumbs}
 							breadcrumbAriaLabel={tNav("breadcrumbAriaLabel")}
-						/>
+						>
+							<Suspense fallback={<div className="mt-6 h-10" aria-hidden="true" />}>
+								<CategoryPills
+									locale={resolvedParams.locale}
+									channel={resolvedParams.channel}
+									activeSlug={category.slug}
+								/>
+							</Suspense>
+						</CategoryHero>
 					),
 					results: (
 						<Suspense fallback={<templates.plp.Skeleton />}>

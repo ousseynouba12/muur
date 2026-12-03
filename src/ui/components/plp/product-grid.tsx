@@ -5,9 +5,10 @@ import type { ProductCardData } from "./product-card-data";
 
 export type ProductGridDesktopColumns = 3 | 4;
 
+/** Mobile 2 · tablet 3 · desktop 3 or 4 columns. */
 export const productGridDesktopClassName: Record<ProductGridDesktopColumns, string> = {
-	3: "lg:grid-cols-3",
-	4: "lg:grid-cols-4",
+	3: "md:grid-cols-3",
+	4: "md:grid-cols-3 lg:grid-cols-4",
 };
 
 type ProductGridProps = {
@@ -19,11 +20,14 @@ type ProductGridProps = {
 export function ProductGrid({
 	products,
 	imageSizes = PLP_IMAGE_SIZES,
-	desktopColumns = 3,
+	desktopColumns = 4,
 }: ProductGridProps) {
 	return (
 		<div
-			className={cn("grid w-full grid-cols-2 gap-4 lg:gap-6", productGridDesktopClassName[desktopColumns])}
+			className={cn(
+				"grid w-full grid-cols-2 gap-3 md:gap-4 lg:gap-6",
+				productGridDesktopClassName[desktopColumns],
+			)}
 			data-testid="ProductList"
 		>
 			{products.map((product, index) => (

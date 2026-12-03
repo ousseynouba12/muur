@@ -3,8 +3,8 @@ import { productGridDesktopClassName, type ProductGridDesktopColumns } from "./p
 
 export function ProductsGridSkeleton({
 	className,
-	desktopColumns = 3,
-	itemCount = 6,
+	desktopColumns = 4,
+	itemCount = 8,
 }: {
 	className?: string;
 	desktopColumns?: ProductGridDesktopColumns;
@@ -13,15 +13,18 @@ export function ProductsGridSkeleton({
 	return (
 		<div className={cn("container-content py-8", className)}>
 			<div
-				className={cn("grid grid-cols-2 gap-4 lg:gap-6", productGridDesktopClassName[desktopColumns])}
+				className={cn(
+					"grid grid-cols-2 gap-3 md:gap-4 lg:gap-6",
+					productGridDesktopClassName[desktopColumns],
+				)}
 				data-testid="ProductListSkeleton"
 			>
 				{Array.from({ length: itemCount }).map((_, i) => (
-					<div key={i} className="animate-pulse">
-						<div className="mb-4 aspect-[3/4] rounded-card bg-muted" />
-						<div className="space-y-1.5">
-							<div className="h-4 w-3/4 rounded bg-muted" />
-							<div className="h-4 w-1/2 rounded bg-muted" />
+					<div key={i} className="animate-pulse rounded-card bg-card p-1.5 sm:p-2">
+						<div className="aspect-[3/4] rounded-image bg-muted" />
+						<div className="space-y-2 px-1.5 pb-1.5 pt-3">
+							<div className="h-3.5 w-3/4 rounded-full bg-muted" />
+							<div className="h-3.5 w-1/3 rounded-full bg-muted" />
 						</div>
 					</div>
 				))}

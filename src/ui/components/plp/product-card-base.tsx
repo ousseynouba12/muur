@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
-import Image from "next/image";
-import { DiscountPercentLabel, NewBadge, SaleBadge, BestsellerBadge } from "@/ui/components/ui/sale-label";
+import { DiscountPercentLabel, BestsellerBadge } from "@/ui/components/ui/sale-label";
+import { FavoriteButton } from "@/ui/components/favorites/favorite-button";
 import { cn } from "@/lib/utils";
+import { ProductImageFallback } from "@/ui/components/shared/product-image-fallback";
 import { formatProductPrice } from "./format-product-price";
 import { formatPrice } from "./utils";
-import { PLP_IMAGE_SIZES, PRODUCT_IMAGE_QUALITY } from "@/lib/images";
+import { PLP_IMAGE_SIZES } from "@/lib/images";
 import { SaleorImage } from "@/ui/atoms/saleor-image";
 import type { ProductCardData } from "./product-card-data";
 import { ProductCardLink } from "./product-card-link";
@@ -24,60 +25,76 @@ export function ProductCardBase({
 	imageOverlay,
 }: ProductCardBaseProps) {
 	return (
-		<article className="group">
-			<div className="relative mb-4 aspect-[3/4] overflow-hidden rounded-card bg-secondary">
+		<article className="group flex h-full flex-col rounded-card bg-card p-1.5 sm:p-2">
+			<div className="relative aspect-[3/4] overflow-hidden rounded-image bg-secondary">
 				<ProductCardLink href={product.href} className="absolute inset-0 z-0 block" aria-label={product.name}>
-					<SaleorImage
-						src={product.image}
-						srcSet={product.imageSrcSet}
-						alt={product.imageAlt || product.name}
-						sizes={imageSizes}
-						className={cn(
-							"object-cover transition-all duration-500 ease-out md:group-hover:scale-105",
-							product.hoverImage && "md:group-hover:opacity-0",
-						)}
-						priority={priority}
-					/>
-
-					{product.hoverImage && (
-						<Image
-							src={product.hoverImage}
-							alt={`${product.name} - alternate view`}
-							fill
+					{product.image ? (
+						<SaleorImage
+							src={product.image}
+							srcSet={product.imageSrcSet}
+							alt={product.imageAlt || product.name}
 							sizes={imageSizes}
-							quality={PRODUCT_IMAGE_QUALITY}
-							className="object-cover opacity-0 transition-all duration-500 ease-out md:group-hover:scale-105 md:group-hover:opacity-100"
+							className={cn(
+								"object-cover transition-[opacity,transform] duration-slow ease-standard motion-reduce:transition-none",
+								product.hoverImage ? "md:group-hover:opacity-0" : "md:group-hover:scale-[1.03]",
+							)}
+							priority={priority}
+						/>
+					) : (
+						<ProductImageFallback />
+					)}
+
+					{product.image && product.hoverImage && (
+						// Pre-sized Saleor rung (cardMedia 1024 WebP) — served from the Saleor CDN
+						// directly, like the primary image; desktop hover only, lazy.
+						// eslint-disable-next-line @next/next/no-img-element
+						<img
+							src={product.hoverImage}
+							alt=""
+							loading="lazy"
+							decoding="async"
+							className="absolute inset-0 hidden h-full w-full object-cover opacity-0 transition-opacity duration-slow ease-standard motion-reduce:transition-none md:block md:group-hover:opacity-100"
 						/>
 					)}
 				</ProductCardLink>
 
-				{(product.badge === "Sale" || product.badge === "New" || product.isBestseller) && (
-					<div className="pointer-events-none absolute left-3 top-3 z-[1] flex flex-wrap items-center gap-1.5">
-						{product.badge === "Sale" ? <SaleBadge /> : null}
-						{product.isBestseller ? <BestsellerBadge /> : null}
-						{product.badge === "New" ? <NewBadge /> : null}
+				{product.isBestseller ? (
+					<div className="pointer-events-none absolute left-2.5 top-2.5 z-[1]">
+						<BestsellerBadge />
 					</div>
-				)}
+				) : null}
 
-				{imageOverlay ? <div className="absolute inset-0 z-10">{imageOverlay}</div> : null}
+				{imageOverlay ? (
+					<div className="pointer-events-none absolute inset-0 z-10 [&>*]:pointer-events-auto">
+						{imageOverlay}
+					</div>
+				) : null}
+
+				<FavoriteButton
+					slug={product.slug}
+					productName={product.name}
+					className="absolute right-2 top-2 z-20"
+				/>
 			</div>
 
-			<ProductCardLink href={product.href} className="block no-underline hover:no-underline">
-				<div className="space-y-1.5">
-					{product.brand && <p className="text-eyebrow uppercase text-muted-foreground">{product.brand}</p>}
+			<ProductCardLink
+				href={product.href}
+				className="block flex-1 px-1.5 pb-1.5 pt-3 no-underline hover:no-underline"
+			>
+				<div className="space-y-1">
 					<h3
-						className="truncate font-medium leading-snug text-foreground/80 no-underline transition-colors duration-200 md:group-hover:text-foreground"
+						className="line-clamp-2 text-sm font-medium leading-snug text-foreground no-underline sm:text-[0.9375rem]"
 						title={product.name}
 					>
 						{product.name}
 					</h3>
 
 					{product.colors && product.colors.length > 0 && (
-						<div className="flex items-center gap-1.5 pt-1">
+						<div className="flex items-center gap-1.5 pt-0.5">
 							{product.colors.slice(0, 4).map((color) => (
 								<span
 									key={color.slug || color.name}
-									className="h-4 w-4 rounded-full border border-border"
+									className="h-3.5 w-3.5 rounded-full border border-primary/15"
 									style={{ backgroundColor: color.hex }}
 									title={color.name}
 								/>
@@ -104,10 +121,17 @@ export function ProductCardBase({
 						</div>
 					)}
 
-					<div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5">
-						<span className="font-semibold tabular-nums">{formatProductPrice(product)}</span>
+					<div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-0.5">
+						<span
+							className={cn(
+								"text-sm font-semibold tabular-nums",
+								product.compareAtPrice != null ? "text-hibiscus" : "text-foreground",
+							)}
+						>
+							{formatProductPrice(product)}
+						</span>
 						{product.compareAtPrice != null && (
-							<span className="text-sm tabular-nums text-muted-foreground line-through">
+							<span className="text-xs tabular-nums text-muted-foreground line-through">
 								{formatPrice(product.compareAtPrice, product.currency, product.localeBcp47)}
 							</span>
 						)}

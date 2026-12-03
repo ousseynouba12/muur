@@ -1,11 +1,11 @@
 "use client";
 
-import { Suspense } from "react";
-import { Pagination } from "@/ui/components/pagination";
-import type { ListingPageInfo, ListingSurface } from "@/lib/catalog/listing-query";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import type { ListingPageInfo, ListingPayload, ListingSurface } from "@/lib/catalog/listing-query";
 import type { PlpFacetsPlacement } from "@/lib/storefront/templates";
 import { cn } from "@/lib/utils";
 import { FilterBar, type SortOption } from "./filter-bar";
+import { LoadMore } from "./load-more";
 import {
 	extractCategoryOptions,
 	extractColorOptions,
@@ -35,13 +35,9 @@ export type PlpListingClientProps = {
 	sorts?: readonly string[];
 };
 
-const BAR_SORTS = [
-	"featured",
-	"newest",
-	"price_asc",
-	"price_desc",
-	"bestselling",
-] as const satisfies readonly SortOption[];
+// MURIDEEN: Nouveautés / Prix croissant / Prix décroissant (+ default selection).
+// No "bestselling" — no reliable sales-ranking data is exposed to the storefront.
+const BAR_SORTS = ["featured", "newest", "price_asc", "price_desc"] as const satisfies readonly SortOption[];
 
 function sortOptionsFor(sorts?: readonly string[]): readonly SortOption[] | undefined {
 	if (!sorts) return undefined;
@@ -49,13 +45,66 @@ function sortOptionsFor(sorts?: readonly string[]): readonly SortOption[] | unde
 	return BAR_SORTS.filter((option) => option === "featured" || allowed.has(option));
 }
 
-function PaginationSkeleton() {
-	return (
-		<nav className="flex items-center justify-center gap-x-4 px-4 pt-12">
-			<span className="h-10 w-24 animate-pulse rounded-md bg-muted" />
-			<span className="h-10 w-24 animate-pulse rounded-md bg-muted" />
-		</nav>
-	);
+type AppendedPage = { products: ProductCardData[]; pageInfo: ListingPageInfo };
+
+/**
+ * "Afficher plus" state: appends the next cursor page fetched from the BFF listing
+ * route with the current URL filters/sort. Resets whenever the base listing changes.
+ */
+function useAppendPages({
+	surface,
+	locale,
+	channel,
+	slug,
+	baseProducts,
+	basePageInfo,
+}: {
+	surface: ListingSurface;
+	locale: string;
+	channel: string;
+	slug?: string;
+	baseProducts: ProductCardData[];
+	basePageInfo: ListingPageInfo;
+}) {
+	const [appended, setAppended] = useState<AppendedPage | null>(null);
+	const [loading, setLoading] = useState(false);
+	const [error, setError] = useState(false);
+
+	useEffect(() => {
+		setAppended(null);
+		setError(false);
+	}, [baseProducts]);
+
+	const pageInfo = appended?.pageInfo ?? basePageInfo;
+	const products = appended ? [...baseProducts, ...appended.products] : baseProducts;
+
+	const loadMore = useCallback(async () => {
+		if (!pageInfo.hasNextPage || !pageInfo.endCursor || loading) return;
+		setLoading(true);
+		setError(false);
+		try {
+			const params = new URLSearchParams(window.location.search);
+			params.set("surface", surface);
+			params.set("locale", locale);
+			params.set("channel", channel);
+			if (slug) params.set("slug", slug);
+			params.set("cursor", pageInfo.endCursor);
+			params.set("direction", "next");
+			const response = await fetch(`/api/listing?${params.toString()}`);
+			if (!response.ok) throw new Error(String(response.status));
+			const payload = (await response.json()) as ListingPayload;
+			setAppended((prev) => ({
+				products: [...(prev?.products ?? []), ...payload.products],
+				pageInfo: payload.pageInfo,
+			}));
+		} catch {
+			setError(true);
+		} finally {
+			setLoading(false);
+		}
+	}, [pageInfo, loading, surface, locale, channel, slug]);
+
+	return { products, pageInfo, loading, error, loadMore };
 }
 
 /**
@@ -125,6 +174,15 @@ function PlpListingInteractive({
 		providerId,
 	});
 
+	const paged = useAppendPages({
+		surface,
+		locale,
+		channel,
+		slug,
+		baseProducts: listing.products,
+		basePageInfo: listing.pageInfo,
+	});
+
 	const {
 		filteredProducts,
 		categoryOptions,
@@ -147,7 +205,7 @@ function PlpListingInteractive({
 		handleRemoveFilter,
 		handleClearFilters,
 	} = useProductFilters({
-		products: listing.pending ? products : listing.products,
+		products: listing.pending ? products : paged.products,
 		resolvedCategories: listing.resolvedCategories,
 		enableCategoryFilter,
 		totalCount: listing.pending ? totalCount : listing.totalCount,
@@ -189,10 +247,15 @@ function PlpListingInteractive({
 					) : (
 						<ProductGrid products={filteredProducts} />
 					)}
-					{listing.pending ? null : (
-						<Suspense fallback={<PaginationSkeleton />}>
-							<Pagination pageInfo={listing.pageInfo} />
-						</Suspense>
+					{listing.pending || listing.error || filteredProducts.length === 0 ? null : (
+						<LoadMore
+							shown={filteredProducts.length}
+							total={listing.totalCount}
+							hasMore={paged.pageInfo.hasNextPage}
+							loading={paged.loading}
+							error={paged.error}
+							onLoadMore={paged.loadMore}
+						/>
 					)}
 				</div>
 			</div>

@@ -1,16 +1,15 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { io } from "next/cache";
-import { getTranslations } from "next-intl/server";
 import { getAnnouncementBarProps, getStorefrontContent } from "@/lib/content/server";
-import { getNavbarMenuItems } from "@/lib/menus/get-menu-data";
-import { serializeMenuForNav } from "@/lib/menus/serialize-menu-for-nav";
 import { CartDrawerWrapper } from "@/ui/components/cart/cart-drawer-wrapper";
 import { CartNavItem } from "@/ui/components/nav/components/cart-nav-item";
 import { MobileMenu } from "@/ui/components/nav/components/mobile-menu";
-import { MobileNavLinks } from "@/ui/components/nav/components/mobile-nav-links";
-import { NavLinksDesktop } from "@/ui/components/nav/components/nav-links-desktop";
-import { SearchBar } from "@/ui/components/nav/components/search-bar";
+import { BottomNav } from "@/ui/components/nav/murideen/bottom-nav";
+import { CartCountBadge } from "@/ui/components/nav/murideen/cart-count-badge";
+import { MobileNavigation } from "@/ui/components/nav/murideen/mobile-navigation";
+import { PrimaryNav } from "@/ui/components/nav/murideen/primary-nav";
+import { getCategoryTree } from "@/lib/custom/storefront-merch";
 import { HeaderChromeSync } from "@/ui/components/nav/components/user-menu/header-chrome-sync";
 import { UserMenuServer } from "@/ui/components/nav/components/user-menu/user-menu-server";
 import { AnnouncementBar } from "@/ui/sections/announcement-bar/announcement-bar";
@@ -23,7 +22,7 @@ export async function AnnouncementBarSlot({ params }: { params: BrowseRouteParam
 	const { locale, channel } = await params;
 	const announcement = await getAnnouncementBarProps(channel, locale);
 
-	if (!announcement.message.trim()) {
+	if (announcement.enabled === false || !announcement.message.trim()) {
 		return null;
 	}
 
@@ -65,41 +64,6 @@ export async function CartDrawerSlot({ params }: { params: BrowseRouteParams }) 
 	);
 }
 
-/** Cached nav links — sibling Suspense to auth/cart slots under sync header frame. */
-export async function HeaderNavSlot({ params }: { params: BrowseRouteParams }) {
-	const { locale, channel } = await params;
-	const [navItems, content, tNavHeader] = await Promise.all([
-		getNavbarMenuItems(channel, locale).then((items) => serializeMenuForNav(items ?? [])),
-		getStorefrontContent(channel, locale),
-		getTranslations({ locale, namespace: "nav.header" }),
-	]);
-
-	return (
-		<nav
-			className="hidden flex-1 justify-center lg:ml-10 lg:flex xl:ml-14"
-			aria-label={tNavHeader("mainAriaLabel")}
-		>
-			<NavLinksDesktop items={navItems} nav={content.chrome.nav} />
-		</nav>
-	);
-}
-
-export async function HeaderSearchSlot({ params }: { params: BrowseRouteParams }) {
-	const { locale, channel } = await params;
-	const tSearchBar = await getTranslations({ locale, namespace: "search.bar" });
-
-	return (
-		<div className="hidden md:flex md:max-w-md md:flex-1 md:justify-end lg:flex-none">
-			<SearchBar
-				locale={locale}
-				channel={channel}
-				placeholder={tSearchBar("placeholder")}
-				srOnlyLabel={tSearchBar("srOnlyLabel")}
-			/>
-		</div>
-	);
-}
-
 /**
  * Cookie/session header actions (user menu + cart badge) in one dynamic slot.
  * Auth SDK expiry uses `Date.now()` — a single `io()` boundary before both avoids PPF
@@ -113,33 +77,69 @@ export async function HeaderActionsSlot({ params }: { params: BrowseRouteParams 
 
 	return (
 		<>
-			<HeaderChromeSync>
-				<UserMenuServer locale={locale} channel={channel} />
-			</HeaderChromeSync>
+			{/* Profile lives in the bottom navigation below lg. */}
+			<div className="hidden lg:block">
+				<HeaderChromeSync>
+					<UserMenuServer locale={locale} channel={channel} />
+				</HeaderChromeSync>
+			</div>
 			<CartNavItem channel={channel} localeSlug={locale} />
 		</>
 	);
 }
 
-export async function HeaderMobileMenuSlot({ params }: { params: BrowseRouteParams }) {
+/**
+ * Mobile menu sheet (< lg): primary navigation + the Saleor category tree under
+ * "Boutique". The tree is a cached read (`getCategoryTree`), shared with the desktop
+ * dropdown and the catalogue pills.
+ */
+export async function HeaderMobileMenu({ params }: { params: BrowseRouteParams }) {
 	const { locale, channel } = await params;
-	const [navItems, content, tSearchBar] = await Promise.all([
-		getNavbarMenuItems(channel, locale).then((items) => serializeMenuForNav(items ?? [])),
-		getStorefrontContent(channel, locale),
-		getTranslations({ locale, namespace: "search.bar" }),
-	]);
-
+	const categories = await getCategoryTree(channel, locale);
 	return (
 		<MobileMenu>
-			<MobileNavLinks items={navItems} nav={content.chrome.nav} />
-			<li className="py-3">
-				<SearchBar
-					locale={locale}
-					channel={channel}
-					placeholder={tSearchBar("placeholder")}
-					srOnlyLabel={tSearchBar("srOnlyLabel")}
-				/>
-			</li>
+			<MobileNavigation categories={categories} />
 		</MobileMenu>
 	);
+}
+
+/** Fallback while the tree streams: same menu, Boutique as a plain link. */
+export function HeaderMobileMenuFallback() {
+	return (
+		<MobileMenu>
+			<MobileNavigation categories={[]} />
+		</MobileMenu>
+	);
+}
+
+/** Desktop primary navigation with the category dropdown under "Boutique". */
+export async function PrimaryNavSlot({
+	params,
+	className,
+}: {
+	params: BrowseRouteParams;
+	className?: string;
+}) {
+	const { locale, channel } = await params;
+	const categories = await getCategoryTree(channel, locale);
+	return <PrimaryNav className={className} categories={categories} />;
+}
+
+/** Bottom navigation (< lg) with the live cart quantity in its own dynamic hole. */
+export function BottomNavSlot({ params }: { params: BrowseRouteParams }) {
+	return (
+		<BottomNav
+			cartBadge={
+				<Suspense fallback={null}>
+					<BottomNavCartBadge params={params} />
+				</Suspense>
+			}
+		/>
+	);
+}
+
+async function BottomNavCartBadge({ params }: { params: BrowseRouteParams }) {
+	await cookies();
+	const { locale, channel } = await params;
+	return <CartCountBadge channel={channel} localeSlug={locale} />;
 }

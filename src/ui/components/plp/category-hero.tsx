@@ -1,8 +1,7 @@
+import type { ReactNode } from "react";
 import Image from "next/image";
 import { PLP_HERO_IMAGE_SIZES, PRODUCT_IMAGE_QUALITY } from "@/lib/images";
-import { cn } from "@/lib/utils";
 import { Breadcrumbs, type BreadcrumbItem } from "@/ui/components/breadcrumbs";
-import { WavePattern } from "./wave-pattern";
 
 export type { BreadcrumbItem };
 
@@ -12,23 +11,30 @@ interface CategoryHeroProps {
 	backgroundImage?: string | null;
 	breadcrumbs: BreadcrumbItem[];
 	breadcrumbAriaLabel: string;
+	/** Optional navigation under the title (category pills). */
+	children?: ReactNode;
 }
 
+/**
+ * Editorial listing header (catalogue, category, collection): Fraunces title, short
+ * description, optional rounded cover photograph. No decorative pattern — when Saleor
+ * has no cover, the page simply leads with typography. Server Component.
+ */
 export function CategoryHero({
 	title,
 	description,
 	backgroundImage,
 	breadcrumbs,
 	breadcrumbAriaLabel,
+	children,
 }: CategoryHeroProps) {
-	const hasImage = !!backgroundImage;
-
 	return (
-		<section className="relative h-[340px] overflow-hidden border-b border-border">
-			{/* Background */}
-			<div className="absolute inset-0">
-				{hasImage ? (
-					<>
+		<section className="bg-background pb-2 pt-5 sm:pt-8">
+			<div className="container-content">
+				<Breadcrumbs items={breadcrumbs} ariaLabel={breadcrumbAriaLabel} className="mb-5" />
+
+				{backgroundImage ? (
+					<div className="relative mb-6 h-44 overflow-hidden rounded-card bg-secondary sm:h-60 lg:h-80">
 						<Image
 							src={backgroundImage}
 							alt=""
@@ -38,35 +44,14 @@ export function CategoryHero({
 							quality={PRODUCT_IMAGE_QUALITY}
 							priority
 						/>
-						<div className="absolute inset-0 bg-gradient-to-r from-foreground/70 via-foreground/40 to-transparent" />
-					</>
-				) : (
-					<WavePattern className="h-full w-full" />
-				)}
-			</div>
+					</div>
+				) : null}
 
-			{/* Content */}
-			<div className="container-content relative flex h-full flex-col justify-end pb-10">
-				<Breadcrumbs
-					items={breadcrumbs}
-					ariaLabel={breadcrumbAriaLabel}
-					surface={hasImage ? "pill" : "default"}
-					className="mb-4"
-				/>
-
-				<h1 className={cn("text-balance text-h1", hasImage ? "text-background" : "text-foreground")}>
-					{title}
-				</h1>
-				{description && (
-					<p
-						className={cn(
-							"mt-5 max-w-lg text-pretty text-lead",
-							hasImage ? "text-background" : "text-muted-foreground",
-						)}
-					>
-						{description}
-					</p>
-				)}
+				<h1 className="text-balance text-h1 text-foreground">{title}</h1>
+				{description ? (
+					<p className="mt-3 max-w-xl text-pretty text-lead text-muted-foreground">{description}</p>
+				) : null}
+				{children}
 			</div>
 		</section>
 	);

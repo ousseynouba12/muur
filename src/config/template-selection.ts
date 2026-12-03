@@ -12,9 +12,9 @@
  * Do not edit `src/app/.../products/[slug]/page.tsx` or `gallery-layout.ts` to change layout.
  */
 
-export const ACTIVE_PDP_TEMPLATE = "immersive" as const;
+export const ACTIVE_PDP_TEMPLATE = "murideen" as const;
 
-export const ACTIVE_PDP_GALLERY = "immersive" as const;
+export const ACTIVE_PDP_GALLERY = "standard" as const;
 
 /**
  * Fork-owned PLP selection. One shop, one listing layout.

@@ -230,79 +230,79 @@ models:
     modelType: Storefront — Policies
     isPublished: true
     attributes:
-      Free shipping threshold: 75
-      Returns window days: 30
+      Returns window days: 14
   - title: Storefront Chrome
     slug: storefront-chrome
     modelType: Storefront — Chrome
     isPublished: true
     attributes:
       Announcement ID: ""
-      Announcement message: Free shipping on orders over {freeShippingThreshold}
-      Announcement dismissible: true
-      Nav all products label: All
-      Nav view all label: View all {label}
+      Announcement message: Livraison disponible partout au Sénégal
+      Announcement dismissible: false
+      Nav all products label: Tout
+      Nav view all label: Voir tout — {label}
   - title: Storefront Products
     slug: storefront-products
     modelType: Storefront — Products
     isPublished: true
     attributes:
-      Listing title: All Products
-      Listing description: Browse our full catalog.
+      Listing title: Le vestiaire.
+      Listing description: Toutes nos créations, à votre rythme.
   - title: Storefront Homepage
     slug: storefront-homepage
     modelType: Storefront — Homepage
     isPublished: true
     attributes:
-      Hero eyebrow: ""
-      Hero heading: Discover our collection
-      Hero subheading: Discover our collection.
-      Hero CTA label: Shop all
-      Featured heading: Featured products
+      Hero eyebrow: La nouvelle collection
+      Hero heading: Libre d'être soi.
+      Hero subheading: Des silhouettes libres. Une identité affirmée.
+      Hero CTA label: Découvrir la collection
+      Featured heading: À découvrir.
       Featured collection: featured-products
       Featured limit: 8
-      Categories heading: Shop by category
+      Categories heading: Nos catégories
       Categories eyebrow: ""
-      Brand story heading: Our story
-      Brand story paragraph 1: Tell shoppers who you are and what you stand for.
-      Brand story paragraph 2: Edit this copy in Dashboard → Models → Storefront — Homepage.
-      Values heading: Why shop with us
+      Brand story heading: MURIDEEN
+      Brand story paragraph 1: Mode féminine contemporaine, pensée au Sénégal.
+      Brand story paragraph 2: ""
+      Values heading: La maison
       Values columns desktop: 3
-      Values column 1 title: Quality
-      Values column 1 text: Share what makes your products worth choosing.
-      Values column 2 title: Shipping
-      Values column 2 text: Describe how and when orders arrive.
-      Values column 3 title: Returns
-      Values column 3 text: Easy returns within {returnsWindowDays} days.
-      Editorial heading: From the shop
-      Editorial paragraph 1: Highlight a collection, seasonal story, or campaign — then edit this block in Models.
+      Values column 1 title: ""
+      Values column 1 text: ""
+      Values column 2 title: ""
+      Values column 2 text: ""
+      Values column 3 title: ""
+      Values column 3 text: ""
+      Editorial heading: La maison
+      Editorial paragraph 1: Mode féminine contemporaine, pensée au Sénégal.
       Editorial image position: right
-      Editorial CTA label: Explore collections
+      Editorial CTA label: Découvrir les collections
       Photo credits: "[]"
   - title: Storefront Cart
     slug: storefront-cart
     modelType: Storefront — Cart
     isPublished: true
     attributes:
-      Empty title: Your bag is empty
-      Empty body: Looks like you haven't added anything to your bag yet.
-      Empty CTA label: Start Shopping
-      Trust free shipping prefix: Free delivery over
-      Trust returns label: "{returnsWindowDays}-day returns"
-      Drawer title: Your Bag
-      Drawer add for free shipping: Add {amount} more for free shipping
-      Drawer free shipping qualified: You qualify for free shipping!
+      Empty title: Votre panier est vide
+      Empty body: Prenez le temps de découvrir nos créations.
+      Empty CTA label: Découvrir le vestiaire
+      Trust free shipping prefix: Livraison offerte dès
+      Trust returns label: Retours sous {returnsWindowDays} jours
+      Drawer title: Votre panier
+      Drawer add for free shipping: Plus que {amount} pour la livraison offerte
+      Drawer free shipping qualified: La livraison vous est offerte.
   - title: Storefront Checkout
     slug: storefront-checkout
     modelType: Storefront — Checkout
     isPublished: true
     attributes:
-      Empty cart title: Your cart is empty
-      Empty cart body: Looks like you haven't added anything to your cart yet.
-      Empty cart start label: Start Shopping
-      Empty cart go back label: Go back
-      Empty session title: Your cart is empty
-      Empty session message: Add items from the store, then return here to complete your purchase.
-      Marketing opt-in label: Email me with news and offers
-      Trust secure checkout: Secure checkout
-      Trust Stripe processor: Payments processed by Stripe
+      Empty cart title: Votre panier est vide
+      Empty cart body: Ajoutez une création à votre panier pour passer commande.
+      Empty cart start label: Découvrir le vestiaire
+      Empty cart go back label: Retour
+      Empty session title: Votre panier est vide
+      Empty session message: Ajoutez des créations depuis la boutique, puis revenez ici pour finaliser votre commande.
+      Marketing opt-in label: Recevoir les nouveautés MURIDEEN par e-mail
+      Trust secure checkout: ""
+      Trust Stripe processor: Paiements traités par Stripe
+

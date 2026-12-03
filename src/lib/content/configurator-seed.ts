@@ -72,13 +72,8 @@ export function buildConfiguratorSeedModels(content: StorefrontContent): Configu
 	const { policies, chrome, surfaces } = content;
 	const freeShippingThreshold = policies.shipping.freeShippingThreshold;
 
-	if (freeShippingThreshold === null) {
-		throw new Error(
-			"Cannot export storefront seed: policies.shipping.freeShippingThreshold is null. " +
-				"Set a numeric threshold in defaults.ts or omit the policy from the seed export.",
-		);
-	}
-
+	// `null` = no free-shipping programme: omit the attribute so the Saleor model stays
+	// empty and the code default (null) wins on merge (`omitEmpty`).
 	return [
 		{
 			title: "Storefront Policies",
@@ -86,7 +81,7 @@ export function buildConfiguratorSeedModels(content: StorefrontContent): Configu
 			modelType: "Storefront — Policies",
 			isPublished: true,
 			attributes: {
-				[ATTR.freeShippingThreshold]: freeShippingThreshold,
+				...(freeShippingThreshold === null ? {} : { [ATTR.freeShippingThreshold]: freeShippingThreshold }),
 				[ATTR.returnsWindowDays]: policies.returns.windowDays,
 			},
 		},

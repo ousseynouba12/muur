@@ -1,0 +1,45 @@
+# MURIDEEN — collections for the homepage "Nos collections." rail and /collections index.
+# Anonymous channel-scoped query: Saleor only returns collections published in $channel.
+query StorefrontCollections(
+	$channel: String!
+	$languageCode: LanguageCodeEnum!
+	$first: Int!
+	$filter: CollectionFilterInput
+) {
+	collections(first: $first, channel: $channel, filter: $filter, sortBy: { field: NAME, direction: ASC }) {
+		edges {
+			node {
+				id
+				name
+				slug
+				seoDescription
+				translation(languageCode: $languageCode) {
+					name
+					slug
+				}
+				backgroundImage(size: 1024, sizeRounding: UP, format: WEBP) {
+					url
+					alt
+				}
+				backgroundImage512: backgroundImage(size: 512, sizeRounding: UP, format: WEBP) {
+					url
+				}
+				# Visible products in this channel (accurate for anonymous shoppers).
+				products(first: 1) {
+					totalCount
+					edges {
+						node {
+							thumbnail(size: 1024, format: WEBP) {
+								url
+								alt
+							}
+							thumbnail512: thumbnail(size: 512, format: WEBP) {
+								url
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}

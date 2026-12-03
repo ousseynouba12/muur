@@ -9,6 +9,23 @@ function coalesceArray<T>(override: readonly T[] | undefined, base: readonly T[]
 	return override;
 }
 
+function mergePayment(
+	base: StorefrontContent["payment"],
+	override: PartialStorefrontContent["payment"],
+): StorefrontContent["payment"] {
+	const manual = override?.manualSettlement;
+	return {
+		manualSettlement: {
+			...base.manualSettlement,
+			...manual,
+			instructions: coalesceArray(
+				manual?.instructions as readonly string[] | undefined,
+				base.manualSettlement.instructions,
+			),
+		},
+	};
+}
+
 /** Deep-merge partial storefront content over defaults (Saleor / URL providers). */
 export function mergeStorefrontContent(
 	base: StorefrontContent,
@@ -28,6 +45,12 @@ export function mergeStorefrontContent(
 				...override.policies?.returns,
 			},
 		},
+		contact: {
+			...base.contact,
+			...override.contact,
+			pages: { ...base.contact.pages, ...override.contact?.pages },
+		},
+		payment: mergePayment(base.payment, override.payment),
 		chrome: {
 			...base.chrome,
 			...override.chrome,
@@ -45,6 +68,22 @@ export function mergeStorefrontContent(
 				...base.surfaces.homepage,
 				...override.surfaces?.homepage,
 				hero: { ...base.surfaces.homepage.hero, ...override.surfaces?.homepage?.hero },
+				featuredCollections: {
+					...base.surfaces.homepage.featuredCollections,
+					...override.surfaces?.homepage?.featuredCollections,
+					collectionSlugs: coalesceArray(
+						override.surfaces?.homepage?.featuredCollections?.collectionSlugs,
+						base.surfaces.homepage.featuredCollections.collectionSlugs,
+					),
+				},
+				featuredProducts: {
+					...base.surfaces.homepage.featuredProducts,
+					...override.surfaces?.homepage?.featuredProducts,
+					productSlugs: coalesceArray(
+						override.surfaces?.homepage?.featuredProducts?.productSlugs,
+						base.surfaces.homepage.featuredProducts.productSlugs,
+					),
+				},
 				featuredCollection: {
 					...base.surfaces.homepage.featuredCollection,
 					...override.surfaces?.homepage?.featuredCollection,
@@ -81,6 +120,24 @@ export function mergeStorefrontContent(
 						base.surfaces.homepage.editorial.paragraphs,
 					),
 				},
+			},
+			about: {
+				...base.surfaces.about,
+				...override.surfaces?.about,
+				paragraphs: coalesceArray(override.surfaces?.about?.paragraphs, base.surfaces.about.paragraphs),
+				founder:
+					override.surfaces?.about?.founder?.name && override.surfaces.about.founder.bio?.length
+						? {
+								name: override.surfaces.about.founder.name,
+								role: override.surfaces.about.founder.role,
+								bio: override.surfaces.about.founder.bio,
+								image: override.surfaces.about.founder.image ?? null,
+							}
+						: (base.surfaces.about.founder ?? null),
+			},
+			collections: {
+				...base.surfaces.collections,
+				...override.surfaces?.collections,
 			},
 			products: {
 				...base.surfaces.products,

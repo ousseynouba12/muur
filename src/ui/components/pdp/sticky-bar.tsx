@@ -41,7 +41,7 @@ function StickyAddButton() {
 	return (
 		<Button
 			type="submit"
-			size="lg"
+			size="default"
 			disabled={pending}
 			className={cn("min-w-[130px] shrink-0", "transition-none disabled:opacity-100")}
 		>
@@ -63,14 +63,17 @@ export function StickyBar({ productName, price, show = false }: StickyBarProps) 
 	return (
 		<div
 			className={cn(
-				"fixed bottom-0 left-0 right-0 z-50 border-t bg-background transition-transform duration-300 md:hidden",
-				isVisible ? "translate-y-0" : "translate-y-full",
+				// Sits directly above the mobile bottom navigation (z-40) and slides out beneath it.
+				"fixed inset-x-0 bottom-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom))] z-30 border-t border-border bg-card/95 backdrop-blur-sm transition-transform duration-base ease-standard motion-reduce:transition-none md:hidden",
+				isVisible
+					? "translate-y-0"
+					: "translate-y-[calc(100%+var(--bottom-nav-height)+env(safe-area-inset-bottom))]",
 			)}
 		>
 			<div className="container-content flex items-center justify-between gap-4 py-3">
 				<div className="min-w-0 flex-1">
-					<p className="truncate font-medium">{productName}</p>
-					<p className="text-sm text-muted-foreground">{price}</p>
+					<p className="truncate text-sm font-medium">{productName}</p>
+					<p className="text-sm tabular-nums text-muted-foreground">{price}</p>
 				</div>
 				<StickyAddButton />
 			</div>

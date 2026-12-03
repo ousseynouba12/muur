@@ -3,6 +3,7 @@ import type { PdpTemplate } from "@/lib/storefront/templates";
 import { columnsPdp } from "@/templates/pdp/columns";
 import { immersivePdp } from "@/templates/pdp/immersive";
 import { mosaicPdp } from "@/templates/pdp/mosaic";
+import { murideenPdp } from "@/templates/pdp/murideen";
 import { standardPdp } from "@/templates/pdp/standard";
 
 /**
@@ -10,6 +11,7 @@ import { standardPdp } from "@/templates/pdp/standard";
  * `ACTIVE_PDP_TEMPLATE` at it in `src/config/template-selection.ts`.
  */
 export const PDP_TEMPLATES = {
+	murideen: murideenPdp,
 	immersive: immersivePdp,
 	standard: standardPdp,
 	mosaic: mosaicPdp,

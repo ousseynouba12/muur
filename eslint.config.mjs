@@ -61,6 +61,8 @@ const NEXT_IMAGE_ALLOWED_FILES = [
 	"src/ui/sections/media-hero/media-hero.tsx",
 	"src/ui/sections/multicolumn-section/multicolumn-section.tsx",
 	"src/checkout/views/saleor-checkout/order-summary.tsx",
+	// Bissap fallback wrapper for cart/checkout thumbnails (replaces their direct next/image use).
+	"src/ui/components/shared/product-thumbnail.tsx",
 	// Brackets are minimatch character classes — escape literal route segments.
 	"src/app/(storefront)/\\[locale\\]/\\[channel\\]/(main)/cart/page.tsx",
 	"src/app/(storefront)/\\[locale\\]/\\[channel\\]/(main)/account/orders/\\[number\\]/page.tsx",
