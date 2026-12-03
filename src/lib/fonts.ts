@@ -1,12 +1,30 @@
-import { GeistSans } from "geist/font/sans";
-import { Fraunces } from "next/font/google";
-import { isEditorialTypography } from "@/config/typography-theme";
+import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
 import { cn } from "@/lib/utils";
 
-/** Fraunces for Direction A — must be initialized unconditionally (Next.js font loader rule). */
-const frauncesDisplay = Fraunces({
+/**
+ * MURIDEEN typography (Bissap design system).
+ *
+ * - **Fraunces** — editorial display (hero, section headings, brand statements).
+ *   Variable font: one file covers every weight, optical size via `font-optical-sizing`.
+ * - **Plus Jakarta Sans** — interface (nav, product names, prices, forms, checkout).
+ *   Variable font, latin subset only.
+ *
+ * Both are self-hosted by `next/font` at build time (no runtime Google request) and
+ * exposed as CSS variables consumed by `--font-display` / `--font-sans` in brand.css.
+ * Geist Mono stays imported only by checkout / `global-error` (codes, order numbers).
+ */
+const fraunces = Fraunces({
 	subsets: ["latin"],
 	variable: "--font-fraunces",
+	display: "swap",
+	style: ["normal", "italic"],
+	axes: ["opsz"],
+	adjustFontFallback: true,
+});
+
+const jakarta = Plus_Jakarta_Sans({
+	subsets: ["latin"],
+	variable: "--font-jakarta",
 	display: "swap",
 	adjustFontFallback: true,
 });
@@ -16,19 +34,13 @@ export type RootHtmlFontProps = {
 	className: string;
 	/** Dismiss island may set attrs/styles on `<html>` after click. */
 	suppressHydrationWarning: true;
-	"data-typography"?: "editorial";
 };
 
-/** Shared `<html>` font classes + optional editorial data attribute for browse layouts.
- *  Geist Mono is imported only from checkout / `global-error` so browse documents
- *  do not download a font those surfaces use. */
+/** Shared `<html>` font classes for every root layout (browse, checkout, root). */
 export function getRootHtmlFontProps(htmlLang: string): RootHtmlFontProps {
-	const editorial = isEditorialTypography();
-
 	return {
 		lang: htmlLang,
-		className: cn(GeistSans.variable, editorial && frauncesDisplay.variable, "min-h-dvh"),
+		className: cn(fraunces.variable, jakarta.variable, "min-h-dvh"),
 		suppressHydrationWarning: true,
-		...(editorial ? { "data-typography": "editorial" as const } : {}),
 	};
 }

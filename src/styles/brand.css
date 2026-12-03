@@ -15,53 +15,68 @@
  * Light theme (only)
  * ============================================ */
 :root {
-	/* --- Color tokens — BARE OKLCH CHANNELS (no oklch() wrapper) ---
-	 * IMPORTANT: these hold raw `L C H` components, NOT a finished color. Tailwind wraps
-	 * them as `oklch(var(--token) / <alpha-value>)` (see tailwind.config.cjs), which is what
-	 * makes opacity modifiers work everywhere — `bg-foreground/40`, `text-background/80`,
-	 * gradient scrims, etc. (A bare `var(--background)` color silently drops the `/NN`.)
+	/* ============================================================
+	 * MURIDEEN — "BISSAP" PALETTE
+	 * ============================================================
+	 * Brand hex → OKLCH channels (see docs/murideen/DESIGN-SYSTEM.md):
+	 *   Deep Bissap  #48152E → 0.287 0.083 353.2
+	 *   Hibiscus     #982653 → 0.463 0.153 1.4
+	 *   Dusty Petal  #D7A1B6 → 0.766 0.069 353.7
+	 *   Rose Mist    #F6E8EC → 0.943 0.016 358
+	 *   Warm White   #FFFAF8 → 0.988 0.006 43.3
 	 *
-	 * Consequence: never use `var(--token)` directly as a color in CSS/SVG/inline styles —
-	 * it isn't a color on its own. Wrap it: `color: oklch(var(--foreground))`. In JSX prefer
-	 * a Tailwind utility (`text-foreground`) over inline `var()`.
+	 * Tokens hold BARE OKLCH channels (no oklch() wrapper); Tailwind wraps them as
+	 * `oklch(var(--token) / <alpha-value>)` so opacity modifiers work. Never use
+	 * `var(--token)` as a finished colour — wrap it: `oklch(var(--foreground))`.
 	 *
-	 * Cool, neutral palette: crisp near-white page with soft grey panels. */
-	--background: 0.99 0 0; /* Page background - crisp near-white */
-	--card: 1 0 0; /* Cards, dropdowns, modals */
-	--popover: 1 0 0;
-	--secondary: 0.965 0 0; /* Soft grey panels (hero/editorial image tiles) */
-	--muted: 0.95 0 0;
-	--accent: 0.95 0 0;
+	 * Contrast (WCAG 2.x): Deep Bissap on Rose Mist 12.4:1, on Warm White 14.3:1;
+	 * Hibiscus on Warm White 7.4:1; Dusty Petal on Deep Bissap 6.8:1. All AA+. */
 
-	/* --- Foregrounds (text on light surfaces) --- */
-	--foreground: 0.12 0 0;
-	--card-foreground: 0.12 0 0;
-	--popover-foreground: 0.12 0 0;
-	--secondary-foreground: 0.12 0 0;
-	--muted-foreground: 0.45 0 0;
-	--accent-foreground: 0.12 0 0;
+	/* Brand primitives — use sparingly; prefer the semantic tokens below. */
+	--bissap: 0.287 0.083 353.2; /* Deep Bissap */
+	--hibiscus: 0.463 0.153 1.4; /* Hibiscus — links, selected icons, highlights */
+	--petal: 0.766 0.069 353.7; /* Dusty Petal — decorative details, signature loops */
+	--rose-mist: 0.943 0.016 358; /* Rose Mist — page background */
+	--warm-white: 0.988 0.006 43.3; /* Warm White — cards, forms, elevated surfaces */
 
-	/* --- Primary (CTAs, key actions) --- */
-	--primary: 0.12 0 0;
-	--primary-foreground: 0.98 0 0;
+	/* --- Surfaces --- */
+	--background: var(--rose-mist); /* Page background */
+	--card: var(--warm-white); /* Cards, dropdowns, modals, forms */
+	--popover: var(--warm-white);
+	--secondary: 0.918 0.026 355; /* Soft petal panel (image placeholders, chips) */
+	--muted: 0.925 0.022 356; /* Skeletons, subtle panels */
+	--accent: 0.91 0.03 355; /* Hover / active row */
 
-	/* --- Semantic --- */
-	--destructive: 0.55 0.2 25;
-	--destructive-foreground: 0.98 0 0;
-	--success: 0.55 0.15 145;
-	--success-foreground: 0.98 0 0;
-	--bestseller: 0.56 0.084 68; /* Bronze outline (~#8B6B3D) — bestseller badge */
+	/* --- Foregrounds --- */
+	--foreground: var(--bissap);
+	--card-foreground: var(--bissap);
+	--popover-foreground: var(--bissap);
+	--secondary-foreground: var(--bissap);
+	--muted-foreground: 0.454 0.054 351.2; /* #6E4A5A — 6.3:1 on Rose Mist */
+	--accent-foreground: var(--bissap);
+
+	/* --- Primary (CTAs, selected states) --- */
+	--primary: var(--bissap);
+	--primary-foreground: var(--warm-white);
+
+	/* --- Semantic (true red / green / amber — never brand pink) --- */
+	--destructive: 0.501 0.178 28.7; /* #B3261E — 6.3:1 on Warm White */
+	--destructive-foreground: var(--warm-white);
+	--success: 0.475 0.095 150.4; /* #2E6B3F */
+	--success-foreground: var(--warm-white);
+	--warning: 0.508 0.108 73.3; /* #8A5A00 */
+	--bestseller: var(--hibiscus);
 
 	/* --- Interactive --- */
-	--border: 0.915 0 0;
-	--input: 0.915 0 0;
-	--ring: 0.12 0 0;
+	--border: 0.889 0.029 353; /* #EBD3DC hairline */
+	--input: 0.86 0.035 353;
+	--ring: var(--hibiscus);
 
-	/* --- Inverse surfaces (dark bands: bg-foreground text-background) --- */
-	--inverse: 0.82 0 0;
-	--inverse-subtle: 0.65 0 0;
-	--inverse-muted: 0.55 0 0;
-	--border-inverse: 0.28 0 0;
+	/* --- Inverse surfaces (Deep Bissap bands: bg-foreground / bg-primary) --- */
+	--inverse: 0.943 0.016 358; /* Rose Mist text */
+	--inverse-subtle: var(--petal); /* 6.8:1 on Deep Bissap */
+	--inverse-muted: 0.7 0.06 353; /* ~5.2:1 on Deep Bissap */
+	--border-inverse: 0.38 0.08 353;
 
 	/* --- Typography: fluid type scale (rem + clamp) ---
 	 * Sized in rem so it respects the user's browser font size (a11y).
@@ -69,9 +84,10 @@
 	 * Weight / tracking / line-height are baked into the Tailwind fontSize tokens
 	 * (see tailwind.config.cjs → theme.extend.fontSize): text-display/h1/h2/h3/lead.
 	 *
-	 * --font-display: heading family (Geist by default; Fraunces when data-typography=editorial). */
-	--font-display: var(--font-geist-sans), system-ui, sans-serif;
-	--text-display: clamp(2.75rem, 1.9rem + 4.2vw, 4.5rem); /* 44 → 72px */
+	 * --font-display: Fraunces (editorial). --font-sans: Plus Jakarta Sans (interface). */
+	--font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+	--font-sans: var(--font-jakarta), system-ui, -apple-system, "Segoe UI", sans-serif;
+	--text-display: clamp(2.5rem, 1.6rem + 4.4vw, 5rem); /* 40 → 80px */
 	--text-h1: clamp(2rem, 1.5rem + 2.4vw, 3rem); /* 32 → 48px */
 	--text-h2: clamp(1.5rem, 1.25rem + 1.2vw, 2.25rem); /* 24 → 36px */
 	--text-h3: clamp(1.125rem, 1.05rem + 0.4vw, 1.5rem); /* 18 → 24px */
@@ -83,9 +99,10 @@
 	 * To experiment with a different look in dev, change these here — every button,
 	 * input, card and tile follows. E.g. set --radius-button: 9999px for pill buttons
 	 * site-wide, or --radius-card: 0 for hard-edged tiles. No component edits needed. */
-	--radius: 0.5rem; /* base scale → rounded-sm/md/lg/xl */
-	--radius-button: calc(var(--radius) - 2px); /* buttons + token-backed link CTAs */
-	--radius-card: calc(var(--radius) + 4px); /* cards, tiles, image panels */
+	--radius: 0.75rem; /* 12px base scale → rounded-sm/md/lg/xl (inputs, chips) */
+	--radius-button: 999px; /* pill buttons + token-backed link CTAs */
+	--radius-card: 1.25rem; /* 20px — cards, tiles, panels */
+	--radius-image: 1rem; /* 16px — product / collection photography */
 
 	/* --- Container widths ---
 	 * Named page-width tokens. `content` is the canonical storefront body width
@@ -107,7 +124,7 @@
 	 * by setting this to var(--container-full) (or var(--container-wide)) — the header
 	 * bar AND the mega-menu panel follow, no component edits. Always reversible:
 	 * restore var(--container-content) for the default. */
-	--container-nav: var(--container-full);
+	--container-nav: var(--container-content);
 
 	/* --- Chrome heights (single source of truth for sticky/offset math) ---
 	 * Everything that needs to reason about "how tall is the fixed chrome?" reads
@@ -116,7 +133,9 @@
 	 * MAX chrome (bar present), so a dismissed/absent bar only leaves harmless extra
 	 * space — it can never clip content. See `gallery-layout.ts`, `main-chrome.tsx`. */
 	--header-height: 4rem; /* matches header h-16 */
-	--announcement-bar-height: 2.5rem; /* single-line announcement bar */
+	--announcement-bar-height: 2.25rem; /* single-line announcement bar */
+	/* Mobile bottom navigation (below lg). Content reserves this + safe area. */
+	--bottom-nav-height: 4rem;
 	--chrome-offset: calc(var(--header-height) + var(--announcement-bar-height));
 	/* PDP-local vertical budget above/below the immersive image (breadcrumb, page
 	 * padding, gallery gap, controls row) — stable, not chrome-dependent. */
@@ -130,9 +149,10 @@
 	--section-space-lg: clamp(5rem, 3rem + 7vw, 9rem); /* 80 → 144px */
 
 	/* --- Elevation (use shadow-card / shadow-elevated / shadow-overlay) --- */
-	--shadow-card: 0 1px 2px 0 oklch(0.12 0 0 / 0.05);
-	--shadow-elevated: 0 4px 16px -2px oklch(0.12 0 0 / 0.1);
-	--shadow-overlay: 0 12px 40px -4px oklch(0.12 0 0 / 0.18);
+	/* Bissap is flat by design: hairline borders, little or no shadow. */
+	--shadow-card: 0 0 0 0 transparent;
+	--shadow-elevated: 0 6px 24px -8px oklch(0.287 0.083 353.2 / 0.14);
+	--shadow-overlay: 0 16px 48px -12px oklch(0.287 0.083 353.2 / 0.22);
 
 	/* --- Motion ---
 	 * Standard durations / easings (use duration-fast|base|slow, ease-standard|emphasized).
@@ -142,6 +162,8 @@
 	--duration-slow: 400ms;
 	--ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
 	--ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+	/* Brand signature breathing loader */
+	--duration-breath: 3s;
 
 	/* --- Skeleton --- */
 	--skeleton-delay: 300ms;
@@ -155,10 +177,46 @@ html[data-announcement-dismissed] [data-announcement-bar] {
 	display: none;
 }
 
-/* Direction A — Editorial Adventure (example theme: Fraunces display + Geist body).
- * Enable via NEXT_PUBLIC_TYPOGRAPHY_THEME=editorial — see config/themes/README.md */
-html[data-typography="editorial"] {
-	--font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+/* ============================================
+ * Brand signature — breathing animation (BrandLoader)
+ * ============================================
+ * Loops expand/contract (0.8 → 1.1) with a slight rotation; the central M is
+ * static. Pure SVG + CSS, no animation library. Reduced motion → gentle opacity
+ * pulse only. */
+@keyframes murideen-breathe {
+	0%,
+	100% {
+		transform: scale(0.86) rotate(0deg);
+	}
+	50% {
+		transform: scale(1.06) rotate(12deg);
+	}
+}
+@keyframes murideen-glow {
+	0%,
+	100% {
+		opacity: 0.55;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+.murideen-loops {
+	transform-box: view-box;
+	transform-origin: 50% 50%;
+	animation: murideen-breathe var(--duration-breath) ease-in-out infinite;
+}
+.murideen-loops-alt {
+	transform-box: view-box;
+	transform-origin: 50% 50%;
+	animation: murideen-breathe var(--duration-breath) ease-in-out infinite reverse;
+}
+@media (prefers-reduced-motion: reduce) {
+	.murideen-loops,
+	.murideen-loops-alt {
+		animation: murideen-glow var(--duration-breath) ease-in-out infinite;
+		transform: none;
+	}
 }
 
 /* ============================================

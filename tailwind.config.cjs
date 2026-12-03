@@ -42,6 +42,13 @@ module.exports = {
 					foreground: "oklch(var(--success-foreground) / <alpha-value>)",
 				},
 				bestseller: "oklch(var(--bestseller) / <alpha-value>)",
+				warning: "oklch(var(--warning) / <alpha-value>)",
+				// Bissap brand primitives — Tier-1 accents only (links, selected icons,
+				// signature details). Surfaces/text use the semantic tokens above.
+				hibiscus: "oklch(var(--hibiscus) / <alpha-value>)",
+				petal: "oklch(var(--petal) / <alpha-value>)",
+				"rose-mist": "oklch(var(--rose-mist) / <alpha-value>)",
+				"warm-white": "oklch(var(--warm-white) / <alpha-value>)",
 				border: "oklch(var(--border) / <alpha-value>)",
 				input: "oklch(var(--input) / <alpha-value>)",
 				ring: "oklch(var(--ring) / <alpha-value>)",
@@ -60,6 +67,7 @@ module.exports = {
 				// button + card corners are driven from one place, not hardcoded per component.
 				button: "var(--radius-button)",
 				card: "var(--radius-card)",
+				image: "var(--radius-image)",
 			},
 			// Named page-width tokens (brand.css). `max-w-content` is the canonical body
 			// width; `max-w-wide` for immersive layouts. Full-bleed = `max-w-full` (default).
@@ -75,6 +83,8 @@ module.exports = {
 				"section-sm": "var(--section-space-sm)",
 				"section-md": "var(--section-space-md)",
 				"section-lg": "var(--section-space-lg)",
+				"bottom-nav": "var(--bottom-nav-height)",
+				13: "3.25rem",
 			},
 			boxShadow: {
 				card: "var(--shadow-card)",
@@ -91,7 +101,8 @@ module.exports = {
 				emphasized: "var(--ease-emphasized)",
 			},
 			fontFamily: {
-				sans: ["var(--font-geist-sans)", "system-ui", "sans-serif"],
+				sans: ["var(--font-sans)"],
+				display: ["var(--font-display)"],
 				mono: ["var(--font-geist-mono)", "monospace"],
 			},
 			// Semantic type scale — fluid sizes from brand.css with weight/tracking/leading
@@ -99,12 +110,15 @@ module.exports = {
 			// instead of stacking `text-3xl font-semibold tracking-tight md:text-4xl`.
 			// Format: [fontSize, { lineHeight, letterSpacing, fontWeight }]
 			fontSize: {
-				display: ["var(--text-display)", { lineHeight: "1", letterSpacing: "-0.03em", fontWeight: "700" }],
-				h1: ["var(--text-h1)", { lineHeight: "1.05", letterSpacing: "-0.02em", fontWeight: "700" }],
-				h2: ["var(--text-h2)", { lineHeight: "1.12", letterSpacing: "-0.015em", fontWeight: "600" }],
-				h3: ["var(--text-h3)", { lineHeight: "1.25", letterSpacing: "-0.005em", fontWeight: "600" }],
+				display: [
+					"var(--text-display)",
+					{ lineHeight: "1.02", letterSpacing: "-0.025em", fontWeight: "500" },
+				],
+				h1: ["var(--text-h1)", { lineHeight: "1.08", letterSpacing: "-0.02em", fontWeight: "500" }],
+				h2: ["var(--text-h2)", { lineHeight: "1.15", letterSpacing: "-0.015em", fontWeight: "500" }],
+				h3: ["var(--text-h3)", { lineHeight: "1.3", letterSpacing: "-0.005em", fontWeight: "500" }],
 				lead: ["var(--text-lead)", { lineHeight: "1.55" }],
-				eyebrow: ["var(--text-eyebrow)", { lineHeight: "1.4", letterSpacing: "0.1em", fontWeight: "600" }],
+				eyebrow: ["var(--text-eyebrow)", { lineHeight: "1.4", letterSpacing: "0.16em", fontWeight: "600" }],
 			},
 			borderColor: {
 				DEFAULT: "oklch(var(--border) / <alpha-value>)",

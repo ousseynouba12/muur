@@ -15,35 +15,36 @@
 
 export const brandConfig = {
 	/** Site name used in titles, metadata, and headers */
-	siteName: "Saleor Store",
+	siteName: "MURIDEEN",
 
 	/** Legal entity name for copyright notices */
-	copyrightHolder: "Saleor Store",
+	copyrightHolder: "MURIDEEN by Bousso Sally",
 
 	/** Organization name for structured data (JSON-LD) */
-	organizationName: "Saleor Store",
+	organizationName: "MURIDEEN by Bousso Sally",
 
 	/** Default brand name for products without a brand */
-	defaultBrand: "Saleor Store",
+	defaultBrand: "MURIDEEN",
 
 	/** Tagline/description for the store */
-	tagline: "Discover our collection.",
+	tagline: "Mode féminine contemporaine, pensée au Sénégal.",
 
 	/** Homepage meta description */
-	description: "Shop our collection.",
+	description:
+		"MURIDEEN by Bousso Sally — maison de mode féminine contemporaine sénégalaise. Robes, ensembles et silhouettes libres.",
 
 	/** Logo aria-label for accessibility */
-	logoAriaLabel: "Store",
+	logoAriaLabel: "MURIDEEN — accueil",
 
 	/** Title template - %s will be replaced with page title */
-	titleTemplate: "%s | Saleor Store",
+	titleTemplate: "%s | MURIDEEN",
 
 	/** Social media handles */
 	social: {
 		/** Twitter/X handle (without @) - set to null to disable */
 		twitter: null as string | null,
 		/** Instagram handle (without @) - set to null to disable */
-		instagram: null as string | null,
+		instagram: "murideen___" as string | null,
 		/** Facebook page URL - set to null to disable */
 		facebook: null as string | null,
 	},
@@ -61,5 +62,5 @@ export function formatPageTitle(title: string): string {
  * Render through `CopyrightText` inside `<Suspense>`: it calls `io()` before reading the clock.
  */
 export function getCopyrightText(year: number = new Date().getFullYear()): string {
-	return `© ${year} ${brandConfig.copyrightHolder}. All rights reserved.`;
+	return `© ${year} ${brandConfig.copyrightHolder}. Tous droits réservés.`;
 }

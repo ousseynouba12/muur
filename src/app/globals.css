@@ -15,7 +15,12 @@
 	html {
 		scroll-behavior: smooth;
 	}
+	html {
+		/* Never allow accidental horizontal page overflow; rails scroll internally. */
+		overflow-x: clip;
+	}
 	body {
+		overflow-x: clip;
 		background-color: oklch(var(--background));
 		color: oklch(var(--foreground));
 		-webkit-font-smoothing: antialiased;
@@ -64,29 +69,34 @@
 	}
 }
 
-/* Semantic heading tokens use --font-display (Geist default, Fraunces in editorial theme). */
+/* Semantic heading tokens use --font-display (Fraunces). Interface copy is Plus Jakarta Sans. */
 @layer utilities {
 	.text-display,
 	.text-h1,
 	.text-h2,
 	.text-h3 {
 		font-family: var(--font-display);
+		font-optical-sizing: auto;
 	}
 
-	/* Fraunces reads heavier than Geist at the same weight — ease display headings slightly. */
-	html[data-typography="editorial"] .text-display {
-		font-weight: 600;
-		letter-spacing: -0.02em;
+	/* Horizontal rails (featured collections / products): native scroll + snap, no bar. */
+	.scrollbar-none {
+		scrollbar-width: none;
 	}
-	html[data-typography="editorial"] .text-h1 {
-		font-weight: 600;
-		letter-spacing: -0.015em;
+	.scrollbar-none::-webkit-scrollbar {
+		display: none;
 	}
-	html[data-typography="editorial"] .text-h2 {
-		font-weight: 500;
-		letter-spacing: -0.01em;
+
+	/* Reserve room for the mobile bottom navigation + iOS home indicator. */
+	.pb-bottom-nav {
+		padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
 	}
-	html[data-typography="editorial"] .text-h3 {
-		font-weight: 500;
+	@media (min-width: 1024px) {
+		.pb-bottom-nav {
+			padding-bottom: 0;
+		}
+	}
+	.pb-safe {
+		padding-bottom: env(safe-area-inset-bottom);
 	}
 }
