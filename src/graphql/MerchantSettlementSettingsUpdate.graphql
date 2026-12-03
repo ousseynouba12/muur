@@ -1,0 +1,18 @@
+# MURIDEEN Studio (server-side, settings app token with MANAGE_CHANNELS): save the public
+# settlement settings and append to the private change log in one request.
+mutation MerchantSettlementSettingsUpdate($id: ID!, $input: [MetadataInput!]!, $audit: [MetadataInput!]!) {
+	updateMetadata(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+	updatePrivateMetadata(id: $id, input: $audit) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}

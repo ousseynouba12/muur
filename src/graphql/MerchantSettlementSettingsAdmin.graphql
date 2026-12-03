@@ -1,0 +1,9 @@
+# MURIDEEN Studio (server-side, settings app token): current public settings + private
+# change log, read before a write. Never used by the public storefront.
+query MerchantSettlementSettingsAdmin($channel: String!, $keys: [String!]!, $auditKeys: [String!]!) {
+	channel(slug: $channel) {
+		id
+		metafields(keys: $keys)
+		privateMetafields(keys: $auditKeys)
+	}
+}

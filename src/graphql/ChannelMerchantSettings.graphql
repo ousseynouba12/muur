@@ -1,0 +1,9 @@
+# MURIDEEN — public merchant settlement settings (WhatsApp, Wave, Orange Money) stored in
+# channel public metadata. Anonymous read; only the listed keys are requested.
+# Keys: src/lib/merchant-settings/settlement.ts (SETTLEMENT_METADATA_KEYS).
+query ChannelMerchantSettings($channel: String!, $keys: [String!]!) {
+	channel(slug: $channel) {
+		id
+		metafields(keys: $keys)
+	}
+}
