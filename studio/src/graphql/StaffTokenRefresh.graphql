@@ -1,0 +1,9 @@
+mutation StaffTokenRefresh($refreshToken: String!) {
+	tokenRefresh(refreshToken: $refreshToken) {
+		token
+		errors {
+			code
+			field
+		}
+	}
+}

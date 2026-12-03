@@ -1,0 +1,13 @@
+mutation StaffTokenCreate($email: String!, $password: String!) {
+	tokenCreate(email: $email, password: $password) {
+		token
+		refreshToken
+		user {
+			...StaffUser
+		}
+		errors {
+			code
+			field
+		}
+	}
+}

@@ -1,0 +1,44 @@
+/**
+ * Structured audit log for sensitive Studio actions (stdout, one JSON line per event).
+ * Credentials and tokens are always redacted; e-mail addresses are masked; callers pass
+ * only what the audit needs (ids, outcome), never customer data.
+ */
+const SECRET_KEY = /token|password|secret|authorization|cookie/i;
+
+export function maskEmail(email: string): string {
+	const [local = "", domain = ""] = email.trim().toLowerCase().split("@");
+	if (!domain) return "***";
+	return `${local.slice(0, 2)}***@${domain}`;
+}
+
+export function redactAuditFields(fields: Record<string, unknown>): Record<string, unknown> {
+	return Object.fromEntries(
+		Object.entries(fields).map(([key, value]) => {
+			if (SECRET_KEY.test(key)) return [key, "[redacted]"];
+			if (key.toLowerCase().includes("email") && typeof value === "string") return [key, maskEmail(value)];
+			return [key, value];
+		}),
+	);
+}
+
+export type AuditEvent =
+	| "auth.sign_in.succeeded"
+	| "auth.sign_in.failed"
+	| "auth.sign_in.refused"
+	| "auth.sign_in.rate_limited"
+	| "auth.sign_out"
+	| "auth.sign_out_everywhere"
+	| "auth.session.refreshed"
+	| "auth.session.refresh_failed"
+	| "authz.denied";
+
+export function audit(event: AuditEvent, fields: Record<string, unknown> = {}): void {
+	console.info(
+		JSON.stringify({
+			at: new Date().toISOString(),
+			scope: "studio.audit",
+			event,
+			...redactAuditFields(fields),
+		}),
+	);
+}

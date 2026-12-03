@@ -1,0 +1,9 @@
+# Invalidates every token of the signed-in user (all devices).
+mutation StaffTokensDeactivateAll {
+	tokensDeactivateAll {
+		errors {
+			code
+			field
+		}
+	}
+}

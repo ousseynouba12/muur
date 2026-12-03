@@ -1,3 +1,8 @@
+# Workspace packages: the storefront is the root package; MURIDEEN Studio is an
+# independently deployable app in studio/ (shared lockfile).
+packages:
+  - studio
+
 blockExoticSubdeps: true
 minimumReleaseAge: 1440 # 24h
 minimumReleaseAgeExclude:

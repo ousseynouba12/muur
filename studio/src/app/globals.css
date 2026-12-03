@@ -1,0 +1,20 @@
+/* Same Bissap tokens as the storefront (single source: src/styles/brand.css). */
+@import "../../../src/styles/brand.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+	*,
+	*::before,
+	*::after {
+		border-color: oklch(var(--border));
+	}
+	body {
+		background-color: oklch(var(--background));
+		color: oklch(var(--foreground));
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+	}
+}

@@ -16,6 +16,11 @@ src/checkout/graphql/generated/
 
 # next.js
 /.next/
+
+# MURIDEEN Studio (workspace app) build artifacts
+/studio/.next/
+/studio/node_modules/
+/studio/coverage/
 /out/
 
 # production

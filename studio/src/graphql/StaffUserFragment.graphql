@@ -1,0 +1,20 @@
+# What Studio needs to authorize a staff member — nothing else about the account.
+fragment StaffUser on User {
+	id
+	email
+	firstName
+	lastName
+	isStaff
+	isActive
+	userPermissions {
+		code
+	}
+	permissionGroups {
+		id
+		name
+	}
+	restrictedAccessToChannels
+	accessibleChannels {
+		slug
+	}
+}

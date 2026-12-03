@@ -1,0 +1,97 @@
+/**
+ * Studio authorization model (pure). Every Studio page and server action names one
+ * capability; the server checks it before doing anything (see session.ts).
+ *
+ * Two layers:
+ * 1. Saleor permissions (from the staff member's permission groups) — Saleor enforces
+ *    these again on every API call.
+ * 2. Studio roles, for distinctions Saleor cannot express:
+ *    - `owner`: user ID listed in STUDIO_OWNER_USER_IDS (deployment config, not grantable
+ *      from Saleor). Required for settlement numbers.
+ *    - `payments`: owners, or members of a group listed in STUDIO_PAYMENT_GROUP_IDS.
+ *      Required to confirm payments and cancel orders.
+ *
+ * Limitation: Saleor has a single MANAGE_ORDERS permission. A staff member who holds it can
+ * still confirm payments or cancel orders directly through Saleor's API or Dashboard with
+ * their own token; Studio roles restrict Studio only. See studio/README.md.
+ */
+import type { PermissionEnum } from "@studio/gql/graphql";
+import type { StaffIdentity } from "./staff";
+
+export type StudioRole = "owner" | "payments";
+
+type Requirement = {
+	/** All of these Saleor permissions are required. */
+	permissions: readonly PermissionEnum[];
+	/** Optional Studio role. */
+	role?: StudioRole;
+	/** Require a sign-in within this many seconds (sensitive changes). */
+	recentAuthSeconds?: number;
+};
+
+export const RECENT_AUTH_SECONDS = 5 * 60;
+
+export const CAPABILITIES = {
+	"studio.access": { permissions: [] },
+	"overview.view": { permissions: [] },
+	"orders.view": { permissions: ["MANAGE_ORDERS"] },
+	"orders.fulfill": { permissions: ["MANAGE_ORDERS"] },
+	"orders.confirmPayment": { permissions: ["MANAGE_ORDERS"], role: "payments" },
+	"orders.cancel": { permissions: ["MANAGE_ORDERS"], role: "payments" },
+	"catalogue.manage": { permissions: ["MANAGE_PRODUCTS"] },
+	"inventory.manage": { permissions: ["MANAGE_PRODUCTS"] },
+	"customers.view": { permissions: ["MANAGE_USERS"] },
+	"customers.edit": { permissions: ["MANAGE_USERS"] },
+	"vitrine.manage": { permissions: ["MANAGE_PAGES"] },
+	"settlement.manage": { permissions: [], role: "owner", recentAuthSeconds: RECENT_AUTH_SECONDS },
+	"giftcards.manage": { permissions: ["MANAGE_GIFT_CARD"] },
+} as const satisfies Record<string, Requirement>;
+
+export type Capability = keyof typeof CAPABILITIES;
+
+export type RoleConfig = { ownerUserIds: ReadonlySet<string>; paymentGroupIds: ReadonlySet<string> };
+
+export function resolveRoles(identity: StaffIdentity, config: RoleConfig): ReadonlySet<StudioRole> {
+	const roles = new Set<StudioRole>();
+	if (config.ownerUserIds.has(identity.id)) roles.add("owner");
+	if (roles.has("owner") || identity.groups.some((group) => config.paymentGroupIds.has(group.id))) {
+		roles.add("payments");
+	}
+	return roles;
+}
+
+export type AuthorizationContext = {
+	permissions: ReadonlySet<PermissionEnum>;
+	roles: ReadonlySet<StudioRole>;
+	/** Seconds since the staff member last entered their password (null if unknown). */
+	secondsSinceAuth: number | null;
+};
+
+export type CapabilityDecision =
+	| { allowed: true }
+	| { allowed: false; reason: "missing_permission" | "missing_role" | "reauthentication_required" };
+
+export function checkCapability(context: AuthorizationContext, capability: Capability): CapabilityDecision {
+	const requirement: Requirement = CAPABILITIES[capability];
+	if (!requirement.permissions.every((permission) => context.permissions.has(permission))) {
+		return { allowed: false, reason: "missing_permission" };
+	}
+	if (requirement.role && !context.roles.has(requirement.role)) {
+		return { allowed: false, reason: "missing_role" };
+	}
+	if (
+		requirement.recentAuthSeconds !== undefined &&
+		(context.secondsSinceAuth === null || context.secondsSinceAuth > requirement.recentAuthSeconds)
+	) {
+		return { allowed: false, reason: "reauthentication_required" };
+	}
+	return { allowed: true };
+}
+
+export function grantedCapabilities(context: AuthorizationContext): Capability[] {
+	return (Object.keys(CAPABILITIES) as Capability[]).filter((capability) => {
+		const decision = checkCapability(context, capability);
+		// Recent-auth is a moment-in-time condition, not a missing grant.
+		return decision.allowed || decision.reason === "reauthentication_required";
+	});
+}

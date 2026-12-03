@@ -86,7 +86,8 @@ const PREFETCH_TRUE_MESSAGE =
 const config = [
 	...nextVitals,
 	{
-		ignores: [".next/**", "out/**", "build/**", "next-env.d.ts"],
+		// studio/ is a separate workspace app with its own ESLint config (studio/eslint.config.mjs).
+		ignores: [".next/**", "out/**", "build/**", "next-env.d.ts", "studio/**"],
 	},
 	{
 		files: ["src/**/*.{ts,tsx}"],
