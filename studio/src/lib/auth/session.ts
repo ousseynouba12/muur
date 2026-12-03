@@ -9,7 +9,8 @@ import { saleor, type SaleorResult } from "@studio/lib/saleor/client";
 import type { SaleorRequestOptions } from "@studio/lib/saleor/transport";
 import { audit } from "@studio/lib/audit";
 import { sessionCookieNames } from "./cookies";
-import { decodeJwtClaims, nowInSeconds } from "./jwt";
+import { nowInSeconds } from "./jwt";
+import { verifyReauthProof } from "./reauth-proof";
 import {
 	checkCapability,
 	grantedCapabilities,
@@ -29,7 +30,7 @@ import { evaluateStaffAccess, type StaffIdentity } from "./staff";
 export type StaffSession = {
 	identity: StaffIdentity;
 	roles: ReadonlySet<StudioRole>;
-	/** Unix time of the last password sign-in (refresh-token `iat`), or null if unknown. */
+	/** Unix time of the last verified password entry in this session (signed proof), or null. */
 	authTime: number | null;
 	capabilities: readonly Capability[];
 	can: (capability: Capability) => CapabilityDecision;
@@ -56,7 +57,7 @@ export const getStaffSession = cache(async (): Promise<StaffSession | null> => {
 	// Request data first: marks every caller as dynamic before anything else can fail.
 	const jar = await cookies();
 	const env = getStudioEnv();
-	const names = sessionCookieNames(env.isProduction);
+	const names = sessionCookieNames(env.secureCookies);
 	const accessToken = jar.get(names.access)?.value;
 	if (!accessToken) return null;
 
@@ -76,7 +77,14 @@ export const getStaffSession = cache(async (): Promise<StaffSession | null> => {
 
 	const identity = decision.identity;
 	const roles = resolveRoles(identity, env);
-	const authTime = decodeJwtClaims(jar.get(names.refresh)?.value)?.iat ?? null;
+	// Recent authentication comes only from the signed, session-bound proof (never from token claims).
+	const proof = verifyReauthProof(jar.get(names.reauth)?.value, {
+		userId: identity.id,
+		refreshToken: jar.get(names.refresh)?.value,
+		now: nowInSeconds(),
+		secret: env.sessionSecret,
+	});
+	const authTime = proof.ok ? proof.authTime : null;
 	const context = () => ({
 		permissions: identity.permissions,
 		roles,

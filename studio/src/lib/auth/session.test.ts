@@ -21,6 +21,7 @@ const saleor = vi.fn();
 vi.mock("@studio/lib/saleor/client", () => ({ saleor: (...args: unknown[]) => saleor(...args) }));
 
 const { authorize, getStaffSession, requireStaffSession, toPublicStaff } = await import("./session");
+const { issueReauthProof } = await import("./reauth-proof");
 
 describe("staff session (data access layer)", () => {
 	beforeEach(() => {
@@ -47,7 +48,6 @@ describe("staff session (data access layer)", () => {
 
 	it("builds the session, keeps the token out of the public view and authorizes capabilities", async () => {
 		jar.set("studio_access", "access-token");
-		jar.set("studio_refresh", fakeJwt({ iat: Math.floor(Date.now() / 1000) - 60, exp: 9_999_999_999 }));
 		saleor.mockResolvedValue({ ok: true, data: { me: staffUser() } });
 		const session = await getStaffSession();
 		expect(session?.capabilities).toContain("orders.fulfill");
@@ -60,12 +60,50 @@ describe("staff session (data access layer)", () => {
 		expect(await authorize("settlement.manage")).toEqual({ ok: false, reason: "missing_role" });
 	});
 
-	it("authorizes settlement for a configured owner with a recent sign-in only", async () => {
+	it("recent sign-in comes only from a valid proof bound to this user and session", async () => {
+		const owner = "VXNlcjox";
+		const now = Math.floor(Date.now() / 1000);
+		const proof = (overrides: Partial<Parameters<typeof issueReauthProof>[0]> = {}) =>
+			issueReauthProof({
+				userId: owner,
+				refreshToken: "refresh-A",
+				authTime: now - 30,
+				lifetimeSeconds: 43_200,
+				secret: testEnv.sessionSecret,
+				...overrides,
+			});
 		jar.set("studio_access", "access-token");
-		saleor.mockResolvedValue({ ok: true, data: { me: staffUser({ id: "VXNlcjox" }) } });
-		jar.set("studio_refresh", fakeJwt({ iat: Math.floor(Date.now() / 1000) - 30, exp: 9_999_999_999 }));
+		jar.set("studio_refresh", "refresh-A");
+		saleor.mockResolvedValue({ ok: true, data: { me: staffUser({ id: owner }) } });
+
+		jar.set("studio_reauth", proof());
 		expect((await authorize("settlement.manage")).ok).toBe(true);
-		jar.set("studio_refresh", fakeJwt({ iat: Math.floor(Date.now() / 1000) - 3600, exp: 9_999_999_999 }));
+
+		// Older than 5 minutes → re-authentication required (viewing stays allowed).
+		jar.set("studio_reauth", proof({ authTime: now - 3600 }));
+		expect(await authorize("settlement.manage")).toEqual({ ok: false, reason: "reauthentication_required" });
+		expect((await authorize("settlement.view")).ok).toBe(true);
+
+		// Tampered, from another session, or for another user → not recent.
+		const [payload, signature] = proof().split(".");
+		const forged = Buffer.from(
+			JSON.stringify({ ...JSON.parse(Buffer.from(payload!, "base64url").toString()), iat: now }),
+		).toString("base64url");
+		for (const bad of [
+			`${forged}.${signature}`,
+			proof({ refreshToken: "refresh-B" }),
+			proof({ userId: "VXNlcjo5" }),
+		]) {
+			jar.set("studio_reauth", bad);
+			expect(await authorize("settlement.manage")).toEqual({
+				ok: false,
+				reason: "reauthentication_required",
+			});
+		}
+
+		// The refresh token's own claims are ignored (the old, unverified mechanism).
+		jar.delete("studio_reauth");
+		jar.set("studio_refresh", fakeJwt({ iat: now, exp: 9_999_999_999 }));
 		expect(await authorize("settlement.manage")).toEqual({ ok: false, reason: "reauthentication_required" });
 	});
 });

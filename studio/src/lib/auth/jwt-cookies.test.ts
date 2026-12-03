@@ -19,6 +19,7 @@ describe("session cookies", () => {
 		expect(sessionCookieNames(true)).toEqual({
 			access: "__Host-studio_access",
 			refresh: "__Host-studio_refresh",
+			reauth: "__Host-studio_reauth",
 		});
 		const options = refreshCookieOptions(3600, true);
 		expect(options).toMatchObject({

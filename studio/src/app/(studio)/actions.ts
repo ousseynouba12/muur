@@ -10,10 +10,11 @@ import { audit } from "@studio/lib/audit";
 
 async function clearSessionCookies(): Promise<void> {
 	const env = getStudioEnv();
-	const names = sessionCookieNames(env.isProduction);
+	const names = sessionCookieNames(env.secureCookies);
 	const jar = await cookies();
-	jar.set(names.access, "", expiredCookieOptions(env.isProduction));
-	jar.set(names.refresh, "", expiredCookieOptions(env.isProduction));
+	for (const name of [names.access, names.refresh, names.reauth]) {
+		jar.set(name, "", expiredCookieOptions(env.secureCookies));
+	}
 }
 
 /** Ends the session on this device (Saleor JWTs stay valid until they expire). */

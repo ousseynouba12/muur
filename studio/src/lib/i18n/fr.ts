@@ -31,6 +31,8 @@ export const capabilityLabels = {
 	"customers.view": "Clients — consultation",
 	"customers.edit": "Clients — coordonnées",
 	"vitrine.manage": "Ma vitrine",
-	"settlement.manage": "Contact et règlement (propriétaire)",
+	"settlement.view": "Contact et règlement — consultation (propriétaire)",
+	"settlement.manage": "Contact et règlement — modification (propriétaire)",
 	"giftcards.manage": "Cartes cadeaux",
+	"gallery.view": "Bibliothèque de composants (interne)",
 } as const;

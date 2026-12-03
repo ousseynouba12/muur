@@ -44,6 +44,7 @@ describe.skipIf(!data)("authorization against a real Saleor (opt-in)", () => {
 		authorize: typeof import("./session").authorize;
 		saleorRequest: typeof import("@studio/lib/saleor/transport").saleorRequest;
 		TypedDocumentString: typeof import("@studio/gql/graphql").TypedDocumentString;
+		issueReauthProof: typeof import("./reauth-proof").issueReauthProof;
 	};
 	const apiUrl = process.env.SALEOR_API_URL ?? "http://localhost:8000/graphql/";
 
@@ -53,11 +54,13 @@ describe.skipIf(!data)("authorization against a real Saleor (opt-in)", () => {
 		process.env.STUDIO_CHANNEL = process.env.STUDIO_CHANNEL ?? "default-channel";
 		process.env.STUDIO_OWNER_USER_IDS = data!.accounts.owner!.id;
 		process.env.STUDIO_PAYMENT_GROUP_IDS = data!.groups.payments!.id;
+		process.env.STUDIO_SESSION_SECRET = process.env.STUDIO_SESSION_SECRET ?? "integration-".repeat(4);
 		modules = {
 			authenticateStaff: (await import("./sign-in")).authenticateStaff,
 			authorize: (await import("./session")).authorize,
 			saleorRequest: (await import("@studio/lib/saleor/transport")).saleorRequest,
 			TypedDocumentString: (await import("@studio/gql/graphql")).TypedDocumentString,
+			issueReauthProof: (await import("./reauth-proof")).issueReauthProof,
 		};
 	});
 
@@ -72,6 +75,17 @@ describe.skipIf(!data)("authorization against a real Saleor (opt-in)", () => {
 		jar.clear();
 		jar.set("studio_access", result.accessToken);
 		jar.set("studio_refresh", result.refreshToken);
+		// As the sign-in action does: proof of the password just verified, bound to this session.
+		jar.set(
+			"studio_reauth",
+			modules.issueReauthProof({
+				userId: result.identity.id,
+				refreshToken: result.refreshToken,
+				authTime: Math.floor(Date.now() / 1000),
+				lifetimeSeconds: 3600,
+				secret: process.env.STUDIO_SESSION_SECRET!,
+			}),
+		);
 		return result.accessToken;
 	}
 

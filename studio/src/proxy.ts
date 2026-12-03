@@ -7,7 +7,8 @@ import { audit } from "@studio/lib/audit";
 
 /**
  * Optimistic session handling (Next.js 16 proxy): keeps the short-lived access token fresh
- * and sends visitors without a session to /connexion. It never authorizes anything — every
+ * and sends visitors without a session to /connexion. A refresh renews the access token
+ * only — never the recent-authentication proof. It never authorizes anything — every
  * page and server action re-checks with Saleor through `@studio/lib/auth/session`.
  */
 const REFRESH_SKEW_SECONDS = 60;
@@ -28,7 +29,7 @@ function toSignIn(request: NextRequest, reason?: string): NextResponse {
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
 	const env = getStudioEnv();
-	const names = sessionCookieNames(env.isProduction);
+	const names = sessionCookieNames(env.secureCookies);
 	const now = nowInSeconds();
 	const access = request.cookies.get(names.access)?.value;
 	const refresh = request.cookies.get(names.refresh)?.value;
@@ -45,15 +46,16 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 			response.cookies.set(
 				names.access,
 				outcome.token,
-				accessCookieOptions(outcome.token, now, env.isProduction),
+				accessCookieOptions(outcome.token, now, env.secureCookies),
 			);
 			return response;
 		}
 		if (outcome.reason === "invalid") {
 			audit("auth.session.refresh_failed", { reason: "invalid" });
 			const response = onSignIn ? NextResponse.next() : toSignIn(request, "session_expiree");
-			response.cookies.set(names.access, "", expiredCookieOptions(env.isProduction));
-			response.cookies.set(names.refresh, "", expiredCookieOptions(env.isProduction));
+			for (const name of [names.access, names.refresh, names.reauth]) {
+				response.cookies.set(name, "", expiredCookieOptions(env.secureCookies));
+			}
 			return response;
 		}
 		// Saleor unreachable: let the request through; the page's session check decides.

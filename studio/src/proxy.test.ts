@@ -13,6 +13,9 @@ vi.mock("@studio/lib/env", () => ({
 		ownerUserIds: new Set(),
 		paymentGroupIds: new Set(),
 		sessionMaxSeconds: 43_200,
+		storefrontUrl: null,
+		secureCookies: false,
+		sessionSecret: "x".repeat(32),
 		isProduction: false,
 	}),
 }));
@@ -62,12 +65,17 @@ describe("proxy", () => {
 		expect(setCookie).toContain(`studio_access=${fresh}`);
 		expect(setCookie.toLowerCase()).toContain("httponly");
 		expect(setCookie.toLowerCase()).toContain("samesite=strict");
+		// A refresh renews the access token only — never the recent-authentication proof.
+		expect(setCookie).not.toContain("studio_reauth");
 	});
 
 	it("clears the session when the refresh token is rejected", async () => {
 		refreshAccessToken.mockResolvedValue({ ok: false, reason: "invalid" });
 		const response = await proxy(request("/", { studio_refresh: fakeJwt({ exp: now() + 3600 }) }));
 		expect(new URL(response.headers.get("location")!).searchParams.get("raison")).toBe("session_expiree");
-		expect(response.headers.get("set-cookie")).toMatch(/studio_refresh=;/);
+		const cleared = response.headers.get("set-cookie") ?? "";
+		expect(cleared).toMatch(/studio_access=;/);
+		expect(cleared).toMatch(/studio_refresh=;/);
+		expect(cleared).toMatch(/studio_reauth=;/);
 	});
 });

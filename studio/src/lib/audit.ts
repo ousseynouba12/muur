@@ -26,6 +26,8 @@ export type AuditEvent =
 	| "auth.sign_in.failed"
 	| "auth.sign_in.refused"
 	| "auth.sign_in.rate_limited"
+	| "auth.reauth.succeeded"
+	| "auth.reauth.failed"
 	| "auth.sign_out"
 	| "auth.sign_out_everywhere"
 	| "auth.session.refreshed"

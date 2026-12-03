@@ -24,6 +24,8 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
 const sharedLimiter = new LoginRateLimiter();
 
 export type SignInDeps = {
+	/** "reauth": password confirmation inside an existing session (different audit events). */
+	purpose?: "sign_in" | "reauth";
 	env?: StudioEnv;
 	limiter?: LoginRateLimiter;
 	now?: () => number;
@@ -42,6 +44,8 @@ export async function authenticateStaff(
 	const limiter = deps.limiter ?? sharedLimiter;
 	const now = (deps.now ?? nowInSeconds)();
 	const email = input.email.trim();
+	const reauth = deps.purpose === "reauth";
+	const failed = reauth ? "auth.reauth.failed" : "auth.sign_in.failed";
 
 	if (!EMAIL.test(email) || input.password.length === 0 || input.password.length > 512) {
 		return { ok: false, reason: "invalid_input" };
@@ -61,24 +65,24 @@ export async function authenticateStaff(
 		fetchImpl: deps.fetchImpl,
 	});
 	if (!result.ok) {
-		audit("auth.sign_in.failed", { email, reason: "unavailable", kind: result.error.kind });
+		audit(failed, { email, reason: "unavailable", kind: result.error.kind });
 		return { ok: false, reason: "unavailable" };
 	}
 
 	const payload = result.data.tokenCreate;
 	const codes = payload?.errors.map((error) => error.code) ?? [];
 	if (codes.includes("LOGIN_ATTEMPT_DELAYED")) {
-		audit("auth.sign_in.failed", { email, reason: "throttled" });
+		audit(failed, { email, reason: "throttled" });
 		return { ok: false, reason: "throttled" };
 	}
 	if (codes.includes("INACTIVE") || codes.includes("ACCOUNT_NOT_CONFIRMED")) {
 		limiter.recordFailure(key, now);
-		audit("auth.sign_in.refused", { email, reason: "inactive" });
+		audit(reauth ? "auth.reauth.failed" : "auth.sign_in.refused", { email, reason: "inactive" });
 		return { ok: false, reason: "inactive" };
 	}
 	if (codes.length > 0 || !payload?.token || !payload.refreshToken || !payload.user) {
 		limiter.recordFailure(key, now);
-		audit("auth.sign_in.failed", { email, reason: "invalid_credentials" });
+		audit(failed, { email, reason: "invalid_credentials" });
 		return { ok: false, reason: "invalid_credentials" };
 	}
 
@@ -86,12 +90,16 @@ export async function authenticateStaff(
 	if (!decision.ok) {
 		// Correct password but not admitted: tokens are dropped, nothing is stored.
 		limiter.recordSuccess(key);
-		audit("auth.sign_in.refused", { email, userId: payload.user.id, reason: decision.reason });
+		audit(reauth ? "auth.reauth.failed" : "auth.sign_in.refused", {
+			email,
+			userId: payload.user.id,
+			reason: decision.reason,
+		});
 		return { ok: false, reason: decision.reason };
 	}
 
 	limiter.recordSuccess(key);
-	audit("auth.sign_in.succeeded", { userId: decision.identity.id });
+	audit(reauth ? "auth.reauth.succeeded" : "auth.sign_in.succeeded", { userId: decision.identity.id });
 	return {
 		ok: true,
 		accessToken: payload.token,

@@ -1,0 +1,34 @@
+import type { HTMLAttributes, ReactNode } from "react";
+import { cn } from "@/lib/utils";
+
+/** Plain surface: subtle border, modest radius, no shadow. */
+export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+	return <div className={cn("rounded-lg border border-border bg-card", className)} {...props} />;
+}
+
+export function CardSection({
+	title,
+	description,
+	actions,
+	children,
+	className,
+}: {
+	title: string;
+	description?: string;
+	actions?: ReactNode;
+	children: ReactNode;
+	className?: string;
+}) {
+	return (
+		<Card className={cn("p-5 sm:p-6", className)}>
+			<div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+				<div>
+					<h2 className="text-base font-semibold text-foreground">{title}</h2>
+					{description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
+				</div>
+				{actions}
+			</div>
+			{children}
+		</Card>
+	);
+}

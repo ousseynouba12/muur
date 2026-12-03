@@ -13,6 +13,9 @@ export const testEnv: StudioEnv = {
 	ownerUserIds: new Set(["VXNlcjox"]),
 	paymentGroupIds: new Set(["R3JvdXA6Mg=="]),
 	sessionMaxSeconds: 12 * 3600,
+	storefrontUrl: null,
+	secureCookies: false,
+	sessionSecret: "test-secret-0123456789-abcdefghijklmnop",
 	isProduction: false,
 };
 

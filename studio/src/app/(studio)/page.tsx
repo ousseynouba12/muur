@@ -1,40 +1,107 @@
-import { Button } from "@/ui/components/ui/button";
-import { requireStaffSession, toPublicStaff } from "@studio/lib/auth/session";
-import { capabilityLabels } from "@studio/lib/i18n/fr";
-import { signOutEverywhereAction } from "./actions";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight, Boxes, Clock, ShoppingBag, Wallet } from "lucide-react";
+import { guardPage } from "@studio/lib/auth/guard";
+import { filterNavigation, NAVIGATION } from "@studio/lib/navigation";
+import { AccessDenied } from "@studio/ui/access-denied";
+import { Card, CardSection } from "@studio/ui/card";
+import { EmptyState } from "@studio/ui/empty-state";
+import { NAV_ICONS } from "@studio/ui/icons";
+import { PageHeader } from "@studio/ui/page-header";
+import { SummaryCard } from "@studio/ui/summary-card";
 
-/** Phase 1 landing: proves the session and shows the computed access. No business module. */
-export default async function StudioHomePage() {
-	const staff = toPublicStaff(await requireStaffSession());
+export const metadata: Metadata = { title: "Vue d'ensemble" };
+
+export default async function OverviewPage() {
+	const { session, allowed } = await guardPage(["overview.view"]);
+	if (!allowed) return <AccessDenied />;
+	const can = (capability: Parameters<typeof session.can>[0]) => session.can(capability).allowed;
+	const shortcuts = filterNavigation(NAVIGATION, session.capabilities).filter(
+		(item) => item.key !== "overview" && !item.deferred,
+	);
+	const firstName = session.identity.firstName;
 
 	return (
-		<div className="mx-auto max-w-2xl">
-			<h1 className="font-display text-h2 text-foreground">
-				Bonjour{staff.firstName ? `, ${staff.firstName}` : ""}.
-			</h1>
-			<p className="mt-3 text-muted-foreground">
-				Le Studio MURIDEEN est en cours de construction. Votre connexion est active.
-			</p>
+		<>
+			<PageHeader
+				title="Vue d'ensemble"
+				description={`${firstName ? `Bonjour ${firstName}. ` : ""}L'essentiel de votre boutique, en un coup d'œil.`}
+			/>
 
-			<section className="mt-8 rounded-card border border-border bg-card p-6" aria-labelledby="access-title">
-				<h2
-					id="access-title"
-					className="text-sm font-semibold uppercase tracking-[0.18em] text-muted-foreground"
-				>
-					Vos accès
-				</h2>
-				<ul className="mt-4 space-y-2 text-sm">
-					{staff.capabilities.map((capability) => (
-						<li key={capability}>{capabilityLabels[capability]}</li>
-					))}
-				</ul>
-			</section>
+			{can("orders.view") || can("inventory.manage") ? (
+				<section aria-labelledby="indicateurs" className="mb-8">
+					<h2 id="indicateurs" className="sr-only">
+						Indicateurs
+					</h2>
+					<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+						{can("orders.view") ? (
+							<>
+								<SummaryCard
+									label="Encaissé ce mois-ci"
+									icon={Wallet}
+									hint="Disponible avec le module Commandes."
+								/>
+								<SummaryCard
+									label="En attente de règlement"
+									icon={Clock}
+									hint="Disponible avec le module Commandes."
+								/>
+								<SummaryCard
+									label="À préparer"
+									icon={ShoppingBag}
+									hint="Disponible avec le module Commandes."
+								/>
+							</>
+						) : null}
+						{can("inventory.manage") ? (
+							<SummaryCard label="Alertes de stock" icon={Boxes} hint="Disponible avec le module Stocks." />
+						) : null}
+					</div>
+				</section>
+			) : null}
 
-			<form action={signOutEverywhereAction} className="mt-8">
-				<Button type="submit" variant="ghost" size="sm">
-					Se déconnecter de tous les appareils
-				</Button>
-			</form>
-		</div>
+			<div className="grid gap-6 xl:grid-cols-3">
+				{can("orders.view") ? (
+					<CardSection title="Commandes récentes" className="xl:col-span-2">
+						<EmptyState
+							className="py-8"
+							title="Aucune commande à afficher pour l'instant"
+							description="Les dernières commandes et celles qui attendent votre action apparaîtront ici dès la mise en service du module Commandes."
+						/>
+					</CardSection>
+				) : null}
+
+				<CardSection title="Accès rapide" className={can("orders.view") ? "" : "xl:col-span-3"}>
+					{shortcuts.length > 0 ? (
+						<ul className="-mx-2 space-y-0.5">
+							{shortcuts.map((item) => {
+								const Icon = NAV_ICONS[item.icon];
+								return (
+									<li key={item.key}>
+										<Link
+											href={item.href}
+											className="flex items-center gap-3 rounded-md px-2 py-2.5 text-sm text-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+										>
+											<Icon className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
+											<span className="flex-1">{item.label}</span>
+											<ArrowRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+										</Link>
+									</li>
+								);
+							})}
+						</ul>
+					) : (
+						<p className="text-sm text-muted-foreground">
+							Aucun module n&apos;est encore ouvert à votre compte.
+						</p>
+					)}
+				</CardSection>
+			</div>
+
+			<Card className="mt-6 border-dashed p-4 text-sm text-muted-foreground">
+				Les chiffres de cette page seront calculés à partir des données réelles de Saleor dans une prochaine
+				étape. Aucune donnée fictive n&apos;est affichée.
+			</Card>
+		</>
 	);
 }

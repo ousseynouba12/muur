@@ -43,8 +43,12 @@ export const CAPABILITIES = {
 	"customers.view": { permissions: ["MANAGE_USERS"] },
 	"customers.edit": { permissions: ["MANAGE_USERS"] },
 	"vitrine.manage": { permissions: ["MANAGE_PAGES"] },
+	// Viewing the settlement page is owner-only; saving also requires a recent sign-in.
+	"settlement.view": { permissions: [], role: "owner" },
 	"settlement.manage": { permissions: [], role: "owner", recentAuthSeconds: RECENT_AUTH_SECONDS },
 	"giftcards.manage": { permissions: ["MANAGE_GIFT_CARD"] },
+	// Internal component gallery (off unless STUDIO_COMPONENT_GALLERY=true): owners only.
+	"gallery.view": { permissions: [], role: "owner" },
 } as const satisfies Record<string, Requirement>;
 
 export type Capability = keyof typeof CAPABILITIES;
