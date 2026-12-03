@@ -1,0 +1,10 @@
+# Server-only. Removes the trigger claim when Saleor refused the trigger, so a retry can send.
+mutation OrderPaymentNotificationRelease($id: ID!, $keys: [String!]!) {
+	deletePrivateMetadata(id: $id, keys: $keys) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}

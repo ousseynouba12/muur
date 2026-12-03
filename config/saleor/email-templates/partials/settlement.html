@@ -1,0 +1,37 @@
+<!-- Manual settlement (unpaid order): numbers snapshotted from the channel's merchant
+     settings when the order was placed (order.metadata.murideen_*). Never a receipt.
+     Text only, no images: method names, holders and numbers are real text. -->
+<tr><td class="px" style="background-color:#FFFAF8;padding:20px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F6E8EC;border-radius:16px;"><tr><td style="padding:20px 20px 12px;">
+<h2 style="margin:0 0 8px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:20px;color:#48152E;">Comment régler votre commande ?</h2>
+<p style="margin:0 0 12px;font-size:14px;line-height:1.6;">Aucun paiement n'a été prélevé. Votre commande reste <strong>en attente de paiement</strong> jusqu'à la vérification de votre règlement par MURIDEEN.</p>
+{{#if order.metadata.murideen_total_label}}
+<p style="margin:0 0 12px;font-size:14px;line-height:1.6;">Montant à régler : <strong style="font-size:16px;">{{order.metadata.murideen_total_label}}</strong></p>
+{{/if}}
+{{#if order.metadata.murideen_wave_phone}}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;background-color:#FFFAF8;border:1px solid #EBD3DC;border-radius:12px;"><tr>
+<td style="padding:12px 14px;font-size:14px;line-height:1.5;color:#48152E;">
+<strong>Wave</strong>{{#if order.metadata.murideen_wave_holder}} · {{order.metadata.murideen_wave_holder}}{{/if}}<br>
+<span style="font-size:16px;letter-spacing:0.5px;">{{#if order.metadata.murideen_wave_phone_tel}}<a href="tel:{{order.metadata.murideen_wave_phone_tel}}" style="color:#48152E;text-decoration:none;">{{order.metadata.murideen_wave_phone}}</a>{{else}}{{order.metadata.murideen_wave_phone}}{{/if}}</span>
+</td></tr></table>
+{{/if}}
+{{#if order.metadata.murideen_orange_money_phone}}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;background-color:#FFFAF8;border:1px solid #EBD3DC;border-radius:12px;"><tr>
+<td style="padding:12px 14px;font-size:14px;line-height:1.5;color:#48152E;">
+<strong>Orange Money</strong>{{#if order.metadata.murideen_orange_money_holder}} · {{order.metadata.murideen_orange_money_holder}}{{/if}}<br>
+<span style="font-size:16px;letter-spacing:0.5px;">{{#if order.metadata.murideen_orange_money_phone_tel}}<a href="tel:{{order.metadata.murideen_orange_money_phone_tel}}" style="color:#48152E;text-decoration:none;">{{order.metadata.murideen_orange_money_phone}}</a>{{else}}{{order.metadata.murideen_orange_money_phone}}{{/if}}</span>
+</td></tr></table>
+{{/if}}
+<ol style="margin:12px 0 12px;padding-left:20px;font-size:14px;line-height:1.6;">
+<li style="margin-bottom:6px;">Effectuez votre transfert{{#if order.metadata.murideen_wave_phone}} via Wave{{#if order.metadata.murideen_orange_money_phone}} ou Orange Money{{/if}}{{else}}{{#if order.metadata.murideen_orange_money_phone}} via Orange Money{{/if}}{{/if}} du montant exact de la commande.</li>
+<li style="margin-bottom:6px;">Conservez votre justificatif.</li>
+<li>Envoyez votre justificatif{{#if order.metadata.murideen_whatsapp}} sur WhatsApp{{/if}} en précisant votre numéro de commande (n° {{order.number}}).</li>
+</ol>
+{{#if order.metadata.murideen_whatsapp}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 8px;"><tr>
+<td style="background-color:#48152E;border-radius:999px;"><a href="https://wa.me/{{order.metadata.murideen_whatsapp}}?text=Bonjour%20MURIDEEN%2C%20je%20vous%20transmets%20le%20justificatif%20de%20r%C3%A8glement%20de%20ma%20commande%20n%C2%B0%20{{order.number}}." style="display:inline-block;padding:13px 24px;font-family:Helvetica,Arial,sans-serif;font-size:15px;font-weight:bold;color:#FFFAF8;text-decoration:none;">Envoyer mon justificatif sur WhatsApp</a></td>
+</tr></table>
+<p style="margin:0 0 4px;font-size:12px;line-height:1.5;color:#6E4A5A;">WhatsApp s'ouvre avec un message prérempli : ajoutez vous-même la capture de votre justificatif.</p>
+{{/if}}
+</td></tr></table>
+</td></tr>

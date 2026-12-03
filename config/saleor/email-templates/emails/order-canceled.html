@@ -1,0 +1,11 @@
+<!-- Order cancelled. Saleor's order-canceled template (orderCancel). States no refund
+     policy: that is a merchant decision not yet documented. -->
+<tr><td class="px" style="background-color:#FFFAF8;padding:32px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
+<p style="margin:0 0 6px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Commande n° {{order.number}}</p>
+<h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">Votre commande a été annulée.</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6;">{{#if order.billing_address.first_name}}Bonjour {{order.billing_address.first_name}},{{else}}Bonjour,{{/if}}</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6;">Votre commande n° {{order.number}} a été annulée. Les articles ne vous seront pas expédiés.</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">{{#if order.metadata.murideen_whatsapp}}Si vous aviez déjà effectué un règlement ou pour toute question, <a href="https://wa.me/{{order.metadata.murideen_whatsapp}}?text=Bonjour%20MURIDEEN%2C%20j%27ai%20une%20question%20sur%20ma%20commande%20annul%C3%A9e%20n%C2%B0%20{{order.number}}." style="color:#982653;font-weight:bold;">contactez-nous sur WhatsApp</a> en précisant votre numéro de commande.{{else}}Si vous aviez déjà effectué un règlement ou pour toute question, contactez-nous en précisant votre numéro de commande.{{/if}}</p>
+</td></tr>
+<!--INCLUDE:order-lines-->
+<!--INCLUDE:order-link-->

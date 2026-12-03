@@ -1,0 +1,18 @@
+# Server-only. Asks Saleor's own "User emails" plugin to send its payment-confirmation
+# template for this order (same payload as Saleor's native send). Delivery runs in Saleor's
+# Celery worker over the plugin's SMTP settings; the storefront holds no SMTP secret.
+# Deprecated in the Saleor schema ("No longer supported") but working in 3.23.51 (tested).
+# Re-check on every Saleor upgrade; fallback options are in docs/murideen/EMAILS.md.
+mutation OrderPaymentConfirmationTrigger($channel: String!, $orderId: ID!) {
+	externalNotificationTrigger(
+		channel: $channel
+		pluginId: "mirumee.notifications.user_email"
+		input: { ids: [$orderId], externalEventType: "order_payment_confirmation" }
+	) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}

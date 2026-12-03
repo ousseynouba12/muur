@@ -1,0 +1,11 @@
+# Server-only. Records (private metadata) that the payment-confirmation e-mail was triggered,
+# so webhook retries never send it twice.
+mutation OrderPaymentNotificationClaim($id: ID!, $input: [MetadataInput!]!) {
+	updatePrivateMetadata(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}

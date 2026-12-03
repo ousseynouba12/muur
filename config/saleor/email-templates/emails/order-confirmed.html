@@ -1,0 +1,15 @@
+<!-- Order confirmed by the merchant (orderConfirm). Saleor sends this whenever an order
+     leaves UNCONFIRMED — manual-settlement orders are created UNCONFIRMED. The payload has
+     no payment status, so the copy says nothing about payment either way. -->
+<tr><td class="px" style="background-color:#FFFAF8;padding:32px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
+<p style="margin:0 0 6px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Commande n° {{order.number}}</p>
+<h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">Votre commande est confirmée.</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6;">{{#if order.billing_address.first_name}}Bonjour {{order.billing_address.first_name}},{{else}}Bonjour,{{/if}}</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6;">MURIDEEN a confirmé votre commande n° {{order.number}}. Nous vous écrirons à chaque nouvelle étape.</p>
+{{#if order.metadata.murideen_settlement}}
+<p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#6E4A5A;">Si vous n'avez pas encore réglé votre commande, les coordonnées de règlement figurent dans l'e-mail « Commande reçue » et sur la page de votre commande.</p>
+{{/if}}
+</td></tr>
+<!--INCLUDE:order-lines-->
+<!--INCLUDE:order-totals-->
+<!--INCLUDE:order-link-->

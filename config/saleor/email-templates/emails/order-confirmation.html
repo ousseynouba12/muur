@@ -1,0 +1,19 @@
+<!-- Order received. Sent by Saleor on checkoutComplete (order creation), paid or not. -->
+<tr><td class="px" style="background-color:#FFFAF8;padding:32px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
+<p style="margin:0 0 6px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Commande n° {{order.number}}</p>
+<h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">Merci pour votre commande.</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6;">{{#if order.billing_address.first_name}}Bonjour {{order.billing_address.first_name}},{{else}}Bonjour,{{/if}}</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Votre commande a bien été enregistrée. Vous trouverez son récapitulatif ci-dessous.</p>
+{{#if order.metadata.murideen_settlement}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;"><tr>
+<td style="background-color:#F6E8EC;border:1px solid #D7A1B6;border-radius:999px;padding:6px 14px;font-size:13px;color:#982653;font-weight:bold;">Statut du paiement : en attente de paiement</td>
+</tr></table>
+{{/if}}
+</td></tr>
+<!--INCLUDE:customer-->
+<!--INCLUDE:order-lines-->
+<!--INCLUDE:order-totals-->
+{{#if order.metadata.murideen_settlement}}
+<!--INCLUDE:settlement-->
+{{/if}}
+<!--INCLUDE:order-link-->

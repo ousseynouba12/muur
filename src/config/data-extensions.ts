@@ -36,5 +36,27 @@ export const dataExtensions: {
 } = {
 	profiles: {},
 	webhookScopes: {},
-	operations: {},
+	operations: {
+		// MURIDEEN homepage rails + /collections index (src/lib/custom/).
+		StorefrontCollections: { access: "cached", auth: "none", scope: "channel-locale" },
+		// Automatic "À découvrir" selection (latest published).
+		LatestProducts: { access: "cached", auth: "none", scope: "channel-locale" },
+		// Manual "À découvrir" selection + favourites (src/lib/custom/).
+		ProductsBySlugs: { access: "cached", auth: "none", scope: "channel-locale" },
+		// Catalogue category pills (src/lib/custom/).
+		StorefrontCategories: { access: "cached", auth: "none", scope: "channel-locale" },
+		// Merchant settlement settings — channel public metadata (src/lib/merchant-settings/).
+		ChannelMerchantSettings: { access: "cached", auth: "none", scope: "channel-locale" },
+		// Studio write path (src/lib/custom/merchant-settlement-admin.ts). Authenticated with an
+		// explicit Authorization header carrying SALEOR_SETTINGS_APP_TOKEN (least privilege:
+		// MANAGE_CHANNELS only), not the general SALEOR_APP_TOKEN.
+		MerchantSettlementSettingsAdmin: { access: "live", auth: "none" },
+		MerchantSettlementSettingsUpdate: { access: "mutate", auth: "none" },
+		// Payment-confirmation e-mail on ORDER_FULLY_PAID (src/lib/custom/order-payment-notification.ts).
+		// Explicit Authorization header with SALEOR_NOTIFICATIONS_APP_TOKEN (MANAGE_ORDERS only).
+		OrderPaymentNotificationState: { access: "live", auth: "none" },
+		OrderPaymentNotificationClaim: { access: "mutate", auth: "none" },
+		OrderPaymentNotificationRelease: { access: "mutate", auth: "none" },
+		OrderPaymentConfirmationTrigger: { access: "mutate", auth: "none" },
+	},
 };

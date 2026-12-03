@@ -1,0 +1,12 @@
+<!-- Account creation: Saleor's account-confirmation template (accountRegister when the
+     site requires e-mail confirmation). confirm_url points at the storefront. -->
+<tr><td class="px" style="background-color:#FFFAF8;padding:32px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
+<h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">Bienvenue chez MURIDEEN.</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6;">{{#if user.first_name}}Bonjour {{user.first_name}},{{else}}Bonjour,{{/if}}</p>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6;">Merci d'avoir créé votre compte. Confirmez votre adresse e-mail pour l'activer : vous pourrez ensuite suivre vos commandes et retrouver vos adresses.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;"><tr>
+<td style="background-color:#48152E;border-radius:999px;"><a href="{{confirm_url}}" style="display:inline-block;padding:13px 24px;font-size:15px;font-weight:bold;color:#FFFAF8;text-decoration:none;">Confirmer mon adresse e-mail</a></td>
+</tr></table>
+<p style="margin:0 0 8px;font-size:12px;line-height:1.5;color:#6E4A5A;">Si vous n'êtes pas à l'origine de cette inscription, ignorez simplement cet e-mail : aucun compte ne sera activé.</p>
+</td></tr>
+<tr><td style="background-color:#FFFAF8;border-radius:0 0 20px 20px;height:24px;line-height:24px;font-size:0;">&nbsp;</td></tr>

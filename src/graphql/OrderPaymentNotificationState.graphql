@@ -1,0 +1,19 @@
+# Server-only (order notifications app token, MANAGE_ORDERS). Re-reads the order named by an
+# ORDER_FULLY_PAID webhook: payment state, recipient, the plugin's "e-mail sent" events and
+# the storefront's own trigger claim — never trusts the webhook body for these.
+query OrderPaymentNotificationState($id: ID!, $claimKey: String!) {
+	order(id: $id) {
+		id
+		number
+		chargeStatus
+		userEmail
+		channel {
+			slug
+		}
+		claim: privateMetafield(key: $claimKey)
+		events {
+			type
+			emailType
+		}
+	}
+}

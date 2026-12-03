@@ -57,9 +57,21 @@ export function extractBearerToken(request: NextRequest): string | null {
 // ---------------------------------------------------------------------------
 
 export function verifyWebhookSignature(payload: string, signature: string | null): boolean {
-	if (!WEBHOOK_SECRET || !signature) return false;
+	return verifyHmacSignature(payload, signature, WEBHOOK_SECRET);
+}
 
-	const hmac = createHmac("sha256", WEBHOOK_SECRET);
+/**
+ * Saleor HMAC-SHA256 webhook signature (`Saleor-Signature`, hex), sent when the webhook has a
+ * secret key. Timing-safe; false when the secret or signature is missing.
+ */
+export function verifyHmacSignature(
+	payload: string,
+	signature: string | null,
+	secret: string | undefined,
+): boolean {
+	if (!secret || !signature) return false;
+
+	const hmac = createHmac("sha256", secret);
 	hmac.update(payload);
 	const expectedSignature = hmac.digest("hex");
 

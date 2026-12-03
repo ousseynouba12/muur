@@ -81,3 +81,7 @@ docs/marketing/
 
 # Local notes — never commit
 docs/plans/
+config/saleor/email-templates/dist/
+
+# Merchant-supplied original brand files (third-party logos, archives) — never commit
+brand-source/
