@@ -123,6 +123,21 @@ async function uncachedRead<Result, Variables>(
 		);
 	}
 
+	// Per-call headers (a dedicated app token, for instance) must reach Saleor. The request
+	// memo below is keyed without credentials, so such reads bypass it instead of silently
+	// running anonymously.
+	if (options.headers) {
+		return executeGraphQL(operation, {
+			variables: options.variables as Variables,
+			headers: options.headers,
+			auth: spec.auth,
+			cache: "no-cache",
+			ledgerMode: via,
+			...(options.maxRetries !== undefined ? { maxRetries: options.maxRetries } : {}),
+			...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+		} as unknown as GraphQLOptions<Variables> & { auth: GraphQLAuth });
+	}
+
 	const result = await memoizedRead(
 		operation.toString(),
 		JSON.stringify(options.variables ?? null),

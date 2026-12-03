@@ -105,5 +105,14 @@
 			"skipped": false
 		}
 	],
-	"coreOverrides": []
+	"coreOverrides": [
+		{
+			"path": "src/lib/saleor/access.ts",
+			"reason": "Bug fix: liveQuery/sessionQuery dropped per-call `headers` (CallExtras) through the request memo, so reads with a dedicated app token ran anonymously. Reads with headers now bypass the memo. Port upstream if fixed there."
+		},
+		{
+			"path": "src/lib/listing/providers/saleor/to-card.ts",
+			"reason": "MURIDEEN product cards: hover image = second merchant-ordered photo (ProductListItemExtension.cardMedia)."
+		}
+	]
 }

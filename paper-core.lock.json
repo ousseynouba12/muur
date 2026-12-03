@@ -1,7 +1,7 @@
 {
 	"files": {
 		"src/lib/saleor/AGENTS.md": "7762ad9a39b9ba8e9aeb7d9d8df153a63c77119b5256c8c18bb68bded95dc62f",
-		"src/lib/saleor/access.ts": "02786a6f5b88316e401d298dc32b7962d93819d359c0944a070234bcb437e075",
+		"src/lib/saleor/access.ts": "41aa0ce542af1833cbcce3d4c6fb343cc201dff6bcaec4e1da5f26b5ef06e0e2",
 		"src/lib/saleor/cache/life-profiles.data.mjs": "dd094a9bc9c66d234c85315575f29d4dba761ec0fd14c93575e9fd332edbb8a7",
 		"src/lib/saleor/cache/life-profiles.ts": "dd6762d6094fab91a1e66a048bd5e2e81b778cb4c0364e1ff0ef11fed8329b65",
 		"src/lib/saleor/cache/manifest.ts": "7c58f7a0a383ffca5daf006c2675f514e35986fddd45d56fc0ff97cc4dd51c0f",
@@ -32,7 +32,7 @@
 		"src/lib/listing/providers/saleor/constraints.ts": "662462b5ff8987e56e7f54ed922af94ff0f0cd26fc9ea4a907918f9af4849c20",
 		"src/lib/listing/providers/saleor/index.ts": "ccb00383a1c04d6cbb415d978a9fbb2ed6b86b50762d3095230cb9e5e569276e",
 		"src/lib/listing/providers/saleor/sample-facets.ts": "5754db9106d5eae0e9ade7dc131185d9a2ca04a90f655037b8e55c4551ffa531",
-		"src/lib/listing/providers/saleor/to-card.ts": "746cff6c843ca5bab213413089a84e96157e603902d401394f80190d350eb890",
+		"src/lib/listing/providers/saleor/to-card.ts": "954338f88581134e92fe39304639fc5bb59770b4720e345dbf61798ce3403b5b",
 		"src/lib/listing/query.ts": "ab82f321fbeb2dec2be789e1e4c827de48a18df5a0dd6fe1f029697e7cd05382",
 		"src/lib/listing/registry.ts": "f83f4fe6b3ea0015e313351b137220a4ce7b66f1978a7b95a706d8688f4241b1",
 		"src/lib/listing/testing.ts": "0ce9ea9c0f36f88120d1f4e8f9f8d7c87eb978d58c3291edd6ce97c4c601afe5",
