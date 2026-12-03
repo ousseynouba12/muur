@@ -5,6 +5,8 @@ import { DefaultChannelSlug } from "@/app/config";
 import { CheckoutApp } from "@/checkout/checkout-app";
 import { resolveBrowseLocaleForCheckout } from "@/lib/browse-locale-server";
 import { getStorefrontContent } from "@/lib/content/server";
+import { toManualSettlementView } from "@/lib/manual-settlement";
+import { getMerchantSettlementSettings } from "@/lib/custom/merchant-settlement";
 import { loadCheckoutMessages } from "@/i18n/load-messages";
 import type {
 	ChannelDefaultCountryCode,
@@ -99,10 +101,13 @@ export async function CheckoutSessionLoader({
 
 	const browseChannel = channelSlug ?? (await Checkout.getChannelSlugFromCartCookies());
 	const contentChannel = browseChannel ?? DefaultChannelSlug ?? "default-channel";
-	const [checkoutContent, messages] = await Promise.all([
-		getStorefrontContent(contentChannel, browseLocale).then((content) => content.surfaces.checkout),
+	const [content, merchant, messages] = await Promise.all([
+		getStorefrontContent(contentChannel, browseLocale),
+		getMerchantSettlementSettings(contentChannel),
 		loadCheckoutMessages(browseLocale),
 	]);
+	const checkoutContent = content.surfaces.checkout;
+	const settlement = toManualSettlementView(content, merchant);
 
 	return (
 		<CheckoutApp
@@ -113,6 +118,7 @@ export async function CheckoutSessionLoader({
 			shippingCountries={shippingCountries}
 			channelDefaultCountryCode={channelDefaultCountryCode}
 			checkoutContent={checkoutContent}
+			settlement={settlement}
 			storefrontLocale={browseLocale}
 			messages={messages}
 		/>

@@ -17,6 +17,7 @@ export type CheckoutSummaryLabels = {
 	method: string;
 	delivery: string;
 	digital: string;
+	free: string;
 };
 
 interface CheckoutSummaryContextProps {
@@ -66,11 +67,11 @@ export function formatAddressLine(address: CheckoutFragment["shippingAddress"]):
 }
 
 /** Get shipping method display string */
-export function formatShippingMethod(checkout: CheckoutFragment): string {
+export function formatShippingMethod(checkout: CheckoutFragment, freeLabel: string): string {
 	const delivery = checkout.delivery;
 	if (!delivery?.shippingMethod) return "—";
 
-	const priceStr = formatShippingPrice(checkout.shippingPrice?.gross);
+	const priceStr = formatShippingPrice(checkout.shippingPrice?.gross, freeLabel);
 
 	return `${delivery.shippingMethod.name}${priceStr ? ` · ${priceStr}` : ""}`;
 }
@@ -96,7 +97,7 @@ export function buildPaymentSummaryRows(
 	if (checkout.isShippingRequired) {
 		rows.push(
 			{ label: labels.shipTo, value: formatAddressLine(checkout.shippingAddress), onChangeStep: 1 },
-			{ label: labels.method, value: formatShippingMethod(checkout), onChangeStep: 2 },
+			{ label: labels.method, value: formatShippingMethod(checkout, labels.free), onChangeStep: 2 },
 		);
 	} else {
 		rows.push({ label: labels.delivery, value: labels.digital });
@@ -108,11 +109,13 @@ export function buildPaymentSummaryRows(
 /** Labels for summary row builders — call from client components inside IntlProvider. */
 export function useCheckoutSummaryLabels(): CheckoutSummaryLabels {
 	const t = useTranslations("checkout.summary");
+	const tCommon = useTranslations("account.common");
 	return {
 		contact: t("contact"),
 		shipTo: t("shipTo"),
 		method: t("method"),
 		delivery: t("delivery"),
 		digital: t("digital"),
+		free: tCommon("free"),
 	};
 }

@@ -25,7 +25,9 @@ export default function CheckoutLayout(props: { children: ReactNode }) {
 	return (
 		<html {...htmlProps} className={cn(htmlProps.className, GeistMono.variable)}>
 			<body className="min-h-dvh font-sans">
-				<main className="min-h-dvh">{props.children}</main>
+				{/* Each checkout/order view renders its own <main> (after its header) — a wrapping
+				    <main> here nested landmarks, which is invalid HTML. */}
+				<div className="min-h-dvh">{props.children}</div>
 				{/* Sampled — unsampled Speed Insights dominates the Vercel bill at scale. */}
 				<SpeedInsights sampleRate={speedInsightsSampleRate()} />
 				{/* Unsampled page views — the denominator; `?checkout=` and `/order/<key>` are redacted in beforeSend. */}

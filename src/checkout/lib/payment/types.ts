@@ -28,6 +28,12 @@ type IntegratedPaymentProvider =
 /** Which payment integration handles the current checkout. */
 export type ResolvedPaymentProvider =
 	| IntegratedPaymentProvider
+	/**
+	 * Manual settlement (MURIDEEN): no gateway, no transaction. `checkoutComplete` creates
+	 * a real **unpaid** Saleor order — only possible when the channel's
+	 * `orderSettings.allowUnpaidOrders` is enabled; Saleor rejects it otherwise.
+	 */
+	| { type: "manual" }
 	| { type: "none" }
 	| { type: "unsupported"; gateways: ReadonlyArray<PaymentGatewayLike> }
 	| { type: "dummy_missing" };

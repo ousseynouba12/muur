@@ -41,6 +41,7 @@ import {
 import { useCheckoutAvailability } from "@/checkout/providers/checkout-availability";
 import { useCheckoutStepNumber } from "@/checkout/hooks/use-checkout-steps";
 import { useTranslations } from "next-intl";
+import { useManualSettlement } from "@/lib/manual-settlement";
 
 // Extracted components
 import { SignInForm, ResetPasswordForm } from "@/checkout/components/contact";
@@ -112,6 +113,7 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	const t = useTranslations("checkout.actions");
+	const manualSettlement = useManualSettlement().enabled;
 	const tErrors = useTranslations("checkout.errors");
 	const tAccount = useTranslations("account.errors");
 	const { setAvailabilityIssue } = useCheckoutAvailability();
@@ -427,7 +429,12 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 									setAvailabilityIssue(issue);
 								}
 								if (address.length) {
-									setErrors(mapAddressFieldErrors(address, "streetAddress1", tErrors("invalidValue")));
+									setErrors(
+										mapAddressFieldErrors(address, "streetAddress1", tErrors("invalidValue"), {
+											INVALID: tErrors("invalidAddressValue"),
+											REQUIRED: tErrors("requiredAddressValue"),
+										}),
+									);
 								}
 							} else {
 								setErrors({
@@ -526,7 +533,9 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 		? t("saving")
 		: checkout.isShippingRequired
 			? t("continueToShipping")
-			: t("continueToPayment");
+			: manualSettlement
+				? t("continueToConfirmation")
+				: t("continueToPayment");
 
 	return (
 		<form className="space-y-8" method="post" action="#" onSubmit={handleSubmit} noValidate>

@@ -6,6 +6,9 @@ fragment OrderFullDetails on Order {
 	statusDisplay
 	paymentStatus
 	isPaid
+	# Transaction-flow money axis — authoritative for manual settlement (NONE until the
+	# merchant marks the order as paid).
+	chargeStatus
 	shippingAddress {
 		...AddressDetails
 	}

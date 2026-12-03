@@ -10,6 +10,8 @@ import { resolveBrowseLocaleForCheckout } from "@/lib/browse-locale-server";
 import { loadCheckoutMessages } from "@/i18n/load-messages";
 import { OrderConfirmationRouteFallback } from "@/checkout/views/order-confirmation/order-confirmation-route-fallback";
 import { formatPageTitle } from "@/config/brand";
+import { DefaultChannelSlug } from "@/app/config";
+import { getManualSettlement } from "@/lib/manual-settlement/server";
 
 /** Per-request access check — no static shell worth showing first. */
 export const instant = false;
@@ -61,9 +63,11 @@ async function OrderViewApp({
 	loaded: LoadedOrderView;
 	storefrontLocale: LocaleSlug;
 }) {
-	const [initialUser, messages] = await Promise.all([
+	const channel = loaded.order.channel?.slug || DefaultChannelSlug || "default-channel";
+	const [initialUser, messages, settlement] = await Promise.all([
 		fetchCheckoutUserOnServer(),
 		loadCheckoutMessages(storefrontLocale),
+		getManualSettlement(channel, storefrontLocale),
 	]);
 
 	return (
@@ -74,6 +78,7 @@ async function OrderViewApp({
 			initialUser={initialUser}
 			storefrontLocale={storefrontLocale}
 			messages={messages}
+			settlement={settlement}
 		/>
 	);
 }

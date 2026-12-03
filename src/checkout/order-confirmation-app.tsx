@@ -15,6 +15,7 @@ import "./index.css";
 import type { LocaleSlug } from "@/config/locale";
 import type { CheckoutMessages } from "@/i18n/load-messages";
 import { CheckoutIntlProvider } from "@/checkout/providers/checkout-intl";
+import { ManualSettlementProvider, type ManualSettlementView } from "@/lib/manual-settlement";
 
 type OrderConfirmationAppProps = {
 	orderId: string | null;
@@ -23,6 +24,7 @@ type OrderConfirmationAppProps = {
 	initialUser: CheckoutUser | null;
 	storefrontLocale: LocaleSlug;
 	messages: CheckoutMessages;
+	settlement: ManualSettlementView;
 };
 
 /**
@@ -35,20 +37,23 @@ export function OrderConfirmationApp({
 	initialUser,
 	storefrontLocale,
 	messages,
+	settlement,
 }: OrderConfirmationAppProps) {
 	return (
 		<CheckoutIntlProvider locale={storefrontLocale} messages={messages}>
-			<CheckoutBrowseProvider locale={storefrontLocale}>
-				<CheckoutUserProvider initialUser={initialUser}>
-					<OrderDataProvider orderId={orderId} initialOrder={initialOrder} access={access}>
-						<ErrorBoundary FallbackComponent={CheckoutCrashFallback}>
-							<Suspense fallback={<OrderConfirmationSkeleton />}>
-								<OrderConfirmation />
-							</Suspense>
-						</ErrorBoundary>
-					</OrderDataProvider>
-				</CheckoutUserProvider>
-			</CheckoutBrowseProvider>
+			<ManualSettlementProvider value={settlement}>
+				<CheckoutBrowseProvider locale={storefrontLocale}>
+					<CheckoutUserProvider initialUser={initialUser}>
+						<OrderDataProvider orderId={orderId} initialOrder={initialOrder} access={access}>
+							<ErrorBoundary FallbackComponent={CheckoutCrashFallback}>
+								<Suspense fallback={<OrderConfirmationSkeleton />}>
+									<OrderConfirmation />
+								</Suspense>
+							</ErrorBoundary>
+						</OrderDataProvider>
+					</CheckoutUserProvider>
+				</CheckoutBrowseProvider>
+			</ManualSettlementProvider>
 		</CheckoutIntlProvider>
 	);
 }

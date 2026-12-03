@@ -1,5 +1,5 @@
 import { type MightNotExist } from "@/checkout/lib/global-types";
-import { localeConfig } from "@/config/locale";
+import { getDefaultLocaleSlug, resolveLocaleFromSlug } from "@/config/locale";
 
 export type Money = {
 	currency: string;
@@ -17,7 +17,9 @@ export const getFormattedMoney = <TMoney extends Money>(money: MightNotExist<TMo
 
 	const { amount, currency } = money;
 
-	return new Intl.NumberFormat(localeConfig.default, {
+	// Storefront default locale (fr-FR for MURIDEEN) — never a hardcoded en-US, so every
+	// checkout step formats the channel currency the same way as the order summary.
+	return new Intl.NumberFormat(resolveLocaleFromSlug(getDefaultLocaleSlug()).bcp47, {
 		style: "currency",
 		currency,
 		currencyDisplay: "symbol",
@@ -25,14 +27,17 @@ export const getFormattedMoney = <TMoney extends Money>(money: MightNotExist<TMo
 };
 
 /**
- * Format shipping price - returns "Free" for zero amount.
+ * Format shipping price — returns `freeLabel` (translated by the caller) for zero amount.
  */
-export const formatShippingPrice = <TMoney extends Money>(money: MightNotExist<TMoney>): string => {
+export const formatShippingPrice = <TMoney extends Money>(
+	money: MightNotExist<TMoney>,
+	freeLabel: string,
+): string => {
 	if (!money) {
 		return "—";
 	}
 	if (money.amount === 0) {
-		return "Free";
+		return freeLabel;
 	}
 	return getFormattedMoney(money);
 };

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { useCheckoutBrowseLocale } from "@/checkout/providers/checkout-browse";
 import { useTranslations } from "next-intl";
 import { useCheckoutSteps } from "@/checkout/hooks/use-checkout-steps";
+import { useManualSettlement } from "@/lib/manual-settlement";
 import { Logo } from "@/ui/components/shared/logo";
 import { StorefrontHomeLink } from "@/ui/components/shared/storefront-home-link";
 
@@ -23,6 +24,8 @@ export function CheckoutHeader({
 }: CheckoutHeaderProps) {
 	const storefrontLocale = useCheckoutBrowseLocale();
 	const t = useTranslations("checkout.steps");
+	// No online payment under manual settlement — a "secure payment" badge would be a false claim.
+	const manualSettlement = useManualSettlement().enabled;
 	const steps = useCheckoutSteps(isShippingRequired).map((s) => ({
 		number: s.index,
 		label: s.label,
@@ -43,7 +46,7 @@ export function CheckoutHeader({
 						channel={storefrontChannel}
 						className="flex items-center"
 					>
-						<Logo className="h-7 w-auto" />
+						<Logo />
 					</StorefrontHomeLink>
 
 					{/* Progress Steps - Desktop */}
@@ -78,11 +81,14 @@ export function CheckoutHeader({
 						))}
 					</nav>
 
-					{/* Secure Badge */}
-					<div className="flex items-center gap-1.5 text-muted-foreground">
-						<Lock className="h-3.5 w-3.5" />
-						<span className="text-xs">{t("secureCheckout")}</span>
-					</div>
+					{manualSettlement ? (
+						<span className="hidden w-px md:block" aria-hidden="true" />
+					) : (
+						<div className="flex items-center gap-1.5 text-muted-foreground">
+							<Lock className="h-3.5 w-3.5" />
+							<span className="text-xs">{t("secureCheckout")}</span>
+						</div>
+					)}
 				</div>
 
 				{/* Mobile Progress Bar */}

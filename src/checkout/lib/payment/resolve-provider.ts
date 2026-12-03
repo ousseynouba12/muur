@@ -14,10 +14,19 @@ function hasSubstantiveGateway(gateways: ReadonlyArray<PaymentGatewayLike>): boo
 	return gateways.some((gateway) => !isIgnorableGateway(gateway));
 }
 
-/** Picks the payment integration for checkout.availablePaymentGateways. */
+/**
+ * Picks the payment integration for checkout.availablePaymentGateways.
+ * With `manualSettlement`, gateways are ignored entirely (no Dummy, no card form): the
+ * order is placed unpaid and settled outside the site.
+ */
 export function resolvePaymentProvider(
 	gateways: ReadonlyArray<PaymentGatewayLike> | null | undefined,
+	options: { manualSettlement?: boolean } = {},
 ): ResolvedPaymentProvider {
+	if (options.manualSettlement) {
+		return { type: "manual" };
+	}
+
 	const list = gateways ?? [];
 
 	const integrated = findEnabledIntegratedGateway(list);
@@ -50,5 +59,6 @@ export function usesClientPaymentSubmit(provider: ResolvedPaymentProvider): bool
 
 /** Whether the checkout Pay button can run for the resolved provider. */
 export function canSubmitPayment(provider: ResolvedPaymentProvider): boolean {
+	if (provider.type === "manual") return true;
 	return provider.type === "dummy" && provider.submitMode === "server";
 }

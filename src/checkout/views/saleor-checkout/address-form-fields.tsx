@@ -1,6 +1,7 @@
 "use client";
 
 import { type FC, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { User, MapPin, Building, Phone, type LucideIcon } from "lucide-react";
 import { Input } from "@/ui/components/ui/input";
 import { Label } from "@/ui/components/ui/label";
@@ -173,6 +174,7 @@ export const AddressFields: FC<AddressFieldsProps> = ({
 	idPrefix = "",
 	autocompleteSection = "shipping",
 }) => {
+	const tOptional = useTranslations("checkout.addresses");
 	const renderField = (field: AddressField): ReactNode => {
 		if (field === "countryCode") return null;
 
@@ -189,7 +191,10 @@ export const AddressFields: FC<AddressFieldsProps> = ({
 		const fieldLabel = (
 			<Label htmlFor={fieldId} className="text-sm font-medium">
 				{label}
-				{!isRequired && <span className="ml-1 font-normal text-muted-foreground">(optional)</span>}
+				{/* Translated labels may already say "(facultatif)" — don't repeat it. */}
+				{!isRequired && !/\(/.test(label) ? (
+					<span className="ml-1 font-normal text-muted-foreground">{tOptional("optional")}</span>
+				) : null}
 			</Label>
 		);
 
@@ -204,7 +209,7 @@ export const AddressFields: FC<AddressFieldsProps> = ({
 						value={formData[field] || ""}
 						onChange={(value) => onFieldChange(field, value)}
 						error={error}
-						placeholder={`Select ${label.toLowerCase()}`}
+						placeholder={tOptional("selectField", { field: label.toLowerCase() })}
 						autoComplete={autoComplete}
 						options={countryAreaChoices.map(({ raw, verbose }) => ({
 							value: typeof raw === "string" ? raw : "",

@@ -46,5 +46,8 @@ export function resolvePaymentGatewayStatus(
 			return { kind: "unsupported" };
 		case "dummy_missing":
 			return { kind: "dummy_missing" };
+		case "manual":
+			// Unreachable: no `manualSettlement` option is passed here.
+			return { kind: "none" };
 	}
 }

@@ -14,9 +14,13 @@ import { OrderTimeline } from "@/ui/components/account/order-timeline";
 import { OrderStatusBadge } from "@/ui/components/account/order-status-badge";
 import { AccountOrderDetailSkeleton } from "@/ui/components/account/account-skeleton";
 import { type AddressDetailsFragment } from "@/gql/graphql";
+import { getManualSettlement } from "@/lib/manual-settlement/server";
+import { getOrderPaymentState, needsSettlement } from "@/lib/order-payment-status";
+import { cn } from "@/lib/utils";
+import { buildWhatsAppLink } from "@/lib/whatsapp";
 
 type Props = {
-	params: Promise<{ locale: string; number: string }>;
+	params: Promise<{ locale: string; channel: string; number: string }>;
 };
 
 export default function OrderDetailPage({ params }: Props) {
@@ -28,7 +32,7 @@ export default function OrderDetailPage({ params }: Props) {
 }
 
 async function OrderDetailContent({ params }: Props) {
-	const { number, locale } = await params;
+	const { number, locale, channel } = await params;
 	const intlLocale = resolveLocaleFromSlug(locale).bcp47;
 	const t = await getTranslations({ locale, namespace: "account.orderDetail" });
 	const tCommon = await getTranslations({ locale, namespace: "account.common" });
@@ -56,6 +60,20 @@ async function OrderDetailContent({ params }: Props) {
 	}
 
 	const itemCount = order.lines.reduce((sum, l) => sum + l.quantity, 0);
+	// Financial state (chargeStatus) is independent from the fulfilment status badge.
+	const paymentState = getOrderPaymentState(order);
+	const paymentLabelKey =
+		paymentState === "awaiting" || paymentState === "partial" || paymentState === "paid"
+			? paymentState
+			: null;
+	const [tPayment, settlement] = await Promise.all([
+		getTranslations({ locale, namespace: "account.paymentStatus" }),
+		getManualSettlement(channel, locale),
+	]);
+	const helpLink = buildWhatsAppLink(
+		settlement.whatsappNumber,
+		t("helpWhatsappMessage", { number: order.number }),
+	);
 	const placedDate = formatDate(new Date(order.created), undefined, intlLocale);
 
 	return (
@@ -173,24 +191,31 @@ async function OrderDetailContent({ params }: Props) {
 						<OrderAddress title={t("billingAddress")} address={order.billingAddress} />
 					)}
 
-					{order.isPaid && (
+					{paymentLabelKey ? (
 						<div className="rounded-xl border px-5 py-4">
-							<h3 className="mb-3 text-sm font-semibold">{t("paymentMethod")}</h3>
+							<h3 className="mb-3 text-sm font-semibold">{t("paymentTitle")}</h3>
 							<div className="flex items-center gap-3">
-								<CreditCard className="h-4 w-4 text-muted-foreground" />
-								<span className="text-sm">
-									{order.paymentStatus === "FULLY_CHARGED" ? t("paid") : order.paymentStatus}
+								<CreditCard className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+								<span className={cn("text-sm", paymentState !== "paid" && "font-medium text-hibiscus")}>
+									{tPayment(paymentLabelKey)}
 								</span>
 							</div>
+							{needsSettlement(paymentState) && settlement.enabled ? (
+								<p className="mt-3 text-xs text-muted-foreground">{t("settlementHint")}</p>
+							) : null}
 						</div>
-					)}
+					) : null}
 
-					<LinkWithChannel
-						href="/contact"
-						className="block w-full rounded-xl border px-5 py-3 text-center text-sm font-medium transition-colors hover:bg-secondary/50"
-					>
-						{t("needHelp")}
-					</LinkWithChannel>
+					{helpLink ? (
+						<a
+							href={helpLink}
+							target="_blank"
+							rel="noopener noreferrer"
+							className="block w-full rounded-xl border px-5 py-3 text-center text-sm font-medium transition-colors hover:bg-secondary/50"
+						>
+							{t("needHelp")}
+						</a>
+					) : null}
 				</div>
 			</div>
 		</div>

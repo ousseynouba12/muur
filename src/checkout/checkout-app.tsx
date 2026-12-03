@@ -12,6 +12,7 @@ import type {
 } from "@/checkout/lib/checkout-types";
 import { setCheckoutTransport } from "@/checkout/lib/checkout-transport";
 import { CheckoutContentProvider, type CheckoutContent } from "@/lib/content";
+import { ManualSettlementProvider, type ManualSettlementView } from "@/lib/manual-settlement";
 import { CheckoutDataProvider, type CheckoutLoadState } from "@/checkout/providers/checkout-data";
 import { CheckoutUserProvider } from "@/checkout/providers/checkout-user";
 import { CheckoutBrowseProvider } from "@/checkout/providers/checkout-browse";
@@ -43,6 +44,8 @@ type CheckoutAppProps = {
 	shippingCountries: ShippingCountries;
 	channelDefaultCountryCode: ChannelDefaultCountryCode;
 	checkoutContent: CheckoutContent;
+	/** Manual settlement settings (server-built, public). */
+	settlement: ManualSettlementView;
 	storefrontLocale: LocaleSlug;
 	messages: CheckoutMessages;
 };
@@ -59,42 +62,45 @@ export function CheckoutApp({
 	shippingCountries,
 	channelDefaultCountryCode,
 	checkoutContent,
+	settlement,
 	storefrontLocale,
 	messages,
 }: CheckoutAppProps) {
 	return (
 		<CheckoutIntlProvider locale={storefrontLocale} messages={messages}>
-			<CheckoutBrowseProvider locale={storefrontLocale}>
-				<CheckoutSessionProvider checkoutId={checkoutId} orderId={null}>
-					<CheckoutSessionCleanup />
-					<CheckoutStepUrlGuard />
-					<CheckoutPaymentHistoryGuard />
-					<CheckoutUserProvider initialUser={initialUser}>
-						<CheckoutDataProvider
-							key={checkoutId ?? "none"}
-							checkoutId={checkoutId}
-							loadState={loadState}
-							initialCheckout={initialCheckout}
-							shippingCountries={shippingCountries}
-							channelDefaultCountryCode={channelDefaultCountryCode}
-						>
-							<CheckoutContentProvider content={checkoutContent}>
-								<CheckoutCommerceEvents />
-								<CheckoutPaymentReturnErrorProvider>
-									<Suspense fallback={null}>
-										<StripeCheckoutCompletionHost />
-									</Suspense>
-									<ErrorBoundary FallbackComponent={CheckoutCrashFallback}>
-										<Suspense fallback={<CheckoutLoadingFallback />}>
-											<RootViews />
+			<ManualSettlementProvider value={settlement}>
+				<CheckoutBrowseProvider locale={storefrontLocale}>
+					<CheckoutSessionProvider checkoutId={checkoutId} orderId={null}>
+						<CheckoutSessionCleanup />
+						<CheckoutStepUrlGuard />
+						<CheckoutPaymentHistoryGuard />
+						<CheckoutUserProvider initialUser={initialUser}>
+							<CheckoutDataProvider
+								key={checkoutId ?? "none"}
+								checkoutId={checkoutId}
+								loadState={loadState}
+								initialCheckout={initialCheckout}
+								shippingCountries={shippingCountries}
+								channelDefaultCountryCode={channelDefaultCountryCode}
+							>
+								<CheckoutContentProvider content={checkoutContent}>
+									<CheckoutCommerceEvents />
+									<CheckoutPaymentReturnErrorProvider>
+										<Suspense fallback={null}>
+											<StripeCheckoutCompletionHost />
 										</Suspense>
-									</ErrorBoundary>
-								</CheckoutPaymentReturnErrorProvider>
-							</CheckoutContentProvider>
-						</CheckoutDataProvider>
-					</CheckoutUserProvider>
-				</CheckoutSessionProvider>
-			</CheckoutBrowseProvider>
+										<ErrorBoundary FallbackComponent={CheckoutCrashFallback}>
+											<Suspense fallback={<CheckoutLoadingFallback />}>
+												<RootViews />
+											</Suspense>
+										</ErrorBoundary>
+									</CheckoutPaymentReturnErrorProvider>
+								</CheckoutContentProvider>
+							</CheckoutDataProvider>
+						</CheckoutUserProvider>
+					</CheckoutSessionProvider>
+				</CheckoutBrowseProvider>
+			</ManualSettlementProvider>
 		</CheckoutIntlProvider>
 	);
 }

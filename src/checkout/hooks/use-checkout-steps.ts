@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
+import { useManualSettlement } from "@/lib/manual-settlement";
 import {
 	getCheckoutSteps,
 	getCurrentStepFromParams,
@@ -17,11 +18,13 @@ export type { CheckoutStepLabels };
 
 export function useCheckoutStepLabels(): CheckoutStepLabels {
 	const t = useTranslations("checkout.steps");
-	return {
-		information: t("information"),
-		shipping: t("shipping"),
-		payment: t("payment"),
-	};
+	const manualSettlement = useManualSettlement().enabled;
+	const information = t("information");
+	const shipping = t("shipping");
+	// Manual settlement: the last step reviews and confirms the order — nothing is paid
+	// on the site, so it must not be called "Paiement".
+	const payment = manualSettlement ? t("confirmation") : t("payment");
+	return useMemo(() => ({ information, shipping, payment }), [information, shipping, payment]);
 }
 
 export function useCheckoutSteps(isShippingRequired: boolean): CheckoutStep[] {

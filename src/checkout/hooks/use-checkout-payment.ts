@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { type AddressFragment, type CheckoutFragment } from "@/checkout/graphql";
 import { type BillingAddressData } from "@/checkout/components/payment";
 import {
@@ -37,6 +37,8 @@ type UseCheckoutPaymentParams = {
 	shippingAddress: AddressFragment | null | undefined;
 	userAddresses: ReadonlyArray<AddressFragment> | undefined;
 	authenticated: boolean;
+	/** Manual settlement: place an unpaid order, ignore payment gateways entirely. */
+	manualSettlement?: boolean;
 };
 
 export function useCheckoutPayment({
@@ -47,6 +49,7 @@ export function useCheckoutPayment({
 	shippingAddress,
 	userAddresses,
 	authenticated,
+	manualSettlement = false,
 }: UseCheckoutPaymentParams) {
 	const { refreshCheckout, setCheckout } = useCheckoutData();
 	const { setAvailabilityIssue } = useCheckoutAvailability();
@@ -79,13 +82,26 @@ export function useCheckoutPayment({
 		setPriceChangeNotice(notice);
 	}, []);
 
-	const provider: ResolvedPaymentProvider = resolvePaymentProvider(checkout.availablePaymentGateways);
+	const provider: ResolvedPaymentProvider = resolvePaymentProvider(checkout.availablePaymentGateways, {
+		manualSettlement,
+	});
+	// Synchronous single-flight lock: a double click (or Enter + click) fires twice before
+	// React re-renders the disabled button. Saleor is idempotent per checkout as a backstop.
+	const inFlightRef = useRef(false);
+	// Set when completion failed in transport (Saleor may already have created the order).
+	// The next attempt asks Saleor first instead of re-running billing/total checks against
+	// a checkout that may no longer exist.
+	const uncertainCompletionRef = useRef(false);
 
 	const submit = useCallback(
 		async (event?: React.FormEvent) => {
 			if (event) {
 				event.preventDefault();
 			}
+			if (inFlightRef.current) {
+				return;
+			}
+			inFlightRef.current = true;
 
 			setErrors({});
 			setAvailabilityIssue(null);
@@ -95,6 +111,22 @@ export function useCheckoutPayment({
 			const displayedAmount = getCheckoutPayAmount(checkout);
 
 			try {
+				if (uncertainCompletionRef.current && provider.type === "manual") {
+					uncertainCompletionRef.current = false;
+					const recovered = await executePayment(
+						provider,
+						{ checkoutId: checkout.id, amount: displayedAmount ?? 0 },
+						gatewayMessages,
+					);
+					if (recovered.ok) {
+						orderPlaced = true;
+						navigateToOrderConfirmation(recovered.orderViewToken);
+						return;
+					}
+					// Saleor answered with a validation error → the checkout still exists and no
+					// order was created: continue with the regular, fully validated flow below.
+				}
+
 				const billingResult = await updateCheckoutBilling({
 					checkoutId: checkout.id,
 					sameAsBilling,
@@ -196,10 +228,16 @@ export function useCheckoutPayment({
 
 				orderPlaced = true;
 				navigateToOrderConfirmation(payResult.orderViewToken);
+			} catch {
+				// Transport failure even after the safe retry: the outcome is unknown. Retrying is
+				// safe (Saleor returns the existing order for an already-completed checkout).
+				uncertainCompletionRef.current = true;
+				setErrors({ payment: paymentMessages.completionUncertain });
 			} finally {
 				setIsProcessing(false);
 				if (!orderPlaced) {
 					clearPaymentCompleting();
+					inFlightRef.current = false;
 				}
 			}
 		},

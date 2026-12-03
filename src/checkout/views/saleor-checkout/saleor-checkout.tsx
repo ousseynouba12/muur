@@ -29,6 +29,8 @@ import { OrderSummary } from "./order-summary";
 import { InformationStep } from "./information-step";
 import { ShippingStep } from "./shipping-step";
 import { PaymentStep } from "./payment-step";
+import { ConfirmationStep } from "./confirmation-step";
+import { useManualSettlement } from "@/lib/manual-settlement";
 import { useCheckoutTransition } from "@/checkout/hooks/use-checkout-transition";
 import { CheckoutSkeleton } from "./checkout-skeleton";
 import { PaymentCompletingScreen } from "./payment-completing-screen";
@@ -47,6 +49,7 @@ const SaleorCheckoutView: FC = () => {
 	const { checkout, setCheckout, refetch } = useCheckout();
 	const { availabilityIssue, setAvailabilityIssue } = useCheckoutAvailability();
 	const tErrors = useTranslations("checkout.errors");
+	const manualSettlement = useManualSettlement().enabled;
 	// RootViews shows PaymentCompletingScreen while `transition === "completing"` — keep this
 	// as defense-in-depth if SaleorCheckout is ever mounted outside RootViews.
 	const [isPaymentBusy, setIsPaymentBusy] = useState(false);
@@ -217,7 +220,15 @@ const SaleorCheckoutView: FC = () => {
 										onComplete={(updated) => completeStep(updated, "PAYMENT")}
 									/>
 								) : null}
-								{currentStep.id === "PAYMENT" ? (
+								{currentStep.id === "PAYMENT" && manualSettlement ? (
+									<ConfirmationStep
+										checkout={checkout}
+										onBack={() => goToStep(isShippingRequired ? "SHIPPING" : "INFO")}
+										onGoToInformation={() => goToStep("INFO")}
+										onPaymentBusyChange={setIsPaymentBusy}
+									/>
+								) : null}
+								{currentStep.id === "PAYMENT" && !manualSettlement ? (
 									<PaymentStep
 										checkout={checkout}
 										onBack={() => goToStep(isShippingRequired ? "SHIPPING" : "INFO")}

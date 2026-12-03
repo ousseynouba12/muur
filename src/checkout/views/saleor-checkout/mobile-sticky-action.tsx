@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingSpinner } from "@/checkout/ui-kit/loading-spinner";
 import { useCheckoutStepNumber } from "@/checkout/hooks/use-checkout-steps";
+import { useManualSettlement } from "@/lib/manual-settlement";
 import {
 	PaymentTrustSignals,
 	type PaymentTrustProvider,
@@ -22,6 +23,8 @@ interface MobileStickyActionProps {
 	disabled?: boolean;
 	/** Custom loading text */
 	loadingText?: string;
+	/** Overrides the step-derived CTA label (e.g. "Confirmer ma commande"). */
+	label?: string;
 	/** Total to display (for payment step) */
 	total?: string;
 	/** Click handler */
@@ -43,6 +46,7 @@ export const MobileStickyAction: FC<MobileStickyActionProps> = ({
 	isLoading = false,
 	disabled = false,
 	loadingText,
+	label,
 	total,
 	onAction,
 	type = "button",
@@ -53,20 +57,23 @@ export const MobileStickyAction: FC<MobileStickyActionProps> = ({
 	const paymentStep = useCheckoutStepNumber("PAYMENT", isShippingRequired);
 	const shippingStep = useCheckoutStepNumber("SHIPPING", isShippingRequired);
 	const infoStep = useCheckoutStepNumber("INFO", isShippingRequired);
+	const manualSettlement = useManualSettlement().enabled;
+	const continueToLast = manualSettlement ? t("continueToConfirmation") : t("continueToPayment");
 
 	const getButtonText = () => {
 		if (isLoading && loadingText) return loadingText;
+		if (label) return label;
 
 		if (step === paymentStep) {
 			return total ? t("payTotal", { total }) : t("payNow");
 		}
 
 		if (step === infoStep) {
-			return isShippingRequired ? t("continueToShipping") : t("continueToPayment");
+			return isShippingRequired ? t("continueToShipping") : continueToLast;
 		}
 
 		if (step === shippingStep) {
-			return t("continueToPayment");
+			return continueToLast;
 		}
 
 		return t("continue");

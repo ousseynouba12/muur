@@ -412,6 +412,7 @@ mutation checkoutComplete($checkoutId: ID!) {
 		}
 		order {
 			id
+			number
 			channel {
 				slug
 			}

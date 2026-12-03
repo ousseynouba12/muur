@@ -96,6 +96,104 @@ import { liveQuery, mutate, rawMutation } from "@/lib/saleor";
 import * as Checkout from "@/lib/checkout";
 import { saveCheckoutId } from "@/app/actions";
 import { setOrderViewCookie, signOrderViewToken } from "@/lib/order-view";
+import { getManualSettlement } from "@/lib/manual-settlement/server";
+import {
+	SETTLEMENT_METADATA_KEY,
+	SETTLEMENT_METADATA_MANUAL,
+	type ManualSettlementView,
+} from "@/lib/manual-settlement";
+import {
+	buildSettlementEmailSnapshot,
+	type SettlementEmailTotals,
+} from "@/lib/manual-settlement/email-snapshot";
+import {
+	LINE_VARIANT_LABEL_KEY,
+	variantLabelForEmail,
+	type LabelVariant,
+} from "@/lib/order-notifications/line-labels";
+
+/**
+ * Whether this checkout's channel runs manual settlement (no online payment). Decided on
+ * the server from the content config — never from a client-supplied flag.
+ */
+type ManualSettlementCompletion = { settlement: ManualSettlementView; totals: SettlementEmailTotals };
+
+/** One fetch for completion: the live checkout plus, for manual settlement, the e-mail snapshot inputs. */
+async function loadCheckoutForCompletion(checkoutId: string) {
+	const live = await fetchCheckoutOnServer(checkoutId);
+	if (!live.ok || !live.checkout) return null;
+	const checkout = live.checkout;
+	const settlement = await getManualSettlement(checkout.channel.slug, await resolveCheckoutLocaleSlug());
+	const manual: ManualSettlementCompletion | null = settlement.enabled
+		? {
+				settlement,
+				totals: {
+					total: checkout.totalPrice?.gross,
+					subtotal: checkout.subtotalPrice?.gross,
+					shipping: checkout.shippingPrice?.gross,
+					discount: checkout.discount,
+				},
+			}
+		: null;
+	return { checkout, manual };
+}
+
+async function loadManualSettlementCheckout(checkoutId: string): Promise<ManualSettlementCompletion | null> {
+	return (await loadCheckoutForCompletion(checkoutId))?.manual ?? null;
+}
+
+/**
+ * Writes a readable variant label (size, colour…) on each checkout line; Saleor copies line
+ * metadata onto the order lines, and the e-mail templates show only this label — never
+ * Saleor's `variant_name`, which can be a SKU or an internal id. Best effort.
+ */
+async function labelCheckoutLinesForEmails(
+	lines: ReadonlyArray<{ id: string; variant: LabelVariant | null | undefined }>,
+): Promise<void> {
+	await Promise.all(
+		lines.map(async (line) => {
+			const label = variantLabelForEmail(line.variant);
+			if (!label) return;
+			const result = await mutate(checkoutMetadataUpdateDocument, {
+				variables: { id: line.id, input: [{ key: LINE_VARIANT_LABEL_KEY, value: label }] },
+				maxRetries: 0,
+			});
+			if (!result.ok || (result.data.updateMetadata?.errors?.length ?? 0) > 0) {
+				console.warn("[order-emails] could not label checkout line", line.id);
+			}
+		}),
+	);
+}
+
+async function isManualSettlementCheckout(checkoutId: string): Promise<boolean> {
+	return (await loadManualSettlementCheckout(checkoutId)) !== null;
+}
+
+/**
+ * Tags the checkout (public metadata, copied onto the order by Saleor) so the order
+ * e-mails and future MURIDEEN Studio can tell manual-settlement orders apart, and
+ * snapshots what the Saleor e-mail templates need (formatted totals, enabled methods,
+ * WhatsApp) — see `@/lib/manual-settlement/email-snapshot`.
+ * Best effort: a failed write must not block the order.
+ */
+async function tagManualSettlementCheckout(
+	checkoutId: string,
+	{ settlement, totals }: { settlement: ManualSettlementView; totals: SettlementEmailTotals },
+): Promise<void> {
+	const result = await mutate(checkoutMetadataUpdateDocument, {
+		variables: {
+			id: checkoutId,
+			input: [
+				{ key: SETTLEMENT_METADATA_KEY, value: SETTLEMENT_METADATA_MANUAL },
+				...buildSettlementEmailSnapshot(settlement, totals),
+			],
+		},
+		maxRetries: 0,
+	});
+	if (!result.ok || (result.data.updateMetadata?.errors?.length ?? 0) > 0) {
+		console.warn("[manual-settlement] could not tag checkout", checkoutId);
+	}
+}
 
 const checkoutEmailUpdateDocument = toTypedDocument<
 	CheckoutEmailUpdateMutation,
@@ -454,6 +552,11 @@ export async function updateCheckoutBillingAddress(input: {
 export async function initializePaymentGateways(
 	variables: PaymentGatewaysInitializeMutationVariables,
 ): Promise<PaymentGatewaysInitializeActionResult> {
+	if (await isManualSettlementCheckout(variables.checkoutId)) {
+		const { server: t } = await getCheckoutServerTranslations();
+		return { ok: false, error: t("onlinePaymentDisabled") };
+	}
+
 	const result = await mutate(paymentGatewaysInitializeDocument, {
 		variables,
 	});
@@ -480,6 +583,12 @@ export async function initializeCheckoutTransaction(
 	variables: TransactionInitializeMutationVariables,
 ): Promise<TransactionInitializeActionResult> {
 	const { server: t } = await getCheckoutServerTranslations();
+
+	// Manual settlement: no gateway may register a transaction — in particular the Dummy
+	// gateway must never simulate a payment on a real customer order.
+	if (await isManualSettlementCheckout(variables.checkoutId)) {
+		return { ok: false, error: t("onlinePaymentDisabled") };
+	}
 
 	const dummyGuardError = getDummyPaymentGuardError(variables.paymentGateway?.id);
 	if (dummyGuardError) {
@@ -570,8 +679,18 @@ const ORDER_LINE_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
 ]);
 
 export async function runCheckoutComplete(checkoutId: string): Promise<CheckoutCompleteActionResult> {
-	// Before complete — Saleor copies checkout public metadata onto the order.
+	const completion = await loadCheckoutForCompletion(checkoutId);
+	const manualCheckout = completion?.manual ?? null;
+	const manualSettlement = manualCheckout !== null;
+
+	// Before complete — Saleor copies checkout (and line) public metadata onto the order.
 	await enrichCheckoutCommerceContext(checkoutId);
+	if (manualCheckout) {
+		await tagManualSettlementCheckout(checkoutId, manualCheckout);
+	}
+	if (completion) {
+		await labelCheckoutLinesForEmails(completion.checkout.lines);
+	}
 
 	const result = await mutate(checkoutCompleteDocument, {
 		variables: { checkoutId },
@@ -595,11 +714,19 @@ export async function runCheckoutComplete(checkoutId: string): Promise<CheckoutC
 		const itemUnavailable = payload.errors.some((error) =>
 			error.code ? ORDER_LINE_UNAVAILABLE_CODES.has(error.code) : false,
 		);
+		// Manual settlement needs the channel's `allowUnpaidOrders`; without it Saleor
+		// refuses an order with no payment. Nothing was created — say so plainly.
+		const unpaidRefused =
+			manualSettlement && payload.errors.some((error) => error.code === "CHECKOUT_NOT_FULLY_PAID");
 		return {
 			ok: false,
 			error: itemUnavailable
-				? t("orderNotPlacedItemUnavailable")
-				: (payload.errors[0].message ?? t("completeOrderFailed")),
+				? manualSettlement
+					? t("manualOrderNotPlacedItemUnavailable")
+					: t("orderNotPlacedItemUnavailable")
+				: unpaidRefused
+					? t("unpaidOrdersNotEnabled")
+					: (payload.errors[0].message ?? t("completeOrderFailed")),
 			fieldErrors: payload.errors.map((error) => ({
 				field: error.field,
 				message: error.message ?? t("completeOrderFailed"),
@@ -623,8 +750,21 @@ export async function runCheckoutComplete(checkoutId: string): Promise<CheckoutC
 	// No cache invalidation: cart chrome is a cookie-gated dynamic hole, the client
 	// hard-navigates to order confirmation, and other tabs sync via bumpChromeVersion()
 	// in navigateToOrderConfirmation().
-	const orderViewToken = signOrderViewToken(orderId);
-	await setOrderViewCookie(orderViewToken);
+	// The order now exists in Saleor. If the order-view secret is missing (misconfigured
+	// production), signing throws — failing here would show an error for a placed order and
+	// every retry would hit it again. Fall back to the Saleor-id landing instead: the
+	// existing redacted view + e-mail step-up, no access is widened.
+	let orderViewToken: string;
+	try {
+		orderViewToken = signOrderViewToken(orderId);
+		await setOrderViewCookie(orderViewToken);
+	} catch (error) {
+		console.error(
+			"[checkout] order placed but order-view token could not be signed — set ORDER_VIEW_SECRET",
+			error,
+		);
+		orderViewToken = orderId;
+	}
 
 	const order = payload.order;
 	emitCommerceEvent({
@@ -639,7 +779,7 @@ export async function runCheckoutComplete(checkoutId: string): Promise<CheckoutC
 		await Checkout.clearCheckoutCookieByValue(checkoutId);
 	});
 
-	return { ok: true, orderId, orderViewToken };
+	return { ok: true, orderId, orderNumber: order?.number ?? null, orderViewToken };
 }
 
 export async function getAddressValidationRules(

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState, type FC, type FormEvent } from "react";
-import Image from "next/image";
-import { Tag, ShieldCheck, RotateCcw, Truck, ChevronDown, ShoppingBag, X } from "lucide-react";
+import { Tag, ChevronDown, ShoppingBag, X } from "lucide-react";
+import { ProductThumbnail } from "@/ui/components/shared/product-thumbnail";
 import { Button } from "@/ui/components/ui/button";
 import { Input } from "@/ui/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -38,6 +38,8 @@ interface OrderSummaryData {
 	tax: number;
 	discount: number;
 	total: number;
+	/** Shipping applies but no delivery method is chosen yet — never show "free". */
+	shippingPending: boolean;
 	editable?: boolean;
 }
 
@@ -133,6 +135,7 @@ function extractCheckoutData(checkout: CheckoutFragment): OrderSummaryData {
 		tax: checkout.totalPrice?.tax?.amount || 0,
 		discount: checkout.discount?.amount || 0,
 		total: checkout.totalPrice?.gross?.amount || 0,
+		shippingPending: checkout.isShippingRequired && !checkout.delivery?.shippingMethod,
 		editable: true,
 	};
 }
@@ -160,6 +163,7 @@ function extractOrderData(order: OrderFragment): OrderSummaryData {
 		tax: order.total?.tax?.amount || 0,
 		discount,
 		total: order.total?.gross?.amount || 0,
+		shippingPending: false,
 		editable: false,
 	};
 }
@@ -203,7 +207,7 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 		return null;
 	}
 
-	const { lines, currency, subtotal, shipping, tax, discount, total } = data;
+	const { lines, currency, subtotal, shipping, shippingPending, tax, discount, total } = data;
 	const isEditable = editable ?? data.editable;
 	const itemCount = lines.reduce((acc, line) => acc + line.quantity, 0);
 
@@ -258,19 +262,13 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 										idx === 1 && "z-[2] -ml-3",
 									)}
 								>
-									{line.imageUrl ? (
-										<Image
-											src={line.imageUrl}
-											alt={line.imageAlt || line.name}
-											width={32}
-											height={32}
-											className="h-full w-full object-cover"
-										/>
-									) : (
-										<div className="flex h-full w-full items-center justify-center bg-muted text-muted-foreground">
-											<Tag className="h-3 w-3" />
-										</div>
-									)}
+									<ProductThumbnail
+										src={line.imageUrl}
+										alt={line.imageAlt || line.name}
+										width={32}
+										height={32}
+										className="h-full w-full object-cover"
+									/>
 								</div>
 							))
 						) : (
@@ -312,20 +310,14 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 										<span className="shadow-xs absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-foreground text-[10px] font-medium text-background">
 											{line.quantity}
 										</span>
-										<div className="h-14 w-14 overflow-hidden rounded-lg border border-border bg-secondary">
-											{line.imageUrl ? (
-												<Image
-													src={line.imageUrl}
-													alt={line.imageAlt || line.name}
-													width={56}
-													height={56}
-													className="h-full w-full object-contain object-center"
-												/>
-											) : (
-												<div className="flex h-full w-full items-center justify-center text-muted-foreground">
-													<Tag className="h-5 w-5" />
-												</div>
-											)}
+										<div className="relative h-16 w-12 overflow-hidden rounded-lg bg-secondary">
+											<ProductThumbnail
+												src={line.imageUrl}
+												alt={line.imageAlt || line.name}
+												width={48}
+												height={64}
+												className="h-full w-full object-cover object-center"
+											/>
 										</div>
 									</figure>
 
@@ -382,8 +374,12 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 							</div>
 							<div className="flex justify-between">
 								<dt className="text-muted-foreground">{t("shipping")}</dt>
-								<dd className={cn(shipping === 0 && "text-green-600")}>
-									{shipping === 0 ? tCommon("free") : formatMoney(shipping)}
+								<dd className={cn(!shippingPending && shipping === 0 && "text-hibiscus")}>
+									{shippingPending
+										? t("shippingPending")
+										: shipping === 0
+											? tCommon("free")
+											: formatMoney(shipping)}
 								</dd>
 							</div>
 							{tax > 0 && (
@@ -393,7 +389,7 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 								</div>
 							)}
 							{discount > 0 && (
-								<div className="flex justify-between text-green-600">
+								<div className="flex justify-between text-hibiscus">
 									<dt>{t("discount")}</dt>
 									<dd>-{formatMoney(discount)}</dd>
 								</div>
@@ -411,34 +407,6 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 							</data>
 						</div>
 					</section>
-
-					{/* Trust/Social proof */}
-					<footer className="grid grid-cols-3 gap-2 border-t border-border bg-secondary/30 px-5 py-4">
-						<div className="flex flex-col items-center rounded-lg bg-secondary p-2.5 text-center">
-							<ShieldCheck className="mb-1 h-4 w-4 text-muted-foreground" />
-							<span className="text-[10px] leading-tight text-muted-foreground">
-								Secure
-								<br />
-								checkout
-							</span>
-						</div>
-						<div className="flex flex-col items-center rounded-lg bg-secondary p-2.5 text-center">
-							<RotateCcw className="mb-1 h-4 w-4 text-muted-foreground" />
-							<span className="text-[10px] leading-tight text-muted-foreground">
-								30-day
-								<br />
-								returns
-							</span>
-						</div>
-						<div className="flex flex-col items-center rounded-lg bg-secondary p-2.5 text-center">
-							<Truck className="mb-1 h-4 w-4 text-muted-foreground" />
-							<span className="text-[10px] leading-tight text-muted-foreground">
-								Free
-								<br />
-								shipping
-							</span>
-						</div>
-					</footer>
 				</div>
 			</div>
 		</article>
@@ -517,12 +485,12 @@ function CheckoutPromoSection({ checkout, onCheckoutChange }: CheckoutPromoSecti
 	return (
 		<section className="border-t border-border px-5 py-4">
 			{appliedPromoCode ? (
-				<div className="flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 p-3">
-					<Tag className="h-4 w-4 shrink-0 text-green-700" />
+				<div className="flex items-center gap-3 rounded-lg border border-petal/60 bg-rose-mist p-3">
+					<Tag className="h-4 w-4 shrink-0 text-hibiscus" />
 					<div className="min-w-0 flex-1">
-						<p className="truncate text-sm font-medium text-green-800">{appliedPromoCode}</p>
+						<p className="truncate text-sm font-medium text-foreground">{appliedPromoCode}</p>
 						{appliedDiscountName ? (
-							<p className="truncate text-xs text-green-700">{appliedDiscountName}</p>
+							<p className="truncate text-xs text-hibiscus">{appliedDiscountName}</p>
 						) : null}
 					</div>
 					<Button
@@ -532,7 +500,7 @@ function CheckoutPromoSection({ checkout, onCheckoutChange }: CheckoutPromoSecti
 						disabled={isPromoBusy}
 						onClick={() => void handleRemovePromo()}
 						aria-label={tPromo("removeAriaLabel")}
-						className="h-8 w-8 shrink-0 text-green-700 hover:bg-green-100 hover:text-green-800"
+						className="h-8 w-8 shrink-0 text-hibiscus hover:bg-card hover:text-foreground"
 					>
 						<X className="h-4 w-4" />
 					</Button>

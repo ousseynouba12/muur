@@ -32,6 +32,7 @@ export function useCheckoutPaymentMessages() {
 			sessionExpired: t("sessionExpired"),
 			channelUnresolved: t("channelUnresolved"),
 			unexpectedError: t("unexpectedError"),
+			completionUncertain: t("completionUncertain"),
 			stripeConfigFailed: t("stripeConfigFailed"),
 			stripeKeyMissing: t("stripeKeyMissing"),
 			dummyGateway: t("dummyGateway"),

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { type FallbackProps } from "react-error-boundary";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -14,6 +15,11 @@ export function CheckoutCrashFallback({ error, resetErrorBoundary }: FallbackPro
 	const t = useTranslations("checkout.errors");
 	const tActions = useTranslations("checkout.actions");
 
+	useEffect(() => {
+		// The boundary swallows the error; keep it visible in logs and error tracking.
+		console.error("[checkout] UI crashed", error);
+	}, [error]);
+
 	const message =
 		process.env.NODE_ENV === "development" && error instanceof Error ? error.message : t("crashMessage");
 
@@ -22,7 +28,7 @@ export function CheckoutCrashFallback({ error, resetErrorBoundary }: FallbackPro
 			<main className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
 				<div className="mx-auto max-w-md">
 					<div className="rounded-lg border border-border bg-card p-8 text-center shadow-sm">
-						<div className="bg-destructive/10 mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full">
+						<div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10">
 							<AlertCircle className="h-8 w-8 text-destructive" />
 						</div>
 

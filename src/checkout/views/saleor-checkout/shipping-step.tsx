@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useMemo, type FC } from "react";
-import { Truck, Clock, Leaf, ChevronLeft, AlertTriangle } from "lucide-react";
+import { Truck, Clock, ChevronLeft, AlertTriangle } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
 import { cn } from "@/lib/utils";
 import { updateCheckoutDeliveryMethod } from "@/app/(checkout)/actions";
@@ -21,6 +21,7 @@ import { formatShippingPrice } from "@/checkout/lib/utils/money";
 import { MobileStickyAction } from "./mobile-sticky-action";
 import { useCheckoutStepNumber } from "@/checkout/hooks/use-checkout-steps";
 import { useTranslations } from "next-intl";
+import { useManualSettlement } from "@/lib/manual-settlement";
 
 interface ShippingStepProps {
 	checkout: CheckoutFragment;
@@ -39,6 +40,8 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 }) => {
 	const t = useTranslations("checkout");
 	const tActions = useTranslations("checkout.actions");
+	const tCommon = useTranslations("account.common");
+	const manualSettlement = useManualSettlement().enabled;
 	const shippingStep = useCheckoutStepNumber("SHIPPING", true);
 	const summaryLabels = useCheckoutSummaryLabels();
 	const summaryRows = useMemo(
@@ -124,7 +127,9 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 		? tActions("saving")
 		: showSpinner
 			? tActions("loading")
-			: tActions("continueToPayment");
+			: manualSettlement
+				? tActions("continueToConfirmation")
+				: tActions("continueToPayment");
 
 	return (
 		<form className="space-y-8" onSubmit={handleSubmit}>
@@ -167,13 +172,7 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 
 							const isSelected = selectedMethod === delivery.id;
 							const name = method.name.toLowerCase();
-							const Icon =
-								name.includes("express") || name.includes("fast")
-									? Clock
-									: name.includes("eco") || name.includes("green")
-										? Leaf
-										: Truck;
-							const isEco = name.includes("eco") || name.includes("green");
+							const Icon = name.includes("express") || name.includes("fast") ? Clock : Truck;
 							const isFree = method.price?.amount === 0;
 
 							return (
@@ -206,24 +205,22 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 									>
 										{isSelected ? <div className="h-2.5 w-2.5 rounded-full bg-foreground" /> : null}
 									</div>
-									<Icon className={cn("h-5 w-5", isEco ? "text-green-600" : "text-muted-foreground")} />
+									<Icon className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
 									<div className="flex-1">
 										<div className="flex items-center gap-2">
 											<span className="font-medium">{method.name}</span>
-											{isEco ? (
-												<span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">
-													Eco
-												</span>
-											) : null}
 										</div>
 										{method.minimumDeliveryDays && method.maximumDeliveryDays ? (
 											<p className="text-sm text-muted-foreground">
-												{method.minimumDeliveryDays}-{method.maximumDeliveryDays} business days
+												{t("shipping.businessDays", {
+													min: method.minimumDeliveryDays,
+													max: method.maximumDeliveryDays,
+												})}
 											</p>
 										) : null}
 									</div>
-									<span className={cn("font-medium", isFree && "text-green-600")}>
-										{formatShippingPrice(method.price)}
+									<span className={cn("font-medium", isFree && "text-hibiscus")}>
+										{formatShippingPrice(method.price, tCommon("free"))}
 									</span>
 								</label>
 							);

@@ -31,6 +31,11 @@ export function mapAddressFieldErrors(
 	fieldErrors: ReadonlyArray<{ field?: string | null; message?: string | null; code?: string | null }>,
 	fallbackField: string,
 	fallbackMessage: string,
+	/**
+	 * Localized copy per Saleor error `code` (`INVALID`, `REQUIRED`). Saleor's `message`
+	 * is English-only, so a known code wins over it.
+	 */
+	messagesByCode?: Partial<Record<string, string>>,
 ): Record<string, string> {
 	const errorMap: Record<string, string> = {};
 
@@ -41,7 +46,7 @@ export function mapAddressFieldErrors(
 
 		const rawField = error.field || fallbackField;
 		const field = ADDRESS_ERROR_FIELD_ALIASES[rawField] ?? rawField;
-		const message = error.message || fallbackMessage;
+		const message = (error.code && messagesByCode?.[error.code]) || error.message || fallbackMessage;
 
 		if (!ADDRESS_FORM_ERROR_FIELDS.has(field)) {
 			errorMap.form = errorMap.form ? `${errorMap.form} ${message}` : message;
