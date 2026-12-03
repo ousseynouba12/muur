@@ -1,0 +1,36 @@
+# Variants of the channel with Saleor's available quantity for the channel and the
+# per-warehouse physical / allocated / reserved quantities (MANAGE_PRODUCTS).
+query DashboardStock($channel: String!, $after: String) {
+	productVariants(first: 100, after: $after, channel: $channel) {
+		totalCount
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				id
+				name
+				sku
+				trackInventory
+				preorder {
+					globalThreshold
+				}
+				quantityAvailable
+				product {
+					id
+					name
+				}
+				stocks {
+					warehouse {
+						id
+						name
+					}
+					quantity
+					quantityAllocated
+					quantityReserved
+				}
+			}
+		}
+	}
+}

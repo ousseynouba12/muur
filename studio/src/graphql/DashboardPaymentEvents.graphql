@@ -1,0 +1,41 @@
+# Orders whose payment amounts may have changed since $since (Saleor saves `updatedAt`
+# whenever payment amounts change). Only dated payment events are read; the period filter
+# is applied in code (src/lib/metrics/payments.ts).
+query DashboardPaymentEvents($channelId: ID!, $since: DateTime!, $after: String) {
+	orders(first: 100, after: $after, where: { channelId: { eq: $channelId }, updatedAt: { gte: $since } }) {
+		totalCount
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				id
+				transactions {
+					id
+					events {
+						type
+						pspReference
+						createdAt
+						amount {
+							amount
+							currency
+						}
+					}
+				}
+				payments {
+					id
+					transactions {
+						kind
+						isSuccess
+						created
+						amount {
+							amount
+							currency
+						}
+					}
+				}
+			}
+		}
+	}
+}

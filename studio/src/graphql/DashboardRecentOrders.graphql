@@ -1,0 +1,28 @@
+# Latest orders of the channel (summary only — no addresses or contact details).
+query DashboardRecentOrders($channelId: ID!, $first: Int!) {
+	orders(
+		first: $first
+		sortBy: { field: CREATED_AT, direction: DESC }
+		where: { channelId: { eq: $channelId } }
+	) {
+		edges {
+			node {
+				id
+				number
+				created
+				status
+				chargeStatus
+				total {
+					gross {
+						amount
+						currency
+					}
+				}
+				billingAddress {
+					firstName
+					lastName
+				}
+			}
+		}
+	}
+}

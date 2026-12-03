@@ -21,7 +21,7 @@ export function SummaryCard({
 }) {
 	return (
 		<Card className="flex flex-col gap-3 p-4 sm:p-5">
-			<div className="flex items-start justify-between gap-3">
+			<div className="flex items-start justify-between gap-3 sm:min-h-10">
 				<p className="text-sm text-muted-foreground">{label}</p>
 				{Icon ? (
 					<Icon className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />

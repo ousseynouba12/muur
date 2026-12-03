@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { Button } from "@/ui/components/ui/button";
-import { Input } from "@/ui/components/ui/input";
+import { Input } from "@studio/ui/input";
 import { Label } from "@/ui/components/ui/label";
 import { signInAction, type SignInState } from "./actions";
 

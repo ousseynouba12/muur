@@ -6,6 +6,10 @@
 @tailwind utilities;
 
 @layer base {
+	:root {
+		/* Studio-only: white surfaces (cards, dialogs, form fields) on the near-white workspace. */
+		--studio-surface: 1 0 0;
+	}
 	*,
 	*::before,
 	*::after {

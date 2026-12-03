@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 /** Plain surface: subtle border, modest radius, no shadow. */
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-	return <div className={cn("rounded-lg border border-border bg-card", className)} {...props} />;
+	return <div className={cn("bg-surface rounded-lg border border-border", className)} {...props} />;
 }
 
 export function CardSection({

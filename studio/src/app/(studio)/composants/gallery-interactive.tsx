@@ -1,6 +1,6 @@
 "use client";
 
-import { Input } from "@/ui/components/ui/input";
+import { Input } from "@studio/ui/input";
 import { Button } from "@studio/ui/button";
 import { CardSection } from "@studio/ui/card";
 import { ConfirmDialog } from "@studio/ui/confirm-dialog";
@@ -14,14 +14,14 @@ export function GalleryInteractive() {
 			<CardSection title="Formulaire">
 				<form className="space-y-4" onSubmit={(event) => event.preventDefault()}>
 					<FormField id="exemple-nom" label="Nom (exemple)" hint="Texte d'aide sous le champ." required>
-						<Input className="rounded-md" />
+						<Input />
 					</FormField>
 					<FormField
 						id="exemple-telephone"
 						label="Téléphone (exemple)"
 						error="Message d'erreur de validation."
 					>
-						<Input className="rounded-md" inputMode="tel" />
+						<Input inputMode="tel" />
 					</FormField>
 				</form>
 			</CardSection>

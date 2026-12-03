@@ -27,7 +27,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
 					<BrandWordmark size="md" className="mt-5" />
 					<p className="mt-4 text-xs uppercase tracking-[0.28em] text-muted-foreground">Studio</p>
 				</div>
-				<div className="rounded-card border border-border bg-card p-6 sm:p-8">
+				<div className="bg-surface rounded-card border border-border p-6 sm:p-8">
 					<h1 className="font-display text-h3 text-foreground">Connexion</h1>
 					<p className="mb-6 mt-2 text-sm text-muted-foreground">Espace réservé à l&apos;équipe MURIDEEN.</p>
 					<SignInForm next={next} notice={notice} />

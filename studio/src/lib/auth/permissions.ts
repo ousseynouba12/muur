@@ -38,6 +38,8 @@ export const CAPABILITIES = {
 	"orders.fulfill": { permissions: ["MANAGE_ORDERS"] },
 	"orders.confirmPayment": { permissions: ["MANAGE_ORDERS"], role: "payments" },
 	"orders.cancel": { permissions: ["MANAGE_ORDERS"], role: "payments" },
+	// Collected and outstanding amounts (financial figures): payments role only.
+	"finance.view": { permissions: ["MANAGE_ORDERS"], role: "payments" },
 	"catalogue.manage": { permissions: ["MANAGE_PRODUCTS"] },
 	"inventory.manage": { permissions: ["MANAGE_PRODUCTS"] },
 	"customers.view": { permissions: ["MANAGE_USERS"] },

@@ -30,7 +30,7 @@ function CatalogueGroup({ item }: { item: NavItem }) {
 			<div
 				className={cn(
 					"flex items-center rounded-md transition-colors",
-					inside ? "text-inverse" : "text-inverse-muted hover:bg-inverse/5 hover:text-inverse",
+					inside ? "text-inverse" : "text-inverse/80 hover:bg-inverse/5 hover:text-inverse",
 				)}
 			>
 				<Link
@@ -76,7 +76,7 @@ function CatalogueGroup({ item }: { item: NavItem }) {
 }
 
 const footerItem =
-	"flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-inverse-muted transition-colors hover:bg-inverse/5 hover:text-inverse focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-petal";
+	"flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-inverse/80 transition-colors hover:bg-inverse/5 hover:text-inverse focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-petal";
 
 /** Persistent desktop sidebar (lg and up). */
 export function Sidebar({ navigation, staffName, storefrontUrl, signOutAction }: ShellProps) {

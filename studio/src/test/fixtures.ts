@@ -16,6 +16,8 @@ export const testEnv: StudioEnv = {
 	storefrontUrl: null,
 	secureCookies: false,
 	sessionSecret: "test-secret-0123456789-abcdefghijklmnop",
+	lowStockThreshold: 3,
+	timeZone: "Africa/Dakar",
 	isProduction: false,
 };
 

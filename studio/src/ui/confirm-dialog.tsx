@@ -49,7 +49,7 @@ export function ConfirmDialog({
 	return (
 		<Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
 			<DialogTrigger asChild>{trigger}</DialogTrigger>
-			<DialogContent className="inset-auto left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-0 rounded-lg border border-border bg-card p-6 shadow-lg">
+			<DialogContent className="bg-surface inset-auto left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-0 rounded-lg border border-border p-6 shadow-lg">
 				<div className="flex items-start justify-between gap-4">
 					<DialogTitle className="text-base font-semibold text-foreground">{title}</DialogTitle>
 					<DialogClose className="-m-1 rounded-md p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

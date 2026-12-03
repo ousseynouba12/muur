@@ -26,6 +26,7 @@ export const capabilityLabels = {
 	"orders.fulfill": "Commandes — préparation et expédition",
 	"orders.confirmPayment": "Commandes — confirmation des règlements",
 	"orders.cancel": "Commandes — annulation",
+	"finance.view": "Montants encaissés et à encaisser",
 	"catalogue.manage": "Catalogue",
 	"inventory.manage": "Inventaire",
 	"customers.view": "Clients — consultation",

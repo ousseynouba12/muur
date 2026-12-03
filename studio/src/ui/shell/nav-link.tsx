@@ -21,7 +21,7 @@ export function SidebarLink({ item, nested = false }: { item: NavItem; nested?: 
 				nested && "pl-10",
 				active
 					? "bg-inverse/10 font-medium text-inverse before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-petal"
-					: "text-inverse-muted hover:bg-inverse/5 hover:text-inverse",
+					: "text-inverse/80 hover:bg-inverse/5 hover:text-inverse",
 			)}
 		>
 			{nested ? null : (

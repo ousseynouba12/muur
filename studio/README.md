@@ -50,17 +50,18 @@ Without `STUDIO_IT_ACCOUNTS` the test is skipped.
 
 See `.env.example`. There are no `NEXT_PUBLIC_*` variables: nothing reaches the browser.
 
-| Variable                   | Purpose                                                                                                           |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `SALEOR_API_URL`           | Saleor GraphQL endpoint. HTTPS is required in production, except for a loopback host.                             |
-| `STUDIO_CHANNEL`           | Slug of the store channel Studio manages. Staff restricted to other channels are refused.                         |
-| `STUDIO_OWNER_USER_IDS`    | Saleor user IDs of the owners. Only they will be able to change settlement numbers.                               |
-| `STUDIO_PAYMENT_GROUP_IDS` | Permission group IDs allowed, besides owners, to confirm payments and cancel orders.                              |
-| `STUDIO_SESSION_MAX_HOURS` | Absolute session length in hours. Default 12, maximum 24.                                                         |
-| `STUDIO_STOREFRONT_URL`    | Public storefront URL for « Voir ma boutique ». The link is hidden when unset.                                    |
-| `STUDIO_COMPONENT_GALLERY` | `true` enables the internal component gallery at `/composants`, for owners only. Default and production: `false`. |
-| `STUDIO_PUBLIC_URL`        | Studio's public address. `https://` gives Secure + `__Host-` cookies; plain `http` is allowed only on localhost.  |
-| `STUDIO_SESSION_SECRET`    | Required. HMAC key for the recent-authentication proof: at least 32 random characters, unique per environment.    |
+| Variable                     | Purpose                                                                                                                |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `SALEOR_API_URL`             | Saleor GraphQL endpoint. HTTPS is required in production, except for a loopback host.                                  |
+| `STUDIO_CHANNEL`             | Slug of the store channel Studio manages. Staff restricted to other channels are refused.                              |
+| `STUDIO_OWNER_USER_IDS`      | Saleor user IDs of the owners. Only they will be able to change settlement numbers.                                    |
+| `STUDIO_PAYMENT_GROUP_IDS`   | Permission group IDs allowed, besides owners, to confirm payments and cancel orders.                                   |
+| `STUDIO_SESSION_MAX_HOURS`   | Absolute session length in hours. Default 12, maximum 24.                                                              |
+| `STUDIO_STOREFRONT_URL`      | Public storefront URL for « Voir ma boutique ». The link is hidden when unset.                                         |
+| `STUDIO_COMPONENT_GALLERY`   | `true` enables the internal component gallery at `/composants`, for owners only. Default and production: `false`.      |
+| `STUDIO_PUBLIC_URL`          | Studio's public address. `https://` gives Secure + `__Host-` cookies; plain `http` is allowed only on localhost.       |
+| `STUDIO_SESSION_SECRET`      | Required. HMAC key for the recent-authentication proof: at least 32 random characters, unique per environment.         |
+| `STUDIO_LOW_STOCK_THRESHOLD` | Low-stock threshold for the overview (available units). Confirmed default 3, integer 0–1000. See « Overview metrics ». |
 
 ## Structure
 
@@ -207,6 +208,46 @@ been replaced by a server-signed proof (`src/lib/auth/reauth-proof.ts`):
   - Any other `http` address is a configuration error.
   - With no address set, production stays `Secure`.
 - **Unchanged:** httpOnly, SameSite=Strict, the session length and the token lifetimes.
+
+## Overview metrics (Phase 3, read-only)
+
+All figures come live from Saleor on each request through the staff session (`src/lib/services/*`,
+pure calculations in `src/lib/metrics/*`). No figure is cached, stored or estimated. When a query
+fails, is refused, or would need more than 20 pages of 100 records, the card shows
+« Indisponible » with the reason, never 0.
+
+| Card                    | Who sees it                             | Definition                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Encaissé en <mois>      | `finance.view` (owners, payments group) | Sum of successful charges minus refunds **dated** from the 1st of the month 00:00 Africa/Dakar to now, in the channel currency. Transaction events follow Saleor's own rules: events with a PSP reference count once per reference (latest success, unless a newer failure); chargebacks subtract from received; refund reversals subtract from refunded; legacy `Payment` captures and refunds are included. Other currencies are excluded and counted in the hint. |
+| En attente de règlement | `finance.view`                          | Sum of what is still owed (`-totalBalance`, which accounts for granted refunds) on orders with charge status `NONE` or `PARTIAL`, status unconfirmed, unfulfilled, partially fulfilled, fulfilled or partially returned. Cancelled, expired, returned and draft orders are excluded.                                                                                                                                                                                 |
+| À préparer              | `orders.view`                           | Count of orders charged in full (`FULL` or `OVERCHARGED`) whose status is unconfirmed, unfulfilled or partially fulfilled.                                                                                                                                                                                                                                                                                                                                           |
+| Alertes de stock        | `inventory.manage`                      | Variants of the channel with `trackInventory` and not in pre-order, classified by Saleor's `quantityAvailable(channel)` (stock minus allocations and reservations in the channel's warehouses): ≤ 0 → rupture, ≤ threshold → stock bas.                                                                                                                                                                                                                              |
+| Commandes récentes      | `orders.view`                           | Six latest orders of the channel. Amounts only with `finance.view`. Payment status and fulfilment status are shown separately.                                                                                                                                                                                                                                                                                                                                       |
+
+**Stock threshold.** 3 available units per variant is the confirmed default (2026-12-03), still
+configurable with `STUDIO_LOW_STOCK_THRESHOLD`. Merchant-side configuration (for example per
+product) will be considered in the Stocks phase.
+
+**Cancelled orders.** Saleor's charge status is shown unchanged, except that an unpaid order that
+is cancelled or expired reads « Aucun règlement » in a neutral tone instead of « En attente de
+règlement », since nothing is awaited. Money received on such an order keeps its normal status, as
+a refund may be due. The financial history itself is untouched.
+
+**Recent orders → order detail (Phase 4).** Each row of « Commandes récentes » must link to its
+order detail page once Phase 4 adds it. Until then rows are not links, to avoid broken navigation;
+the header link « Voir les commandes » goes to the Orders module.
+
+**Known limitations.**
+
+- Saleor does not expose `include_in_calculations` on transaction events. Studio counts only
+  success, chargeback and refund-reverse events, which matches it for the request events
+  Saleor flags as excluded.
+- The month's payments are found through orders updated since the start of the month (Saleor
+  touches `updatedAt` when amounts change), then filtered by event date.
+- `quantityAvailable` is capped by the channel's per-checkout limit and follows Saleor's stock
+  availability mode, so very high stocks may read as the cap.
+- Above 2,000 orders (or variants) for a single card, the card reports « Trop de données » until
+  the dedicated module offers filtered views.
 
 ## Production gate: employee access
 

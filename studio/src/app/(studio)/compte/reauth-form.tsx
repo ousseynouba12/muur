@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Input } from "@/ui/components/ui/input";
+import { Input } from "@studio/ui/input";
 import { Button } from "@studio/ui/button";
 import { FormField } from "@studio/ui/form-field";
 import { reauthenticateAction, type ReauthState } from "./reauth-actions";
@@ -18,7 +18,7 @@ export function ReauthForm() {
 					label="Mot de passe"
 					error={state.status === "error" ? state.message : undefined}
 				>
-					<Input name="password" type="password" autoComplete="current-password" className="rounded-md" />
+					<Input name="password" type="password" autoComplete="current-password" />
 				</FormField>
 			</div>
 			<Button type="submit" size="sm" className="h-11" disabled={pending}>

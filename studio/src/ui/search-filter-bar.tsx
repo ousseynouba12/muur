@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { Input } from "@/ui/components/ui/input";
+import { Input } from "./input";
 import { Button } from "./button";
 
 export type FilterOption = { value: string; label: string };
@@ -43,7 +43,7 @@ export function SearchFilterBar({
 					placeholder={searchPlaceholder ?? searchLabel}
 					defaultValue={values.q ?? ""}
 					disabled={disabled}
-					className="h-10 rounded-md pl-9"
+					className="h-10 pl-9"
 				/>
 			</div>
 			{filters.map((filter) => (
@@ -56,7 +56,7 @@ export function SearchFilterBar({
 						name={filter.name}
 						defaultValue={values[filter.name] ?? ""}
 						disabled={disabled}
-						className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+						className="bg-surface h-10 w-full rounded-md border border-input px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
 					>
 						<option value="">{filter.label} : tous</option>
 						{filter.options.map((option) => (

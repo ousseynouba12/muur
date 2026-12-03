@@ -19,6 +19,13 @@ export type StudioEnv = {
 	secureCookies: boolean;
 	/** HMAC key for the recent-authentication proof (server-only, ≥ 32 characters). */
 	sessionSecret: string;
+	/**
+	 * Provisional low-stock threshold: a variant is "stock bas" when Saleor's available
+	 * quantity is at or below it (default 3). Not yet a confirmed business rule.
+	 */
+	lowStockThreshold: number;
+	/** Business timezone for period boundaries (month of collected payments). */
+	timeZone: string;
 	isProduction: boolean;
 };
 
@@ -106,7 +113,14 @@ export function parseStudioEnv(source: Record<string, string | undefined>): Stud
 		throw new StudioConfigError("STUDIO_SESSION_SECRET must be set (at least 32 random characters).");
 	}
 
+	const threshold = Number(source.STUDIO_LOW_STOCK_THRESHOLD ?? 3);
+	if (!Number.isInteger(threshold) || threshold < 0 || threshold > 1000) {
+		throw new StudioConfigError("STUDIO_LOW_STOCK_THRESHOLD must be an integer between 0 and 1000.");
+	}
+
 	return {
+		lowStockThreshold: threshold,
+		timeZone: "Africa/Dakar",
 		saleorApiUrl: url.toString(),
 		storefrontUrl,
 		secureCookies,

@@ -1,0 +1,12 @@
+# Store channel Studio operates on: id (for order filters), currency, warehouses.
+query DashboardChannel($slug: String!) {
+	channel(slug: $slug) {
+		id
+		slug
+		currencyCode
+		warehouses {
+			id
+			name
+		}
+	}
+}
