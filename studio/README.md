@@ -62,6 +62,7 @@ See `.env.example`. There are no `NEXT_PUBLIC_*` variables: nothing reaches the 
 | `STUDIO_PUBLIC_URL`          | Studio's public address. `https://` gives Secure + `__Host-` cookies; plain `http` is allowed only on localhost.       |
 | `STUDIO_SESSION_SECRET`      | Required. HMAC key for the recent-authentication proof: at least 32 random characters, unique per environment.         |
 | `STUDIO_LOW_STOCK_THRESHOLD` | Low-stock threshold for the overview (available units). Confirmed default 3, integer 0–1000. See « Overview metrics ». |
+| `STUDIO_REFUNDS_ENABLED`     | `true` enables refund recording. Keep `false` until the French refund e-mail template is installed on the channel.     |
 
 ## Structure
 
@@ -123,9 +124,10 @@ content providers. The favicon and app icons are copies of the generated brand i
    - **Saleor permissions:** per module, for example `MANAGE_ORDERS` or `MANAGE_PRODUCTS`.
      Saleor checks them again on every call.
    - **Studio roles:** `owner` comes only from `STUDIO_OWNER_USER_IDS` (deployment config).
-     `payments` covers owners and members of `STUDIO_PAYMENT_GROUP_IDS`. Confirming payments
-     and cancelling orders require `payments`. Preparation and fulfilment need only
-     `MANAGE_ORDERS`.
+     `payments` covers owners and members of `STUDIO_PAYMENT_GROUP_IDS`. Recording settlements
+     and refunds requires `payments` **and** Saleor's `HANDLE_PAYMENTS` (Saleor enforces it on
+     those mutations too). Cancelling requires `payments`. Confirming, preparing and shipping
+     need only `MANAGE_ORDERS`.
    - **Recent sign-in:** settlement settings require the owner role **and** a password
      sign-in within the last 5 minutes, proven by the signed, session-bound proof described
      below.
@@ -228,14 +230,14 @@ fails, is refused, or would need more than 20 pages of 100 records, the card sho
 configurable with `STUDIO_LOW_STOCK_THRESHOLD`. Merchant-side configuration (for example per
 product) will be considered in the Stocks phase.
 
-**Cancelled orders.** Saleor's charge status is shown unchanged, except that an unpaid order that
-is cancelled or expired reads « Aucun règlement » in a neutral tone instead of « En attente de
-règlement », since nothing is awaited. Money received on such an order keeps its normal status, as
-a refund may be due. The financial history itself is untouched.
+**Cancelled orders.** An unpaid cancelled or expired order reads « Aucun règlement ». For staff
+who see amounts, a cancelled order that still holds money reads « Remboursement à faire », and one
+fully refunded reads « Remboursée » (Saleor itself reports such an order as `FULL`: nothing due,
+nothing held). Without amounts, Saleor's charge status is shown. The financial history is
+untouched.
 
-**Recent orders → order detail (Phase 4).** Each row of « Commandes récentes » must link to its
-order detail page once Phase 4 adds it. Until then rows are not links, to avoid broken navigation;
-the header link « Voir les commandes » goes to the Orders module.
+**Links.** Each row of « Commandes récentes » opens its order; « En attente de règlement » and
+« À préparer » open the matching filtered list.
 
 **Known limitations.**
 
@@ -249,6 +251,187 @@ the header link « Voir les commandes » goes to the Orders module.
 - Above 2,000 orders (or variants) for a single card, the card reports « Trop de données » until
   the dedicated module offers filtered views.
 
+## Orders and manual settlement (Phase 4)
+
+Pages: `/commandes` (list) and `/commandes/<numéro>` (detail). Code: queries
+`src/graphql/OrdersList.graphql`, `OrderDetail.graphql`, `OrderMutations.graphql`; reads
+`src/lib/services/order.ts`; rules `src/lib/orders/settlement.ts` (pure, tested); mutations
+`src/lib/orders/operations.ts`; server actions `src/app/(studio)/commandes/actions.ts`.
+
+**List.** Count cards (en attente de règlement, à préparer, expédiées, annulées) and chips
+(Toutes, À régler, À préparer, Expédiées, Annulées) both filter the list. Search (number,
+customer name, e-mail — Saleor's order search), payment and fulfilment filters (business statuses below), payment-method
+filter (finance staff only), dates typed as JJ/MM/AAAA (Dakar days; an impossible date is
+reported, never ignored), « Réinitialiser ». Newest first, 20/50/100 per page, previous/next with
+the page number (Saleor's cursor pagination cannot jump to an arbitrary page, so the mockup's
+numbered page links are « Page n sur N » with previous/next). Everything stays in the URL.
+Rows open the order: a real link in the first cell plus a click handler on the row itself.
+Rows deliberately use no link stretched with CSS: it relies on `position: relative` on `<tr>`,
+and where that is not honoured the last row's link escapes the table and covers the filters
+(the reported "filter opens order n° 21").
+
+**Saleor operations, and why.**
+
+| Action              | Saleor operation                                                                                                                                                                                 | Why                                                                                                                                                                                                                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Record a settlement | `transactionCreate` once per order and method (« Règlement manuel Wave / Orange Money », no amount), then `transactionEventReport(CHARGE_SUCCESS, pspReference = transaction reference, amount)` | Supports partial and multiple payments (`orderMarkAsPaid` always charges the full total, so it would overcharge after a partial payment). Saleor recomputes charged amount and charge status, keeps the history, de-duplicates a reference atomically per transaction and fires its own fully-paid flow. |
+| Confirm             | `orderConfirm`                                                                                                                                                                                   | Sends « Commande confirmée ». Studio also calls it before the first settlement of an unconfirmed order: with "confirm all new orders" on, Saleor would otherwise confirm it silently when money arrives, without the e-mail.                                                                             |
+| Prepare and ship    | `orderFulfill` (warehouses from the line's allocations, then the channel warehouse with the most stock; `allowStockToBeExceeded: false`; optional tracking; `notifyCustomer`)                    | Native stock and allocation handling; partial shipments keep the remaining quantities.                                                                                                                                                                                                                   |
+| Cancel              | `orderCancel`                                                                                                                                                                                    | Saleor releases the allocations. Never refunds anything.                                                                                                                                                                                                                                                 |
+| Record a refund     | `orderGrantRefundCreate` (amount, reason, Saleor refund reason, transaction) then `transactionEventReport(REFUND_SUCCESS)`                                                                       | The granted refund lowers what the customer owes (otherwise the order would read as unpaid again); the event records the money returned. No restock.                                                                                                                                                     |
+
+**Business statuses (one model for badges, filters, quick views and counters).** Defined in
+`src/lib/orders/business-status.ts`. Saleor's `chargeStatus` alone is not used for display: it
+compares money held with (total − granted refunds), so a cancelled order refunded in full reads
+`NONE` and a partly refunded one can read `FULL`. Payment status, first rule that matches:
+
+| Order               | Rule                                                                   | Status                   |
+| ------------------- | ---------------------------------------------------------------------- | ------------------------ |
+| cancelled / expired | money still held (charged − refunded > 0), even after a partial refund | Remboursement à faire    |
+| cancelled / expired | nothing held, something refunded                                       | Remboursée               |
+| cancelled / expired | nothing received                                                       | Aucun règlement          |
+| open                | paid more than due                                                     | Trop-perçu               |
+| open                | nothing held, something refunded                                       | Remboursée               |
+| open                | nothing received                                                       | En attente de règlement  |
+| open                | part of what is due received                                           | Partiellement réglée     |
+| open                | settled, part refunded                                                 | Partiellement remboursée |
+| open                | settled                                                                | Réglée                   |
+
+« À rembourser » (quick view and counter) = Remboursement à faire ∪ Trop-perçu: money the merchant
+owes now. Preparation status: an open order not fully paid reads « Non préparée »
+(never « À préparer »); a paid one « À confirmer » or « À préparer ». An open order **refunded
+in full** (nothing held any more, something refunded) reads « Remboursée » / « Non préparée » and
+can never be prepared or shipped — even partly shipped — although Saleor may still read it `FULL`
+(it compares what is held with total − granted refunds, both 0). Partial refunds and commercial
+gestures keep the order preparable while Saleor reads what remains as fully paid. Preparation
+staff get this as a yes/no computed on the server; amounts never reach their browser. Preparation staff see no
+refund statuses, money views, money counters or payment-method filter.
+
+**Filtering before pagination.** Statuses Saleor can express exactly (shipped, cancelled,
+returned, Trop-perçu, quick views Expédiées / Annulées) use Saleor's filters and cursor
+pagination. « À préparer », « À confirmer » and « Non préparée » depend on « refunded in full » and
+are computed like the refund statuses. The
+others are computed by Studio: it fetches every candidate order Saleor's filters can narrow to
+(with search, dates, preparation and method filters applied), applies the rules above, then
+counts and paginates — so totals, counters and combined filters are exact. Limit: 2,000
+candidates; beyond, the list asks to narrow by dates (never a silent truncation).
+
+**Rules enforced on the server** (whatever the form sends), after re-reading the order under a
+per-order lock:
+
+- Settlement: Wave or Orange Money enabled in the channel settings; amount > 0, at the
+  currency's precision, not above the remaining balance; currency equal to the order's; reference
+  4–64 letters/digits; "funds verified" ticked; order not cancelled, expired, draft or returned and
+  not already paid.
+- A reference is refused if it is already recorded on this order (under either method) or on
+  another order of the channel (references are indexed in the settlement transaction's metadata,
+  `murideen.ref.<method>.<REF>`). Saleor's own de-duplication answers any replay.
+- Preparation only for fully paid (`FULL` or `OVERCHARGED`), confirmed orders that were not
+  refunded in full (re-read under the lock, so a refund recorded meanwhile blocks the shipment);
+  never more than what remains. Repeated fulfilment submissions are replayed, not re-sent.
+- Refund: only after "money already returned" is ticked; amount not above what is still held,
+  and covered by one payment (otherwise split it); reason required, plus Saleor's refund reason
+  when one is configured; reference unique.
+- Overpayments (`OVERCHARGED`) are shown, never altered.
+
+**Notification recovery.** The claim Studio writes before a completing payment records the
+payment reference. If Saleor refuses the payment, the claim is removed. If Saleor's answer is
+lost, Studio re-reads the order: payment absent → claim removed and the merchant told it was not
+recorded; payment present → reported as recorded; Saleor still unreachable → claim kept and the
+merchant asked to reload. A claim left behind for a payment that never landed (Studio's claim,
+order not fully paid, no « Paiement confirmé » e-mail) is removed by the next settlement on that
+order. Remaining gap: if the order is then paid only through the Dashboard before any further
+Studio settlement, the storefront would skip the e-mail; the order history shows it (no « E-mail
+envoyé : Paiement confirmé »).
+
+**Cancellation e-mail.** Before `orderCancel`, Studio writes `murideen_cancel_paid_label` (amount
+received, French format, empty when nothing was received) and `murideen_cancel_paid_partial` in
+the order's public metadata; the « Commande annulée » template then says how much was paid and
+that it has **not** been refunded yet. The labels are cleared if Saleor refuses the cancellation.
+
+**Refund reasons.** Saleor requires a refund reason (page of type « Refund Reason ») from staff.
+French reasons were added with slugs `murideen-…` (Annulation de la commande, Article indisponible,
+Article endommagé, Erreur sur la commande, Retour d'article, Trop-perçu, Geste commercial) and are
+listed first; Saleor's existing demo reasons were kept. An optional note is appended to the
+reason in the order history.
+
+**E-mails.** Partial settlements send nothing. The settlement that completes payment makes Saleor
+send « Paiement confirmé » itself (transaction flow). It also fires `ORDER_FULLY_PAID`, so Studio
+first writes the storefront's claim key (`murideen.notifications.payment_confirmation`, private
+metadata) and the storefront webhook skips instead of sending a second e-mail. The claim is removed
+if Saleor refuses the payment. Shipping, cancellation and confirmation use Saleor's existing
+templates.
+
+**Refunds and the refund e-mail.** Recording a refund makes Saleor send its refund e-mail. The
+channel's plugin used Saleor's English default, so a French template « Remboursement enregistré »
+was added (`config/saleor/email-templates/emails/order-refunded.html`). Refund recording stays off
+(`STUDIO_REFUNDS_ENABLED=false`) until that template is installed on the channel.
+
+**Limitations.**
+
+- Concurrency protection beyond Saleor's per-reference de-duplication (two _different_
+  settlements racing over the last balance, a reference reused on another order at the same
+  instant) relies on Studio's in-process lock: it holds for one Studio server, not several.
+  See "Concurrency across instances" below; **run exactly one Studio instance** until then.
+- Refunds of legacy `Payment` records (none exist) are not supported.
+- If Saleor's answer is lost in transit, Studio says so and asks to reload before retrying (the
+  reference makes a retry safe).
+- Payment-method filtering finds orders with a Studio settlement by that method; payments
+  recorded elsewhere (for example Dashboard "Mark as paid") have no method.
+- Saleor's demo refund reasons are in English; create French « Refund Reason » pages in Saleor.
+
+## Concurrency across instances
+
+What already holds across any number of Studio servers, because Saleor enforces it atomically:
+
+- the same settlement reference on the same order is recorded once (`transactionEventReport`
+  answers `alreadyProcessed`): a double click, a retry or a replayed form never charges twice;
+- the same refund reference on the same order is recorded once (same mechanism);
+- Saleor's own checks (cancelled order, quantities left to ship, amounts held for a refund).
+
+What only Studio's in-process lock (`src/lib/orders/lock.ts`) protects, so only within one server:
+
+1. two **different** references recorded at the same moment for the last balance of an order
+   (each sees the balance still open, both succeed: the order becomes overpaid);
+2. the same reference recorded at the same moment on **two different orders** (each lookup
+   finds nothing yet);
+3. two refunds racing over what is still held, and the form replay cache (`onceForRequest`).
+
+A Studio-only lock cannot be built from Saleor alone: Saleor offers no compare-and-set on
+metadata (writes are last-writer-wins) and Studio must not read Saleor's PostgreSQL.
+
+**Strategy (proposed, no new infrastructure):**
+
+- **Now — one instance (approved for the initial launch).** Deploy Studio as a single server
+  process (one container / one
+  replica, no serverless fan-out). The in-process lock and replay cache are then exact. This is
+  a deployment requirement in `docs/murideen/PRODUCTION.md`.
+- **Detect, never hide.** Any race that slips through ends in a state the business-status model
+  already surfaces: an overpayment appears under « Trop-perçu » / « À rembourser » (list and
+  dashboard), a cross-order duplicate reference is visible in both orders' histories. A
+  post-write check (re-read after recording; flag the order if it became overpaid or if its
+  reference is found on another order) can make this explicit to the merchant — small, Saleor
+  only, to be added before any scale-out.
+- **Blocker for horizontal scaling.** Do not run a second Studio instance until this is solved.
+  No Redis, new database or other infrastructure is introduced at this stage.
+- **Later, if Studio must run on several servers (needs approval):** a small shared store owned
+  by Studio — a lock with a lease per order and per channel reference, plus an idempotency table
+  (request id → result) — e.g. a managed Redis or a dedicated Postgres schema separate from
+  Saleor's. The code already funnels every money mutation through `withOrderLock` and
+  `onceForRequest`, so only those two functions change.
+
+## Daily operations go through Studio
+
+Studio's business protections apply **only to actions performed in Studio**. Saleor's native
+Dashboard and API bypass them. In particular, an order refunded in full can still be fulfilled
+(shipped) from Saleor's Dashboard, because Saleor may still read it fully paid; Studio refuses it.
+Likewise, Saleor's Dashboard does not apply Studio's settlement rules (unique references, amount
+checks, "funds verified", Wave / Orange Money method) or its e-mail de-duplication claim.
+
+**All daily order operations — settlement, refund, cancellation, preparation and shipping — must
+be performed through Studio.** Keep Saleor's Dashboard for administration and support, and cancel
+(do not ship) an order that was refunded in full.
+
 ## Production gate: employee access
 
 **Do not give production Studio access to employees other than the owner yet.**
@@ -256,6 +439,8 @@ the header link « Voir les commandes » goes to the Orders module.
 - Studio's preparation, payments and owner distinctions are not a security boundary against
   Saleor itself. Every staff permission is usable directly through Saleor's API and Dashboard.
   For example, `MANAGE_ORDERS` covers marking orders paid and cancelling them (verified).
+  Studio's own settlement path needs `HANDLE_PAYMENTS`, which Saleor enforces (verified), but
+  `orderMarkAsPaid` in the Dashboard does not.
 - Before opening access to employees, decide and implement one of:
   - accepting that risk for trusted staff;
   - keeping payment-capable permissions on the owner only;

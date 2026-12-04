@@ -103,7 +103,12 @@ cancelled or expired orders never ask for payment. The public (unverified) order
 does not receive financial fields at all (`sanitizeOrderForClient`), so payment details
 and instructions appear only once the viewer is verified.
 
-## 4. Merchant operations (future MURIDEEN Studio, server-side only)
+## 4. Merchant operations (MURIDEEN Studio, server-side only)
+
+Implemented in Studio Phase 4 — see `studio/README.md` (« Orders and manual settlement »). Studio
+records settlements with `transactionCreate` + `transactionEventReport(CHARGE_SUCCESS)` (partial
+and multiple payments, reference de-duplication) instead of `orderMarkAsPaid`, and refunds with
+`orderGrantRefundCreate` + `REFUND_SUCCESS`. The table below is the original plan.
 
 | Action                  | Saleor operation (3.23)                                                                   | Permission      |
 | ----------------------- | ----------------------------------------------------------------------------------------- | --------------- |
@@ -125,6 +130,10 @@ and instructions appear only once the viewer is verified.
 - **Preventing fulfilment of unpaid orders:** keep **Site settings → "Allow fulfillment of
   unpaid orders"** (`fulfillmentAllowUnpaid`) **off**, as it is now. Saleor then rejects
   `orderFulfill` until the order is fully paid.
+  Saleor's check is not enough after a full refund: an order whose money was all returned
+  (through a granted refund) can still read `FULL` and be fulfilled in Saleor's Dashboard.
+  Studio refuses to prepare or ship such an order (`studio/README.md`); this does not restrict
+  actions performed directly in Saleor — cancel the order there instead.
 - **Studio credentials:** a dedicated Saleor **App** (or staff accounts) with
   `MANAGE_ORDERS` only, used from Studio's server. Never expose it in a browser or in this
   storefront.

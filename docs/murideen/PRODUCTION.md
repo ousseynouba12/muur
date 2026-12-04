@@ -90,7 +90,32 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
 - **Core override:** `src/lib/saleor/access.ts` is declared in `paper-version.json`; port it on
   Paper upgrades.
 
-## 7. Launch test (production, controlled)
+## 7. MURIDEEN Studio — orders and settlement
+
+- [ ] **Single instance (approved for launch):** deploy Studio as exactly one server process.
+      Its per-order lock and form replay cache are in memory (`studio/README.md`, "Concurrency
+      across instances"); Saleor's per-reference de-duplication holds across instances, the rest
+      does not. **Blocker for horizontal scaling:** never run a second instance until a
+      cross-instance strategy is approved and built (no new infrastructure for now).
+- [x] **Filtering limit (accepted for launch):** statuses Saleor cannot filter natively (refunds, cancelled orders,
+      « À rembourser », « À préparer ») are computed by Studio over at most **2,000 candidate orders**. Beyond,
+      the list and counters ask to narrow by date and the dashboard KPI reports « Trop de
+      données ». Revisit (date-bounded default view or server-side index) before reaching that
+      volume.
+- [ ] **Overpayment not integration-tested:** Studio refuses overpayments, so « Trop-perçu » was
+      never produced end to end; it is covered by unit tests only. Produce one on a test channel
+      (e.g. Dashboard "Mark as paid" after a partial Studio settlement), then check the badge, the
+      « À rembourser » view and KPI, and a refund of the excess.
+- [ ] **Daily operations through Studio only:** Studio's protections do not apply to Saleor's
+      native Dashboard or API. Notably, Studio refuses to ship an order refunded in full, but
+      Saleor's Dashboard can still fulfil it. Settlement, refund, cancellation, preparation and
+      shipping are done in Studio; Saleor's Dashboard is kept for administration and support.
+- [ ] **Cancellation and refund e-mails:** install `order-canceled.html` and `order-refunded.html`
+      on the production channel (`EMAILS.md`), then set `STUDIO_REFUNDS_ENABLED=true`.
+- [ ] **Channel:** point `STUDIO_CHANNEL` back to the production channel (the local review used
+      the isolated `studio-test` channel).
+
+## 8. Launch test (production, controlled)
 
 - [ ] Place one order on the XOF channel. Check that it stays unpaid and that "Commande reçue"
       arrives with the real numbers and an HTTPS order link.
