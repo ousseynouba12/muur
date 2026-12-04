@@ -67,5 +67,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-	matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|robots.txt).*)"],
+	// Public brand assets (payment logos) need no session: the image optimizer fetches them without cookies.
+	matcher: ["/((?!_next/static|_next/image|brand/|favicon.ico|icon.png|apple-icon.png|robots.txt).*)"],
 };

@@ -11,6 +11,7 @@ const STOREFRONT_ALLOWLIST = [
 	"lib/fonts",
 	"lib/utils",
 	"lib/merchant-settings/settlement",
+	"config/payment-brand-assets",
 ];
 
 const config = [
