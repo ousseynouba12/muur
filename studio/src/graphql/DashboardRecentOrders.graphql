@@ -18,6 +18,24 @@ query DashboardRecentOrders($channelId: ID!, $first: Int!) {
 						currency
 					}
 				}
+				totalCharged {
+					amount
+				}
+				totalRefunded {
+					amount
+				}
+				totalBalance {
+					amount
+				}
+				# Server-side only, for every staff member: tells whether a paid order was refunded in
+				# full (then it can no longer be prepared). Reduced to a yes/no before rendering; the
+				# amounts never reach preparation staff's browser.
+				preparationCharged: totalCharged {
+					amount
+				}
+				preparationRefunded: totalRefunded {
+					amount
+				}
 				billingAddress {
 					firstName
 					lastName

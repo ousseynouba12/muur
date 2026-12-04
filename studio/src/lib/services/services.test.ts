@@ -140,13 +140,16 @@ describe("dashboard services", () => {
 			status: "UNFULFILLED",
 			chargeStatus: "FULL",
 			total: { gross: { amount: 15_000, currency: "XOF" } },
+			totalCharged: { amount: 15_000 },
+			totalRefunded: { amount: 0 },
+			totalBalance: { amount: 0 },
 			billingAddress: { firstName: "Awa", lastName: "Diop" },
 		};
 		const respond = () => ({ ok: true, data: { orders: { edges: [{ node }] } } });
 		const preparer = await readRecentOrders(withSaleor(fakeSession(["orders.view"], respond)));
 		expect(preparer).toMatchObject({
 			status: "ok",
-			data: [{ number: "42", customerName: "Awa Diop", total: null }],
+			data: [{ number: "42", customerName: "Awa Diop", total: null, money: null }],
 		});
 		const cashier = await readRecentOrders(withSaleor(fakeSession(["orders.view", "finance.view"], respond)));
 		expect(cashier).toMatchObject({ status: "ok", data: [{ total: { amount: 15_000, currency: "XOF" } }] });

@@ -31,44 +31,5 @@ export function outstandingAmount(orders: ReadonlyArray<OutstandingInput>, curre
 	return result;
 }
 
-export type PaymentTone = "pending" | "warning" | "success" | "info" | "neutral";
-export type FulfilmentTone = "neutral" | "warning" | "info" | "success" | "danger";
-
-export const PAYMENT_STATUS: Record<string, { label: string; tone: PaymentTone }> = {
-	NONE: { label: "En attente de règlement", tone: "pending" },
-	PARTIAL: { label: "Partiellement réglée", tone: "warning" },
-	FULL: { label: "Réglée", tone: "success" },
-	OVERCHARGED: { label: "Trop-perçu", tone: "info" },
-};
-
-/** Orders that will never be paid or prepared: nothing is expected from the customer. */
-const CLOSED_STATUSES = new Set(["CANCELED", "EXPIRED"]);
-
-/**
- * Payment status as shown in context. Saleor's charge status is kept as is; only an unpaid
- * order that is cancelled or expired is presented neutrally ("Aucun règlement"), since no
- * payment is awaited. Any money actually received on such an order keeps its normal status,
- * because it may still need a refund.
- */
-export function paymentStatusFor(
-	chargeStatus: string,
-	orderStatus: string,
-): { label: string; tone: PaymentTone; chargeStatus: string } | null {
-	if (chargeStatus === "NONE" && CLOSED_STATUSES.has(orderStatus)) {
-		return { label: "Aucun règlement", tone: "neutral", chargeStatus };
-	}
-	const status = PAYMENT_STATUS[chargeStatus];
-	return status ? { ...status, chargeStatus } : null;
-}
-
-export const FULFILMENT_STATUS: Record<string, { label: string; tone: FulfilmentTone }> = {
-	DRAFT: { label: "Brouillon", tone: "neutral" },
-	UNCONFIRMED: { label: "À confirmer", tone: "warning" },
-	UNFULFILLED: { label: "À préparer", tone: "warning" },
-	PARTIALLY_FULFILLED: { label: "Partiellement expédiée", tone: "info" },
-	FULFILLED: { label: "Expédiée", tone: "success" },
-	PARTIALLY_RETURNED: { label: "Partiellement retournée", tone: "neutral" },
-	RETURNED: { label: "Retournée", tone: "neutral" },
-	CANCELED: { label: "Annulée", tone: "danger" },
-	EXPIRED: { label: "Expirée", tone: "neutral" },
-};
+// Status labels moved to @studio/lib/orders/business-status (one model for badges, filters
+// and counters).

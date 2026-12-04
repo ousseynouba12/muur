@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Boxes, Clock, ShoppingBag, Wallet } from "lucide-react";
+import { ArrowRight, Boxes, Clock, RotateCcw, ShoppingBag, Wallet } from "lucide-react";
 import { guardPage } from "@studio/lib/auth/guard";
 import type { Capability } from "@studio/lib/auth/permissions";
 import { formatDateTime, formatMoney, plural } from "@studio/lib/format";
-import { FULFILMENT_STATUS, paymentStatusFor } from "@studio/lib/metrics/orders";
+import { fulfilmentBadge, paymentBadge } from "@studio/lib/orders/business-status";
 import { filterNavigation, NAVIGATION } from "@studio/lib/navigation";
 import {
 	readMonthlyCollections,
@@ -13,6 +13,7 @@ import {
 	readToPrepare,
 	type RecentOrder,
 } from "@studio/lib/services/orders";
+import { readRefundsDue } from "@studio/lib/services/order";
 import { MESSAGES, type ServiceResult } from "@studio/lib/services/result";
 import { readStockAlerts } from "@studio/lib/services/stock";
 import { AccessDenied } from "@studio/ui/access-denied";
@@ -41,9 +42,10 @@ export default async function OverviewPage() {
 	const can = (capability: Capability) => session.can(capability).allowed;
 
 	// Each read is independent and only runs when the staff member may see it.
-	const [collections, outstanding, toPrepare, recent, stock] = await Promise.all([
+	const [collections, outstanding, refundsDue, toPrepare, recent, stock] = await Promise.all([
 		can("finance.view") ? readMonthlyCollections(session) : null,
 		can("finance.view") ? readOutstanding(session) : null,
+		can("finance.view") && can("orders.view") ? readRefundsDue(session) : null,
 		can("orders.view") ? readToPrepare(session) : null,
 		can("orders.view") ? readRecentOrders(session) : null,
 		can("inventory.manage") ? readStockAlerts(session) : null,
@@ -53,25 +55,31 @@ export default async function OverviewPage() {
 		(item) => item.key !== "overview" && !item.deferred,
 	);
 	const firstName = session.identity.firstName;
-	const hasCards = Boolean(collections || outstanding || toPrepare || stock);
+	const cardCount = [collections, outstanding, refundsDue, toPrepare, stock].filter(Boolean).length;
 
 	return (
 		<>
 			<PageHeader
 				title="Vue d'ensemble"
-				description={`${firstName ? `Bonjour ${firstName}. ` : ""}L'essentiel de votre boutique, en direct de Saleor.`}
+				description={`${firstName ? `Bonjour ${firstName}. ` : ""}L'essentiel de votre boutique.`}
 			/>
 
-			{hasCards ? (
+			{cardCount > 0 ? (
 				<section aria-labelledby="indicateurs" className="mb-8">
 					<h2 id="indicateurs" className="sr-only">
 						Indicateurs
 					</h2>
-					<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+					<div
+						className={
+							cardCount > 4
+								? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5"
+								: "grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+						}
+					>
 						{collections ? (
 							collections.status === "ok" ? (
 								<SummaryCard
-									label={`Encaissé en ${collections.data.monthLabel}`}
+									label={`Encaissements nets · ${collections.data.monthLabel}`}
 									icon={Wallet}
 									value={formatMoney(collections.data.net, collections.data.currency)}
 									hint={
@@ -82,7 +90,7 @@ export default async function OverviewPage() {
 								/>
 							) : (
 								<SummaryCard
-									label="Encaissé ce mois-ci"
+									label="Encaissements nets du mois"
 									icon={Wallet}
 									unavailableLabel="Indisponible"
 									hint={unavailableHint(collections)}
@@ -93,6 +101,7 @@ export default async function OverviewPage() {
 							outstanding.status === "ok" ? (
 								<SummaryCard
 									label="En attente de règlement"
+									href="/commandes?vue=attente"
 									icon={Clock}
 									value={formatMoney(outstanding.data.amount, outstanding.data.currency)}
 									hint={
@@ -110,10 +119,33 @@ export default async function OverviewPage() {
 								/>
 							)
 						) : null}
+						{refundsDue ? (
+							refundsDue.status === "ok" ? (
+								<SummaryCard
+									label="À rembourser"
+									href="/commandes?vue=a-rembourser"
+									icon={RotateCcw}
+									value={formatMoney(refundsDue.data.amount, refundsDue.data.currency)}
+									hint={
+										refundsDue.data.orders === 0
+											? "Aucun remboursement à effectuer."
+											: `${plural(refundsDue.data.orders, "commande", "commandes")}${refundsDue.data.overpaid ? `, dont ${refundsDue.data.overpaid} avec trop-perçu` : ""}`
+									}
+								/>
+							) : (
+								<SummaryCard
+									label="À rembourser"
+									icon={RotateCcw}
+									unavailableLabel="Indisponible"
+									hint={unavailableHint(refundsDue)}
+								/>
+							)
+						) : null}
 						{toPrepare ? (
 							toPrepare.status === "ok" ? (
 								<SummaryCard
 									label="À préparer"
+									href="/commandes?vue=a-preparer"
 									icon={ShoppingBag}
 									value={plural(toPrepare.data.total, "commande", "commandes")}
 									hint={
@@ -163,11 +195,11 @@ export default async function OverviewPage() {
 				</section>
 			) : null}
 
-			<div className="grid gap-6 xl:grid-cols-3">
+			<div className="grid gap-6 2xl:grid-cols-3">
 				{recent ? (
 					<CardSection
 						title="Commandes récentes"
-						className="xl:col-span-2"
+						className="2xl:col-span-2 2xl:self-start"
 						actions={
 							<Link href="/commandes" className={linkClass}>
 								Voir les commandes <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -186,7 +218,13 @@ export default async function OverviewPage() {
 					</CardSection>
 				) : null}
 
-				<div className={recent ? "space-y-6" : "space-y-6 xl:col-span-3"}>
+				<div
+					className={
+						recent
+							? "grid content-start gap-6 lg:grid-cols-2 2xl:grid-cols-1"
+							: "grid content-start gap-6 lg:grid-cols-2 2xl:col-span-3"
+					}
+				>
 					{stock && stock.status === "ok" && stock.data.alerts.length > 0 ? (
 						<CardSection
 							title="Stocks à surveiller"
@@ -257,18 +295,18 @@ export default async function OverviewPage() {
 
 			{collections ? (
 				<p className="mt-6 text-xs text-muted-foreground">
-					Encaissé : paiements enregistrés dans Saleor ce mois-ci, moins les remboursements du mois (date du
-					paiement, heure de Dakar). En attente : montant restant dû sur les commandes non annulées.
+					Encaissements nets : règlements reçus ce mois-ci, moins les remboursements du mois (heure de Dakar).
+					En attente : montant restant dû sur les commandes en cours. À rembourser : sommes encore détenues
+					sur des commandes annulées et trop-perçus.
 				</p>
 			) : null}
 		</>
 	);
 }
 
-/*
- * Phase 4: each row must link to its order detail page (`/commandes/[id]`) once that page
- * exists. Rows are intentionally not links yet, to avoid broken navigation.
- */
+/** Long status labels wrap in a narrow column rather than ever being clipped. */
+const badgeFit = "whitespace-normal text-left leading-snug";
+
 function RecentOrdersTable({ orders, showAmounts }: { orders: RecentOrder[]; showAmounts: boolean }) {
 	return (
 		<div className="-mx-5 -mb-5 sm:-mx-6 sm:-mb-6 [&>div]:rounded-none [&>div]:border-0 [&>div]:border-t">
@@ -276,25 +314,31 @@ function RecentOrdersTable({ orders, showAmounts }: { orders: RecentOrder[]; sho
 				caption="Commandes récentes"
 				rows={orders}
 				rowKey={(order) => order.id}
+				rowHref={(order) => `/commandes/${order.number}`}
 				empty={<EmptyState className="py-8" title="Aucune commande pour l'instant" />}
 				columns={[
 					{
 						key: "commande",
 						header: "Commande",
 						cell: (order) => (
-							<span>
+							<span className="block min-w-0">
 								<span className="font-medium">n° {order.number}</span>
-								<span className="block text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</span>
+								<span className="block max-w-[9rem] truncate text-xs font-normal text-foreground lg:max-w-[11rem]">
+									{order.customerName ?? "—"}
+								</span>
+								<span className="block text-xs font-normal text-muted-foreground">
+									{formatDateTime(order.createdAt)}
+								</span>
 							</span>
 						),
 					},
-					{ key: "client", header: "Client", cell: (order) => order.customerName ?? "—" },
 					...(showAmounts
 						? [
 								{
 									key: "montant",
 									header: "Montant",
 									align: "right" as const,
+									className: "whitespace-nowrap",
 									cell: (order: RecentOrder) =>
 										order.total ? formatMoney(order.total.amount, order.total.currency) : "—",
 								},
@@ -304,9 +348,11 @@ function RecentOrdersTable({ orders, showAmounts }: { orders: RecentOrder[]; sho
 						key: "reglement",
 						header: "Règlement",
 						cell: (order) => {
-							const status = paymentStatusFor(order.chargeStatus, order.status);
+							const status = paymentBadge(order);
 							return status ? (
-								<StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+								<StatusBadge tone={status.tone} className={badgeFit}>
+									{status.label}
+								</StatusBadge>
 							) : (
 								order.chargeStatus
 							);
@@ -316,8 +362,14 @@ function RecentOrdersTable({ orders, showAmounts }: { orders: RecentOrder[]; sho
 						key: "preparation",
 						header: "Préparation",
 						cell: (order) => {
-							const status = FULFILMENT_STATUS[order.status];
-							return status ? <StatusBadge tone={status.tone}>{status.label}</StatusBadge> : order.status;
+							const status = fulfilmentBadge(order);
+							return status ? (
+								<StatusBadge tone={status.tone} className={badgeFit}>
+									{status.label}
+								</StatusBadge>
+							) : (
+								order.status
+							);
 						},
 					},
 				]}

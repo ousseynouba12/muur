@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { outstandingAmount, paymentStatusFor } from "./orders";
+import { outstandingAmount } from "./orders";
 import { collectPages } from "./pagination";
 import { collectedPaymentsInPeriod, type OrderPaymentsInput } from "./payments";
 import { stockAlerts } from "./stock";
@@ -226,23 +226,5 @@ describe("collectPages", () => {
 			reason: "error",
 			error: "boom",
 		});
-	});
-});
-
-describe("paymentStatusFor", () => {
-	it("does not present an unpaid cancelled order as awaiting payment", () => {
-		expect(paymentStatusFor("NONE", "CANCELED")).toMatchObject({
-			label: "Aucun règlement",
-			tone: "neutral",
-			chargeStatus: "NONE",
-		});
-		expect(paymentStatusFor("NONE", "EXPIRED")).toMatchObject({ tone: "neutral" });
-		expect(paymentStatusFor("NONE", "UNCONFIRMED")).toMatchObject({
-			label: "En attente de règlement",
-			tone: "pending",
-		});
-		// Money received on a cancelled order keeps its status (a refund may be due).
-		expect(paymentStatusFor("FULL", "CANCELED")).toMatchObject({ label: "Réglée", tone: "success" });
-		expect(paymentStatusFor("UNKNOWN", "UNFULFILLED")).toBeNull();
 	});
 });

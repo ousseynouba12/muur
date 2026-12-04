@@ -1,10 +1,10 @@
+import { refundedInFullFrom, type MoneyState } from "@studio/lib/orders/business-status";
 import "server-only";
 
 import {
 	DashboardOutstandingDocument,
 	DashboardPaymentEventsDocument,
 	DashboardRecentOrdersDocument,
-	DashboardToPrepareDocument,
 } from "@studio/gql/graphql";
 import type { StaffSession } from "@studio/lib/auth/session";
 import { getStudioEnv } from "@studio/lib/env";
@@ -17,6 +17,7 @@ import {
 } from "@studio/lib/metrics/payments";
 import { monthLabel, startOfMonthInZone } from "@studio/lib/metrics/time";
 import { readStoreChannel, type StoreChannel } from "./channel";
+import { readPreparationQueue, type PreparationQueue } from "./order";
 import { MESSAGES, unavailable, type ServiceResult } from "./result";
 
 /** Pages of 100 orders; beyond this the dashboard reports "too large" instead of guessing. */
@@ -98,43 +99,14 @@ export async function readOutstanding(
 	});
 }
 
-export type ToPrepare = {
-	total: number;
-	unconfirmed: number;
-	unfulfilled: number;
-	partiallyFulfilled: number;
-};
+export type ToPrepare = PreparationQueue;
 
-/** "À préparer": fully paid orders still awaiting (complete) fulfilment. Counts only. */
-export async function readToPrepare(session: StaffSession): Promise<ServiceResult<ToPrepare>> {
-	if (!session.can("orders.view").allowed) return { status: "forbidden" };
-	return withChannel<ToPrepare>(session, async (channel, saleor) => {
-		const result = await saleor(DashboardToPrepareDocument, { variables: { channelId: channel.id } });
-		if (!result.ok)
-			return result.error.kind === "forbidden" ? { status: "forbidden" } : unavailable(MESSAGES.saleor);
-		const count = (connection: { totalCount?: number | null } | null | undefined) => connection?.totalCount;
-		const [unconfirmed, unfulfilled, partiallyFulfilled] = [
-			count(result.data.unconfirmed),
-			count(result.data.unfulfilled),
-			count(result.data.partiallyFulfilled),
-		];
-		if (
-			typeof unconfirmed !== "number" ||
-			typeof unfulfilled !== "number" ||
-			typeof partiallyFulfilled !== "number"
-		) {
-			return unavailable(MESSAGES.saleor);
-		}
-		return {
-			status: "ok",
-			data: {
-				total: unconfirmed + unfulfilled + partiallyFulfilled,
-				unconfirmed,
-				unfulfilled,
-				partiallyFulfilled,
-			},
-		};
-	});
+/**
+ * "À préparer": fully paid orders still awaiting (complete) fulfilment, refunded-in-full ones
+ * excluded — the same rule as the orders list's quick view. Counts only.
+ */
+export function readToPrepare(session: StaffSession): Promise<ServiceResult<ToPrepare>> {
+	return readPreparationQueue(session);
 }
 
 export type RecentOrder = {
@@ -146,6 +118,10 @@ export type RecentOrder = {
 	customerName: string | null;
 	/** Only for staff allowed to see amounts (finance.view). */
 	total: { amount: number; currency: string } | null;
+	/** Held and refunded amounts (finance.view only), to describe cancelled orders. */
+	money: MoneyState | null;
+	/** Refunded in full (no amounts), for everyone: never « À préparer ». */
+	refundedInFull: boolean;
 };
 
 /** Latest orders (summary). Amounts are withheld from staff without the finance capability. */
@@ -178,6 +154,14 @@ export async function readRecentOrders(
 					total: showAmounts
 						? { amount: node.total.gross.amount, currency: node.total.gross.currency }
 						: null,
+					money: showAmounts
+						? {
+								held: node.totalCharged.amount,
+								refunded: node.totalRefunded.amount,
+								balance: node.totalBalance.amount,
+							}
+						: null,
+					refundedInFull: refundedInFullFrom(node.preparationCharged, node.preparationRefunded),
 				};
 			}),
 		};
