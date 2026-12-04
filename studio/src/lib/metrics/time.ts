@@ -40,6 +40,15 @@ export function startOfMonthInZone(now: Date, timeZone: string): Date {
 	return new Date(instant);
 }
 
+/** UTC instant of local midnight of `isoDate` (YYYY-MM-DD) in `timeZone`. */
+export function startOfDayInZone(isoDate: string, timeZone: string): Date {
+	const [year = 0, month = 1, day = 1] = isoDate.split("-").map(Number);
+	const guess = Date.UTC(year, month - 1, day);
+	let instant = guess - offsetMs(new Date(guess), timeZone);
+	instant = guess - offsetMs(new Date(instant), timeZone);
+	return new Date(instant);
+}
+
 /** "décembre 2026" for the month containing `now` in `timeZone`. */
 export function monthLabel(now: Date, timeZone: string, locale = "fr-FR"): string {
 	return new Intl.DateTimeFormat(locale, { timeZone, month: "long", year: "numeric" }).format(now);

@@ -101,18 +101,25 @@ describe.skipIf(!data)("authorization against a real Saleor (opt-in)", () => {
 		}
 	});
 
-	it("payments role: confirm and cancel, never settlement", async () => {
+	it("payments role (MANAGE_ORDERS + HANDLE_PAYMENTS): record money and cancel, never settlement", async () => {
 		await signInAs("payments");
 		expect((await modules.authorize("orders.confirmPayment")).ok).toBe(true);
+		expect((await modules.authorize("orders.refund")).ok).toBe(true);
 		expect((await modules.authorize("orders.cancel")).ok).toBe(true);
 		expect(await modules.authorize("settlement.manage")).toEqual({ ok: false, reason: "missing_role" });
 		expect(await modules.authorize("catalogue.manage")).toEqual({ ok: false, reason: "missing_permission" });
 	});
 
-	it("preparation: fulfil only", async () => {
+	it("preparation: confirm and fulfil only, no money", async () => {
 		await signInAs("preparation");
 		expect((await modules.authorize("orders.fulfill")).ok).toBe(true);
-		expect(await modules.authorize("orders.confirmPayment")).toEqual({ ok: false, reason: "missing_role" });
+		expect((await modules.authorize("orders.confirm")).ok).toBe(true);
+		expect(await modules.authorize("orders.confirmPayment")).toEqual({
+			ok: false,
+			reason: "missing_permission",
+		});
+		expect(await modules.authorize("orders.refund")).toEqual({ ok: false, reason: "missing_permission" });
+		expect(await modules.authorize("finance.view")).toEqual({ ok: false, reason: "missing_role" });
 		expect(await modules.authorize("orders.cancel")).toEqual({ ok: false, reason: "missing_role" });
 		expect(await modules.authorize("settlement.manage")).toEqual({ ok: false, reason: "missing_role" });
 	});
@@ -135,6 +142,20 @@ describe.skipIf(!data)("authorization against a real Saleor (opt-in)", () => {
 			// Not "forbidden": Saleor accepted the permission and failed only on the missing order.
 			expect(result.ok === false ? result.error.kind : "ok").not.toBe("forbidden");
 		}
+
+		// Studio's settlement path (transactionEventReport) needs HANDLE_PAYMENTS in Saleor too:
+		// a MANAGE_ORDERS-only token is refused by Saleor itself.
+		const report = new modules.TypedDocumentString<unknown, { id: string }>(
+			'mutation ItReport($id: ID!) { transactionEventReport(id: $id, type: CHARGE_SUCCESS, pspReference: "IT", amount: 1) { errors { code } } }',
+		);
+		const refused = await modules.saleorRequest(report, {
+			apiUrl,
+			token: preparationToken,
+			variables: {
+				id: Buffer.from("TransactionItem:00000000-0000-0000-0000-000000000000").toString("base64"),
+			},
+		});
+		expect(refused.ok === false && refused.error.kind).toBe("forbidden");
 
 		const noPermissionToken = await signInAs("noperm");
 		const denied = await modules.saleorRequest(markAsPaid, {

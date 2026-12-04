@@ -1,4 +1,5 @@
-# Store channel Studio operates on: id (for order filters), currency, warehouses.
+# Store channel Studio operates on: id (for order filters), currency, warehouses, and the
+# merchant's public settlement settings (which of Wave / Orange Money are enabled).
 query DashboardChannel($slug: String!) {
 	channel(slug: $slug) {
 		id
@@ -8,5 +9,16 @@ query DashboardChannel($slug: String!) {
 			id
 			name
 		}
+		settlement: metafields(
+			keys: [
+				"murideen.contact.whatsapp"
+				"murideen.settlement.wave.enabled"
+				"murideen.settlement.wave.phone"
+				"murideen.settlement.wave.holder"
+				"murideen.settlement.orange_money.enabled"
+				"murideen.settlement.orange_money.phone"
+				"murideen.settlement.orange_money.holder"
+			]
+		)
 	}
 }

@@ -1,0 +1,68 @@
+# Orders list (Studio). Amounts are shown only to staff allowed to see them ($withMoney).
+# preparationCharged / preparationRefunded are read server-side for everyone and reduced to
+# « refunded in full » (preparation eligibility); they are never rendered for preparation staff.
+query OrdersList(
+	$first: Int
+	$last: Int
+	$after: String
+	$before: String
+	$where: OrderWhereInput
+	$search: String
+	$withMoney: Boolean!
+) {
+	orders(
+		first: $first
+		last: $last
+		after: $after
+		before: $before
+		where: $where
+		search: $search
+		sortBy: { field: CREATED_AT, direction: DESC }
+	) {
+		totalCount
+		pageInfo {
+			hasNextPage
+			hasPreviousPage
+			startCursor
+			endCursor
+		}
+		edges {
+			node {
+				id
+				number
+				created
+				status
+				chargeStatus
+				userEmail
+				billingAddress {
+					firstName
+					lastName
+				}
+				total @include(if: $withMoney) {
+					gross {
+						amount
+						currency
+					}
+				}
+				totalCharged @include(if: $withMoney) {
+					amount
+				}
+				totalRefunded @include(if: $withMoney) {
+					amount
+				}
+				totalBalance @include(if: $withMoney) {
+					amount
+				}
+				# Server-side only, for every staff member: tells whether a paid order was refunded in
+				# full (then it can no longer be prepared). Reduced to a yes/no before rendering; the
+				# amounts never reach preparation staff's browser.
+				preparationCharged: totalCharged {
+					amount
+				}
+				preparationRefunded: totalRefunded {
+					amount
+				}
+			}
+		}
+	}
+}

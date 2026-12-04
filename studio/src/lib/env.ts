@@ -20,10 +20,16 @@ export type StudioEnv = {
 	/** HMAC key for the recent-authentication proof (server-only, ≥ 32 characters). */
 	sessionSecret: string;
 	/**
-	 * Provisional low-stock threshold: a variant is "stock bas" when Saleor's available
-	 * quantity is at or below it (default 3). Not yet a confirmed business rule.
+	 * Low-stock threshold: a variant is "stock bas" when Saleor's available quantity is at or
+	 * below it (confirmed default 3).
 	 */
 	lowStockThreshold: number;
+	/**
+	 * Refund recording is enabled only once the channel's User emails plugin has the French
+	 * "Remboursement enregistré" template: recording a refund makes Saleor send its refund
+	 * e-mail, and the plugin's built-in default is in English (STUDIO_REFUNDS_ENABLED=true).
+	 */
+	refundsEnabled: boolean;
 	/** Business timezone for period boundaries (month of collected payments). */
 	timeZone: string;
 	isProduction: boolean;
@@ -118,8 +124,14 @@ export function parseStudioEnv(source: Record<string, string | undefined>): Stud
 		throw new StudioConfigError("STUDIO_LOW_STOCK_THRESHOLD must be an integer between 0 and 1000.");
 	}
 
+	const refundsFlag = source.STUDIO_REFUNDS_ENABLED?.trim().toLowerCase() ?? "false";
+	if (refundsFlag !== "true" && refundsFlag !== "false" && refundsFlag !== "") {
+		throw new StudioConfigError("STUDIO_REFUNDS_ENABLED must be true or false.");
+	}
+
 	return {
 		lowStockThreshold: threshold,
+		refundsEnabled: refundsFlag === "true",
 		timeZone: "Africa/Dakar",
 		saleorApiUrl: url.toString(),
 		storefrontUrl,

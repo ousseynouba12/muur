@@ -9,7 +9,7 @@
  *    - `owner`: user ID listed in STUDIO_OWNER_USER_IDS (deployment config, not grantable
  *      from Saleor). Required for settlement numbers.
  *    - `payments`: owners, or members of a group listed in STUDIO_PAYMENT_GROUP_IDS.
- *      Required to confirm payments and cancel orders.
+ *      Required to record settlements and refunds, and to cancel orders.
  *
  * Limitation: Saleor has a single MANAGE_ORDERS permission. A staff member who holds it can
  * still confirm payments or cancel orders directly through Saleor's API or Dashboard with
@@ -36,7 +36,12 @@ export const CAPABILITIES = {
 	"overview.view": { permissions: [] },
 	"orders.view": { permissions: ["MANAGE_ORDERS"] },
 	"orders.fulfill": { permissions: ["MANAGE_ORDERS"] },
-	"orders.confirmPayment": { permissions: ["MANAGE_ORDERS"], role: "payments" },
+	// Confirming an order (UNCONFIRMED → UNFULFILLED) is operational, not financial.
+	"orders.confirm": { permissions: ["MANAGE_ORDERS"] },
+	// Recording money received or refunded: Saleor itself requires HANDLE_PAYMENTS for these
+	// transaction operations, and Studio adds the payments role.
+	"orders.confirmPayment": { permissions: ["MANAGE_ORDERS", "HANDLE_PAYMENTS"], role: "payments" },
+	"orders.refund": { permissions: ["MANAGE_ORDERS", "HANDLE_PAYMENTS"], role: "payments" },
 	"orders.cancel": { permissions: ["MANAGE_ORDERS"], role: "payments" },
 	// Collected and outstanding amounts (financial figures): payments role only.
 	"finance.view": { permissions: ["MANAGE_ORDERS"], role: "payments" },

@@ -32,7 +32,16 @@ export type AuditEvent =
 	| "auth.sign_out_everywhere"
 	| "auth.session.refreshed"
 	| "auth.session.refresh_failed"
-	| "authz.denied";
+	| "authz.denied"
+	| "orders.confirmed"
+	| "orders.canceled"
+	| "orders.fulfilled"
+	| "orders.settlement.recorded"
+	| "orders.settlement.duplicate"
+	| "orders.refund.recorded"
+	| "orders.refund.duplicate"
+	| "orders.action.rejected"
+	| "orders.action.failed";
 
 export function audit(event: AuditEvent, fields: Record<string, unknown> = {}): void {
 	console.info(

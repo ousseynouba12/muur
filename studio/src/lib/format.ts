@@ -18,3 +18,16 @@ export function formatDateTime(iso: string): string {
 }
 
 export const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
+
+/** Short currency label for form fields: "F CFA" for XOF, "$US" for USD… */
+export function currencyLabel(currency: string): string {
+	try {
+		return (
+			new Intl.NumberFormat("fr-FR", { style: "currency", currency })
+				.formatToParts(0)
+				.find((part) => part.type === "currency")?.value ?? currency
+		);
+	} catch {
+		return currency;
+	}
+}

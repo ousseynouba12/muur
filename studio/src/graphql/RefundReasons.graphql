@@ -1,0 +1,22 @@
+# Saleor refund reasons (pages of the type configured in Refund settings). When a type is
+# configured, Saleor requires staff to pick one when granting a refund.
+query RefundReasons {
+	refundSettings {
+		reasonReferenceType {
+			id
+			name
+		}
+	}
+}
+
+query RefundReasonPages($pageTypeId: ID!) {
+	pages(first: 50, where: { pageType: { eq: $pageTypeId } }) {
+		edges {
+			node {
+				id
+				title
+				slug
+			}
+		}
+	}
+}

@@ -1,0 +1,289 @@
+# One order of the store channel, found by number (never by a client-supplied id).
+# Money (prices, totals, transactions, refunds) only with $withMoney.
+query OrderDetail($channelId: ID!, $number: Int!, $withMoney: Boolean!) {
+	orders(first: 1, where: { channelId: { eq: $channelId }, number: { eq: $number } }) {
+		edges {
+			node {
+				...StudioOrder
+			}
+		}
+	}
+}
+
+fragment StudioOrder on Order {
+	id
+	number
+	created
+	updatedAt
+	status
+	chargeStatus
+	origin
+	userEmail
+	customerNote
+	channel {
+		id
+		slug
+		currencyCode
+		orderSettings {
+			automaticallyConfirmAllNewOrders
+		}
+	}
+	user {
+		id
+		firstName
+		lastName
+		email
+	}
+	billingAddress {
+		...StudioAddress
+	}
+	shippingAddress {
+		...StudioAddress
+	}
+	shippingMethodName
+	deliveryMethod {
+		__typename
+		... on ShippingMethod {
+			name
+		}
+		... on Warehouse {
+			name
+		}
+	}
+	metadata {
+		key
+		value
+	}
+	paymentClaim: privateMetafield(key: "murideen.notifications.payment_confirmation")
+	lines {
+		id
+		productName
+		variantName
+		productSku
+		productVariantId
+		quantity
+		quantityFulfilled
+		quantityToFulfill
+		isShippingRequired
+		thumbnail(size: 128) {
+			url
+			alt
+		}
+		variant {
+			id
+			trackInventory
+			attributes(variantSelection: VARIANT_SELECTION) {
+				attribute {
+					name
+				}
+				values {
+					name
+				}
+			}
+			stocks {
+				warehouse {
+					id
+					name
+				}
+				quantity
+				quantityAllocated
+			}
+		}
+		allocations {
+			quantity
+			warehouse {
+				id
+				name
+			}
+		}
+		unitPrice @include(if: $withMoney) {
+			gross {
+				amount
+				currency
+			}
+		}
+		totalPrice @include(if: $withMoney) {
+			gross {
+				amount
+				currency
+			}
+		}
+	}
+	fulfillments {
+		id
+		fulfillmentOrder
+		status
+		created
+		trackingNumber
+		warehouse {
+			name
+		}
+		lines {
+			quantity
+			orderLine {
+				id
+				productName
+			}
+		}
+	}
+	subtotal @include(if: $withMoney) {
+		gross {
+			amount
+			currency
+		}
+	}
+	shippingPrice @include(if: $withMoney) {
+		gross {
+			amount
+			currency
+		}
+	}
+	discounts @include(if: $withMoney) {
+		name
+		amount {
+			amount
+			currency
+		}
+	}
+	total @include(if: $withMoney) {
+		gross {
+			amount
+			currency
+		}
+	}
+	# Server-side only, for every staff member: « refunded in full » blocks preparation and
+	# shipping. Reduced to a yes/no; never rendered for preparation staff.
+	preparationCharged: totalCharged {
+		amount
+	}
+	preparationRefunded: totalRefunded {
+		amount
+	}
+	totalCharged @include(if: $withMoney) {
+		amount
+		currency
+	}
+	totalBalance @include(if: $withMoney) {
+		amount
+		currency
+	}
+	totalGrantedRefund @include(if: $withMoney) {
+		amount
+		currency
+	}
+	grantedRefunds @include(if: $withMoney) {
+		id
+		createdAt
+		reason
+		amount {
+			amount
+			currency
+		}
+		transaction {
+			id
+		}
+		user {
+			firstName
+			lastName
+			email
+		}
+	}
+	transactions @include(if: $withMoney) {
+		id
+		name
+		createdAt
+		pspReference
+		chargedAmount {
+			amount
+			currency
+		}
+		refundedAmount {
+			amount
+			currency
+		}
+		metadata {
+			key
+			value
+		}
+		events {
+			id
+			type
+			createdAt
+			pspReference
+			message
+			amount {
+				amount
+				currency
+			}
+			createdBy {
+				__typename
+				... on User {
+					firstName
+					lastName
+					email
+				}
+				... on App {
+					name
+				}
+			}
+		}
+	}
+	payments @include(if: $withMoney) {
+		id
+		gateway
+		transactions {
+			kind
+			isSuccess
+			created
+			amount {
+				amount
+				currency
+			}
+		}
+	}
+	events {
+		id
+		date
+		type
+		message
+		amount @include(if: $withMoney)
+		transactionReference @include(if: $withMoney)
+		emailType
+		quantity
+		user {
+			firstName
+			lastName
+			email
+		}
+		app {
+			name
+		}
+		lines {
+			quantity
+			itemName
+		}
+		fulfilledItems {
+			quantity
+			orderLine {
+				productName
+			}
+		}
+	}
+}
+
+fragment StudioAddress on Address {
+	firstName
+	lastName
+	companyName
+	streetAddress1
+	streetAddress2
+	city
+	cityArea
+	postalCode
+	countryArea
+	country {
+		code
+		country
+	}
+	phone
+}

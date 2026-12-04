@@ -1,0 +1,12 @@
+# Is this settlement reference already recorded on another order of the channel?
+# Studio indexes each reference as a key in its settlement transaction's metadata.
+query OrderSettlementLookup($channelId: ID!, $key: String!) {
+	orders(first: 5, where: { channelId: { eq: $channelId }, transactions: [{ metadata: { key: $key } }] }) {
+		edges {
+			node {
+				id
+				number
+			}
+		}
+	}
+}

@@ -1,0 +1,148 @@
+# Native Saleor order operations used by Studio (staff token, MANAGE_ORDERS; settlement and
+# refund recording also need HANDLE_PAYMENTS). Every call is preceded by a fresh read and
+# a server-side eligibility check.
+
+mutation StudioOrderConfirm($id: ID!) {
+	orderConfirm(id: $id) {
+		order {
+			id
+			status
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioOrderCancel($id: ID!) {
+	orderCancel(id: $id) {
+		order {
+			id
+			status
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioOrderFulfill($id: ID!, $input: OrderFulfillInput!) {
+	orderFulfill(order: $id, input: $input) {
+		fulfillments {
+			id
+			status
+		}
+		order {
+			id
+			status
+		}
+		errors {
+			field
+			code
+			message
+			orderLines
+			warehouse
+		}
+	}
+}
+
+# A settlement container: one per order and payment method, holding no amount itself.
+mutation StudioSettlementTransactionCreate($orderId: ID!, $transaction: TransactionCreateInput!) {
+	transactionCreate(id: $orderId, transaction: $transaction) {
+		transaction {
+			id
+			createdAt
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Records money movements on a transaction. Saleor de-duplicates atomically per
+# (transaction, pspReference, type): a repeated report answers alreadyProcessed.
+mutation StudioTransactionEventReport(
+	$transactionId: ID!
+	$type: TransactionEventTypeEnum!
+	$pspReference: String!
+	$amount: PositiveDecimal!
+	$message: String
+	$metadata: [MetadataInput!]
+) {
+	transactionEventReport(
+		id: $transactionId
+		type: $type
+		pspReference: $pspReference
+		amount: $amount
+		message: $message
+		transactionMetadata: $metadata
+	) {
+		alreadyProcessed
+		transaction {
+			id
+			chargedAmount {
+				amount
+			}
+			refundedAmount {
+				amount
+			}
+		}
+		transactionEvent {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioOrderGrantRefundCreate($orderId: ID!, $input: OrderGrantRefundCreateInput!) {
+	orderGrantRefundCreate(id: $orderId, input: $input) {
+		grantedRefund {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioOrderMetadataUpdate($id: ID!, $input: [MetadataInput!]!) {
+	updateMetadata(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioOrderPrivateMetadataUpdate($id: ID!, $input: [MetadataInput!]!) {
+	updatePrivateMetadata(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioOrderPrivateMetadataDelete($id: ID!, $keys: [String!]!) {
+	deletePrivateMetadata(id: $id, keys: $keys) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}

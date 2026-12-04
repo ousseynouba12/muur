@@ -54,14 +54,37 @@ describe("checkCapability", () => {
 	it("separates preparation from payment confirmation and cancellation", () => {
 		const preparer = { permissions: orders, roles: new Set<never>(), secondsSinceAuth: 10 };
 		expect(checkCapability(preparer, "orders.fulfill")).toEqual({ allowed: true });
+		expect(checkCapability(preparer, "orders.confirm")).toEqual({ allowed: true });
 		expect(checkCapability(preparer, "orders.confirmPayment")).toEqual({
 			allowed: false,
-			reason: "missing_role",
+			reason: "missing_permission",
+		});
+		expect(checkCapability(preparer, "orders.refund")).toEqual({
+			allowed: false,
+			reason: "missing_permission",
 		});
 		expect(checkCapability(preparer, "orders.cancel")).toEqual({ allowed: false, reason: "missing_role" });
 		expect(checkCapability(preparer, "catalogue.manage")).toEqual({
 			allowed: false,
 			reason: "missing_permission",
+		});
+	});
+
+	it("recording money needs Saleor's HANDLE_PAYMENTS and the payments role", () => {
+		const payments = new Set(["MANAGE_ORDERS", "HANDLE_PAYMENTS"] as const);
+		const cashier = { permissions: payments, roles: new Set(["payments"] as const), secondsSinceAuth: null };
+		for (const capability of ["orders.confirmPayment", "orders.refund", "finance.view"] as const) {
+			expect(checkCapability(cashier, capability)).toEqual({ allowed: true });
+		}
+		// A payments-group member without Saleor's HANDLE_PAYMENTS cannot record money.
+		expect(checkCapability({ ...cashier, permissions: orders }, "orders.confirmPayment")).toEqual({
+			allowed: false,
+			reason: "missing_permission",
+		});
+		// HANDLE_PAYMENTS alone (no Studio payments role) is not enough either.
+		expect(checkCapability({ ...cashier, roles: new Set<never>() }, "orders.refund")).toEqual({
+			allowed: false,
+			reason: "missing_role",
 		});
 	});
 
