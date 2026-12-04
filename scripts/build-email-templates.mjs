@@ -69,6 +69,14 @@ export const EMAILS = [
 		preheader: "Votre commande n° {{order.number}} a été annulée.",
 	},
 	{
+		name: "order-refunded",
+		label: "Remboursement enregistré",
+		templateField: "order_refund_confirmation",
+		subjectField: "order_refund_confirmation_subject",
+		subject: "Remboursement — commande n° {{ order.number }}",
+		preheader: "Le remboursement de votre commande n° {{order.number}} a été enregistré.",
+	},
+	{
 		name: "account-confirmation",
 		label: "Création de compte",
 		templateField: "account_confirmation",

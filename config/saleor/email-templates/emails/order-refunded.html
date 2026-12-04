@@ -1,0 +1,60 @@
+<!-- Refund recorded. Saleor's order-refund-confirmation template: sent when a refund is
+     recorded on the order (REFUND_SUCCESS), which MURIDEEN Studio does only after the
+     merchant confirms the money was already returned by Wave or Orange Money. It never
+     says the shop or Studio "transferred" anything: it confirms what the merchant did.
+     Amount: French label written by Studio just before recording (order.metadata
+     .murideen_refund_label); Saleor's `price` helper as fallback. -->
+<tr>
+	<td
+		class="px"
+		style="
+			background-color: #fffaf8;
+			padding: 32px 28px 8px;
+			font-family: Helvetica, Arial, sans-serif;
+			color: #48152e;
+		"
+	>
+		<p
+			style="margin: 0 0 6px; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: #6e4a5a"
+		>
+			Commande n° {{order.number}}
+		</p>
+		<h1
+			class="h1"
+			style="
+				margin: 0 0 16px;
+				font-family: Georgia, &quot;Times New Roman&quot;, serif;
+				font-weight: normal;
+				font-size: 28px;
+				line-height: 1.2;
+				color: #48152e;
+			"
+		>
+			Votre remboursement est enregistré.
+		</h1>
+		<p style="margin: 0 0 12px; font-size: 15px; line-height: 1.6">
+			{{#if order.billing_address.first_name}}Bonjour
+			{{order.billing_address.first_name}},{{else}}Bonjour,{{/if}}
+		</p>
+		<p style="margin: 0 0 12px; font-size: 15px; line-height: 1.6">
+			MURIDEEN vous a remboursé {{#if
+			order.metadata.murideen_refund_label}}<strong>{{order.metadata.murideen_refund_label}}</strong>{{else}}<strong
+				>{{price amount amount currency display_gross=true}}</strong
+			>{{/if}} pour votre commande n° {{order.number}}{{#if order.metadata.murideen_refund_method_label}}, par
+			{{order.metadata.murideen_refund_method_label}}{{/if}}.
+		</p>
+		<p style="margin: 0 0 16px; font-size: 15px; line-height: 1.6">
+			Le montant a été envoyé sur le compte utilisé pour votre règlement. Selon votre opérateur, il peut
+			apparaître après quelques instants. {{#if order.metadata.murideen_whatsapp}}Si vous ne le voyez pas,
+			<a
+				href="https://wa.me/{{order.metadata.murideen_whatsapp}}?text=Bonjour%20MURIDEEN%2C%20j%27ai%20une%20question%20sur%20le%20remboursement%20de%20ma%20commande%20n%C2%B0%20{{order.number}}."
+				style="color: #982653; font-weight: bold"
+				>contactez-nous sur WhatsApp</a
+			>
+			en précisant votre numéro de commande.{{else}}Si vous ne le voyez pas, contactez-nous en précisant votre
+			numéro de commande.{{/if}}
+		</p>
+	</td>
+</tr>
+<!--INCLUDE:order-lines-->
+<!--INCLUDE:order-link-->

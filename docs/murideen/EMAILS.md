@@ -22,6 +22,7 @@ Saleor sends every e-mail. The storefront sends none and holds **no SMTP credent
 | Paiement confirmé   | `ORDER_FULLY_PAID` webhook → storefront → `externalNotificationTrigger` | `order_payment_confirmation`     |
 | Commande expédiée   | `orderFulfill` with `notifyCustomer: true`                              | `order_fulfillment_confirmation` |
 | Commande annulée    | `orderCancel`                                                           | `order_canceled`                 |
+| Remboursement       | refund recorded (`REFUND_SUCCESS`, MURIDEEN Studio)                     | `order_refund_confirmation`      |
 | Création de compte  | `accountRegister` (site setting "confirm e-mail" is on)                 | `account_confirmation`           |
 | Mot de passe oublié | `requestPasswordReset` (storefront validates the redirect)              | `account_password_reset`         |
 
@@ -301,6 +302,30 @@ templates were rebuilt and installed locally (templates only; SMTP untouched), t
 by Saleor's engine over an explicit Mailpit configuration. Results: zero `<img>` tags and no
 external URL other than links; cards, numbers, button text and colours intact; fits 375 and
 800 px.
+
+## Settlements and refunds from MURIDEEN Studio (Phase 4)
+
+- **Settlement path:** Studio records payments with `transactionEventReport(CHARGE_SUCCESS)`, not
+  `orderMarkAsPaid`. When a payment completes the order, Saleor itself sends « Paiement confirmé »
+  (`handle_fully_paid_order`) **and** fires `ORDER_FULLY_PAID`. Studio writes the claim key
+  `murideen.notifications.payment_confirmation` just before that payment, so the webhook above
+  skips (`already_triggered`) and the customer receives exactly one e-mail. Verified on the
+  isolated test channel: 4 fully paid orders → 4 webhook deliveries (2xx) → 4 e-mails.
+- **Refund e-mail (new, pending your approval for the real channel):** recording a refund makes
+  Saleor send `order_refund_confirmation`. On `default-channel` that field is `DEFAULT`, i.e.
+  Saleor's built-in English template. A French text-only template
+  (`emails/order-refunded.html`, subject « Remboursement — commande n° … ») states that MURIDEEN
+  has refunded the amount by Wave / Orange Money; it never says Studio moved money. Amount and
+  method come from `order.metadata.murideen_refund_label` / `murideen_refund_method_label`,
+  written by Studio just before recording. It is installed only on the temporary test channel
+  (Mailpit). Studio keeps refund recording disabled (`STUDIO_REFUNDS_ENABLED=false`) until it is
+  installed on the real channel.
+
+- **Cancellation wording (template updated in the repository, installed only on the test
+  channel):** when Studio cancels, the « Commande annulée » e-mail states, for a partially or
+  fully paid order, the amount received and that it has **not yet** been refunded, with a
+  confirmation e-mail to follow the actual refund. Unpaid orders, and cancellations made outside
+  Studio, keep the neutral wording. Previewed in Mailpit for unpaid, partial and full payment.
 
 ## Not tested / remaining
 
