@@ -20,6 +20,11 @@ const config: NextConfig = {
 	poweredByHeader: false,
 	turbopack: { root: repositoryRoot },
 	outputFileTracingRoot: repositoryRoot,
+	experimental: {
+		// Product photos travel through a server action (one photo per request, 8 MB at most,
+		// checked again on the server); the default 1 MB would refuse most phone photos.
+		serverActions: { bodySizeLimit: "9mb" },
+	},
 	async headers() {
 		return [{ source: "/:path*", headers: securityHeaders }];
 	},

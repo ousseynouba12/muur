@@ -30,6 +30,7 @@ export const capabilityLabels = {
 	"orders.cancel": "Commandes — annulation",
 	"finance.view": "Montants encaissés et à encaisser",
 	"catalogue.manage": "Catalogue",
+	"catalogue.delete": "Catalogue — suppression de produits",
 	"inventory.manage": "Inventaire",
 	"customers.view": "Clients — consultation",
 	"customers.edit": "Clients — coordonnées",
