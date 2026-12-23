@@ -27,7 +27,8 @@ export async function readEditorReference(session: StaffSession): Promise<Servic
 				categories: categories.data,
 				collections: collections.data,
 				currency: channel.data.currency,
-				warehouseName: channel.data.warehouses[0]?.name ?? null,
+				warehouseName: channel.data.warehouses.length === 1 ? channel.data.warehouses[0]!.name : null,
+				warehouses: channel.data.warehouses,
 				canDelete: session.can("catalogue.delete").allowed,
 			},
 		};

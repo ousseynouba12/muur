@@ -24,6 +24,8 @@ export type NewVariantInput = {
 };
 
 export type ProductFormInput = {
+	/** Initial stock warehouse, required only when the store channel has several. */
+	warehouseId?: string;
 	requestId: string;
 	/** Creation only (a product's type cannot change afterwards). */
 	productTypeId?: string;

@@ -32,6 +32,7 @@ import {
 	type ProductDetail,
 	type ProductTypeDef,
 } from "@studio/lib/services/products";
+import { appendHistory, STOCK_HISTORY_KEY } from "@studio/lib/inventory/rules";
 import { checkProductForm, type CleanCharacteristic, type CleanNewVariant } from "./form";
 import {
 	combinationKey,
@@ -228,26 +229,91 @@ async function resolveSkus(
 	return { ok: true, skus: rows.map((row, index) => row.sku ?? final[index]!) };
 }
 
+type StockTarget = {
+	/** Null only when no row has stock (several warehouses, nothing to put in any of them). */
+	warehouse: { id: string; name: string } | null;
+	staff: { id: string; name: string };
+	productName: string;
+	/** Prefix of the « Stock initial » history entries' operation ids. */
+	operation: string;
+};
+
+/**
+ * Where the initial stock of new variants goes: the store channel's only warehouse, or the
+ * one the merchant chose when there are several (never an arbitrary pick).
+ */
+export function initialStockTarget(
+	session: StaffSession,
+	context: Context,
+	requested: unknown,
+	rows: readonly CleanNewVariant[],
+	productName: string,
+): StockTarget | ProductActionResult {
+	const warehouses = context.channel.warehouses;
+	const staff = {
+		id: session.identity.id,
+		name: `${session.identity.firstName} ${session.identity.lastName}`.trim() || session.identity.email,
+	};
+	const operation = crypto.randomUUID();
+	if (warehouses.length === 1) return { warehouse: warehouses[0]!, staff, productName, operation };
+	if (!rows.some((row) => row.stock > 0)) return { warehouse: null, staff, productName, operation };
+	const chosen = warehouses.find((warehouse) => warehouse.id === requested);
+	if (!chosen)
+		return {
+			ok: false,
+			message: "Choisissez l'entrepôt qui reçoit le stock initial.",
+			fieldErrors: { warehouse: "Choisissez l'entrepôt." },
+		};
+	return { warehouse: chosen, staff, productName, operation };
+}
+
 function variantInputs(
 	rows: readonly CleanNewVariant[],
 	skus: readonly string[],
 	context: Context,
+	target: StockTarget,
 ): ProductVariantBulkCreateInput[] {
 	const optionById = new Map(context.type.options.map((option) => [option.id, option]));
-	const warehouse = context.channel.warehouses[0]!;
-	return rows.map((row, index) => ({
-		attributes: row.values.map((value) =>
-			valueInput(optionById.get(value.attributeId), value.attributeId, value.valueId),
-		),
-		sku: skus[index],
-		name: row.values
+	const at = new Date().toISOString();
+	return rows.map((row, index) => {
+		const name = row.values
 			.map((value) => value.name)
 			.join(" / ")
-			.slice(0, 255),
-		trackInventory: true,
-		channelListings: [{ channelId: context.channel.id, price: row.price }],
-		stocks: [{ warehouse: warehouse.id, quantity: row.stock }],
-	}));
+			.slice(0, 255);
+		// The initial stock is recorded in the adjustment history, in the same Saleor write.
+		const history =
+			target.warehouse && row.stock > 0
+				? [
+						{
+							key: STOCK_HISTORY_KEY,
+							value: appendHistory(null, {
+								v: 1,
+								id: `${target.operation}-${index}`,
+								at,
+								type: "initial",
+								reason: "creation",
+								warehouse: target.warehouse,
+								product: target.productName,
+								variant: name,
+								before: 0,
+								after: row.stock,
+								staff: target.staff,
+							}),
+						},
+					]
+				: undefined;
+		return {
+			attributes: row.values.map((value) =>
+				valueInput(optionById.get(value.attributeId), value.attributeId, value.valueId),
+			),
+			sku: skus[index],
+			name,
+			trackInventory: true,
+			channelListings: [{ channelId: context.channel.id, price: row.price }],
+			stocks: target.warehouse ? [{ warehouse: target.warehouse.id, quantity: row.stock }] : [],
+			...(history ? { privateMetadata: history } : {}),
+		};
+	});
 }
 
 async function deleteQuietly(session: StaffSession, id: string): Promise<boolean> {
@@ -278,6 +344,14 @@ export async function createProduct(session: StaffSession, raw: unknown): Promis
 		const form = check.data;
 		const skus = await resolveSkus(session, form.name, form.created, []);
 		if (!skus.ok) return skus.result;
+		const target = initialStockTarget(
+			session,
+			context,
+			(raw as { warehouseId?: unknown }).warehouseId,
+			form.created,
+			form.name,
+		);
+		if (isResult(target)) return target;
 
 		const created = await session.saleor(StudioProductCreateDocument, {
 			variables: {
@@ -337,7 +411,7 @@ export async function createProduct(session: StaffSession, raw: unknown): Promis
 		}
 
 		const variants = await session.saleor(StudioVariantBulkCreateDocument, {
-			variables: { product: productId, variants: variantInputs(form.created, skus.skus, context) },
+			variables: { product: productId, variants: variantInputs(form.created, skus.skus, context, target) },
 		});
 		const bulk = variants.ok ? variants.data.productVariantBulkCreate : null;
 		const variantError = bulk
@@ -418,6 +492,14 @@ export async function updateProduct(
 				if (!resolved.ok) return resolved.result;
 				skus = resolved.skus;
 			}
+			const target = initialStockTarget(
+				session,
+				context,
+				(raw as { warehouseId?: unknown }).warehouseId,
+				form.created,
+				form.name,
+			);
+			if (isResult(target)) return target;
 
 			// 1. Product information.
 			const updated = await session.saleor(StudioProductUpdateDocument, {
@@ -488,7 +570,7 @@ export async function updateProduct(
 			let warning: string | undefined;
 			if (form.created.length > 0) {
 				const variants = await session.saleor(StudioVariantBulkCreateDocument, {
-					variables: { product: product.id, variants: variantInputs(form.created, skus, context) },
+					variables: { product: product.id, variants: variantInputs(form.created, skus, context, target) },
 				});
 				const bulk = variants.ok ? variants.data.productVariantBulkCreate : null;
 				const variantError = bulk
@@ -686,6 +768,9 @@ export async function duplicateProduct(
 			);
 			const skus = await resolveSkus(session, name, rows, []);
 			if (!skus.ok) return skus.result;
+			// A copy starts with zero stock: no warehouse choice is needed.
+			const target = initialStockTarget(session, context, null, rows, name);
+			if (isResult(target)) return target;
 
 			const created = await session.saleor(StudioProductCreateDocument, {
 				variables: {
@@ -743,7 +828,7 @@ export async function duplicateProduct(
 			if (!listing.ok || (listing.data.productChannelListingUpdate?.errors.length ?? 1) > 0)
 				return undo("listing");
 			const variants = await session.saleor(StudioVariantBulkCreateDocument, {
-				variables: { product: productId, variants: variantInputs(rows, skus.skus, context) },
+				variables: { product: productId, variants: variantInputs(rows, skus.skus, context, target) },
 			});
 			const bulk = variants.ok ? variants.data.productVariantBulkCreate : null;
 			if (

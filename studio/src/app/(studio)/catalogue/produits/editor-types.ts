@@ -6,7 +6,9 @@ export type EditorReference = {
 	categories: CategoryOption[];
 	collections: { id: string; name: string }[];
 	currency: string;
+	/** The store channel's only warehouse; null when there are several (the editor asks). */
 	warehouseName: string | null;
+	warehouses: { id: string; name: string }[];
 	/** The staff member may delete variants (order history check needs order access). */
 	canDelete: boolean;
 };

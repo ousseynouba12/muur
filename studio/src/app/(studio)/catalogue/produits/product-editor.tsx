@@ -106,6 +106,7 @@ export function ProductEditor({
 		return common === undefined ? "" : String(common);
 	});
 	const [baseStock, setBaseStock] = useState("");
+	const [warehouseId, setWarehouseId] = useState("");
 	const [existingPrices, setExistingPrices] = useState<Record<string, string>>(() =>
 		Object.fromEntries(
 			(product?.variants ?? []).map((variant) => [
@@ -204,6 +205,7 @@ export function ProductEditor({
 		});
 		return {
 			requestId: requestId.current,
+			warehouseId: warehouseId || undefined,
 			productTypeId: creating ? typeId : undefined,
 			name,
 			description,
@@ -541,6 +543,31 @@ export function ProductEditor({
 							errors={errors}
 							currency={reference.currency}
 							warehouseName={reference.warehouseName}
+							warehouseChoice={
+								reference.warehouses.length > 1 ? (
+									<FormField
+										id="warehouse"
+										label="Entrepôt du stock initial"
+										hint="La boutique a plusieurs entrepôts : choisissez celui qui reçoit le stock des nouvelles déclinaisons."
+										error={errors.warehouse}
+									>
+										<SelectField
+											label="Entrepôt du stock initial"
+											value={warehouseId}
+											onValueChange={(value) => {
+												setWarehouseId(value);
+												touch();
+											}}
+											placeholder="Choisir l'entrepôt"
+											options={reference.warehouses.map((warehouse) => ({
+												value: warehouse.id,
+												label: warehouse.name,
+											}))}
+											invalid={Boolean(errors.warehouse)}
+										/>
+									</FormField>
+								) : null
+							}
 							canDelete={reference.canDelete}
 							onDeleteVariant={product ? removeVariant : undefined}
 						/>
