@@ -170,9 +170,9 @@ describe("buildSortVariables", () => {
 		expect(buildSortVariables(undefined)).toBeUndefined();
 	});
 
-	it("returns DATE DESC for 'newest'", () => {
+	it("returns CREATED_AT DESC for 'newest' (stable, unlike the last-modification DATE)", () => {
 		expect(buildSortVariables("newest")).toEqual({
-			field: "DATE",
+			field: "CREATED_AT",
 			direction: "DESC",
 		});
 	});

@@ -126,7 +126,10 @@ export function buildProductListingConstraints(params: ListingFilterParams): Pro
 export function buildSortVariables(sort: string | undefined): ProductOrder | undefined {
 	if (!sort || sort === "featured" || sort === "relevance") return undefined;
 	const sortMap: Record<string, ProductOrder> = {
-		newest: { field: ProductOrderField.Date, direction: OrderDirection.Desc },
+		// Creation date: stable (unlike `DATE`, Saleor's last-modification date, which moves a
+		// product whenever its stock or search index changes and shifts "Afficher plus" pages)
+		// and the same date the grid re-sorts on (`createdAt` = `product.created`).
+		newest: { field: ProductOrderField.CreatedAt, direction: OrderDirection.Desc },
 		price_asc: { field: ProductOrderField.Price, direction: OrderDirection.Asc },
 		price_desc: { field: ProductOrderField.Price, direction: OrderDirection.Desc },
 		bestselling: { field: ProductOrderField.Rating, direction: OrderDirection.Desc },

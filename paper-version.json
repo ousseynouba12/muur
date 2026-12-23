@@ -113,6 +113,10 @@
 		{
 			"path": "src/lib/listing/providers/saleor/to-card.ts",
 			"reason": "MURIDEEN product cards: hover image = second merchant-ordered photo (ProductListItemExtension.cardMedia)."
+		},
+		{
+			"path": "src/lib/listing/providers/saleor/constraints.ts",
+			"reason": "« Nouveautés » sorts by CREATED_AT instead of the deprecated DATE (Saleor's last-modification date): stock or search-index updates reordered products between « Afficher plus » pages, and the grid already re-sorts on product.created. Port upstream if fixed there."
 		}
 	]
 }
