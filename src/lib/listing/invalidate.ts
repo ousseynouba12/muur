@@ -18,7 +18,22 @@ export type ListingInvalidationTarget = {
 	 * `[]` — known to be in no collection.
 	 */
 	collectionSlugs?: string[];
+	/**
+	 * Slugs of the product category's ancestors (`category.ancestors` in an enriched
+	 * payload). A parent category grid lists its subcategories' products, so those grids
+	 * change too. `undefined` — payload did not say, use the category catch-all.
+	 */
+	categoryAncestorSlugs?: string[];
+	/**
+	 * The event may have moved the product to another category (`product_updated`, or a
+	 * manual POST). Saleor only sends the new category, so the previous one is unknown:
+	 * use the category catch-all, which refreshes the old and the new category grids.
+	 */
+	categoryMayHaveChanged?: boolean;
 };
+
+/** Events after which the product's previous category is unknown (see `categoryMayHaveChanged`). */
+const CATEGORY_CHANGING_EVENTS = new Set(["product_updated"]);
 
 /**
  * Tag of the cached category navigation (header dropdown, mobile drawer, catalogue pills).
@@ -60,7 +75,15 @@ export function planListingTags(
 					profile: CACHE_PROFILES.listingAll.cacheProfile,
 				});
 			}
-			tags.push(listingTag(CACHE_PROFILES.listingCategory, channel, parsed.categorySlug));
+			const categoryKnown =
+				!parsed.categoryMayHaveChanged && parsed.categorySlug && parsed.categoryAncestorSlugs !== undefined;
+			if (categoryKnown) {
+				for (const categorySlug of [parsed.categorySlug, ...(parsed.categoryAncestorSlugs ?? [])]) {
+					tags.push(listingTag(CACHE_PROFILES.listingCategory, channel, categorySlug));
+				}
+			} else {
+				tags.push(listingTag(CACHE_PROFILES.listingCategory, channel, undefined));
+			}
 			if (parsed.collectionSlugs) {
 				for (const collectionSlug of parsed.collectionSlugs) {
 					tags.push(listingTag(CACHE_PROFILES.listingCollection, channel, collectionSlug));
@@ -88,9 +111,12 @@ export function listingTagsForDelivery(
 	parsedType: string,
 	parsed: ListingInvalidationTarget,
 	channel: string,
+	/** `saleor-event` header; `null`/absent for a manual POST. */
+	event?: string | null,
 ): ListingTag[] {
 	if (eventScope && !eventScope.affectsListing) return [];
 	const entity = eventScope?.entity ?? parsedType;
 	if (entity !== "product" && entity !== "category" && entity !== "collection") return [];
-	return planListingTags(entity, parsed, channel);
+	const categoryMayHaveChanged = !event || CATEGORY_CHANGING_EVENTS.has(event.trim().toLowerCase());
+	return planListingTags(entity, { ...parsed, categoryMayHaveChanged }, channel);
 }

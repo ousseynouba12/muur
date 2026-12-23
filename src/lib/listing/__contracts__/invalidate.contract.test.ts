@@ -6,9 +6,11 @@ const NAV = buildTag(CACHE_PROFILES.categories, { slug: "nav" });
 
 describe("listing invalidation", () => {
 	it("busts the product's category and named collections, plus the all-products grid", () => {
-		const tags = planListingTags("product", { categorySlug: "shoes", collectionSlugs: ["summer"] }, "us").map(
-			(entry) => entry.tag,
-		);
+		const tags = planListingTags(
+			"product",
+			{ categorySlug: "shoes", categoryAncestorSlugs: [], collectionSlugs: ["summer"] },
+			"us",
+		).map((entry) => entry.tag);
 		expect(tags).toContain("listing:all:us");
 		expect(tags).toContain("listing:category:us:shoes");
 		expect(tags).toContain("listing:collection:us:summer");
@@ -24,9 +26,11 @@ describe("listing invalidation", () => {
 		const previous = process.env.PAPER_BUST_LISTING_ALL_ON_PRODUCT_EVENT;
 		process.env.PAPER_BUST_LISTING_ALL_ON_PRODUCT_EVENT = "0";
 		try {
-			const tags = planListingTags("product", { categorySlug: "shoes", collectionSlugs: [] }, "us").map(
-				(entry) => entry.tag,
-			);
+			const tags = planListingTags(
+				"product",
+				{ categorySlug: "shoes", categoryAncestorSlugs: [], collectionSlugs: [] },
+				"us",
+			).map((entry) => entry.tag);
 			expect(tags).not.toContain("listing:all:us");
 			expect(tags).toContain("listing:category:us:shoes");
 		} finally {
@@ -58,5 +62,53 @@ describe("listing invalidation", () => {
 		expect(planListingTags("category", { slug: "foulards" }, "studio-test").map((e) => e.tag)).toContain(NAV);
 		const stock = resolveWebhookEventScope("product_variant_stock_updated");
 		expect(listingTagsForDelivery(stock, "product", { categorySlug: "foulards" }, "studio-test")).toEqual([]);
+	});
+
+	describe("category grids", () => {
+		const ANY = "listing:category-any:studio-test";
+		const tagsFor = (event: string | null, target: Parameters<typeof planListingTags>[1]) =>
+			listingTagsForDelivery(resolveWebhookEventScope(event), "product", target, "studio-test", event).map(
+				(entry) => entry.tag,
+			);
+		const abaya = { categorySlug: "abayas", categoryAncestorSlugs: ["robes"], collectionSlugs: [] };
+
+		it("regression: moving a product refreshes its previous category, which the payload does not name", () => {
+			// Abayas → Foulards: Saleor's product_updated payload only carries the new category.
+			const tags = tagsFor("product_updated", {
+				...abaya,
+				categorySlug: "foulards",
+				categoryAncestorSlugs: ["accessoires"],
+			});
+			expect(tags).toContain(ANY); // every category grid of the channel, so « Abayas » and « Robes » too
+			expect(tags).not.toContain("listing:category-any:default-channel");
+		});
+
+		it("refreshes the parent category grids, which list their subcategories' products", () => {
+			const tags = tagsFor("product_variant_updated", abaya);
+			expect(tags).toContain("listing:category:studio-test:abayas");
+			expect(tags).toContain("listing:category:studio-test:robes");
+			expect(tags).not.toContain(ANY);
+		});
+
+		it("stays precise for events that cannot move a product", () => {
+			for (const event of [
+				"product_created",
+				"product_deleted",
+				"product_media_created",
+				"product_variant_created",
+			]) {
+				expect(tagsFor(event, abaya)).not.toContain(ANY);
+			}
+		});
+
+		it("falls back to the category catch-all when the payload does not carry the ancestors", () => {
+			expect(tagsFor("product_variant_updated", { categorySlug: "abayas", collectionSlugs: [] })).toContain(
+				ANY,
+			);
+		});
+
+		it("treats a manual POST (no event header) as a possible move", () => {
+			expect(tagsFor(null, abaya)).toContain(ANY);
+		});
 	});
 });

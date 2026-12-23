@@ -53,7 +53,21 @@ type ParsedWebhookPayload = {
 	 * collection → no collection grid to bust.
 	 */
 	collectionSlugs?: string[];
+	/** `product.category.ancestors[].slug` when the payload carries it (enriched subscription). */
+	categoryAncestorSlugs?: string[];
 };
+
+/** `category.ancestors.edges[].node.slug` when present; `undefined` when the payload doesn't carry it. */
+function extractCategoryAncestorSlugs(category: Record<string, unknown> | undefined): string[] | undefined {
+	const ancestors = category?.ancestors as Record<string, unknown> | undefined;
+	if (!ancestors || !Array.isArray(ancestors.edges)) return undefined;
+	return ancestors.edges
+		.map((edge) => {
+			const node = edge && typeof edge === "object" ? (edge as Record<string, unknown>).node : null;
+			return node && typeof node === "object" ? (node as Record<string, unknown>).slug : null;
+		})
+		.filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
+}
 
 /** `product.collections[].slug` when present; `undefined` when the payload doesn't carry it. */
 function extractCollectionSlugs(product: Record<string, unknown>): string[] | undefined {
@@ -83,6 +97,7 @@ function parseWebhookPayload(payload: unknown): ParsedWebhookPayload {
 			slug: product.slug as string | undefined,
 			channel: (product.channel as Record<string, unknown>)?.slug as string | undefined,
 			categorySlug: category?.slug as string | undefined,
+			categoryAncestorSlugs: extractCategoryAncestorSlugs(category),
 			collectionSlugs: extractCollectionSlugs(product),
 		};
 	}
@@ -98,6 +113,7 @@ function parseWebhookPayload(payload: unknown): ParsedWebhookPayload {
 				slug: product.slug as string | undefined,
 				channel: (product.channel as Record<string, unknown>)?.slug as string | undefined,
 				categorySlug: category?.slug as string | undefined,
+				categoryAncestorSlugs: extractCategoryAncestorSlugs(category),
 				collectionSlugs: extractCollectionSlugs(product),
 			};
 		}
@@ -308,7 +324,7 @@ export async function POST(request: NextRequest) {
 		// (see queueListingTags). No header (manual POST) is treated as listing-affecting,
 		// matching prior behaviour.
 		if (eventScope?.affectsListing ?? true) {
-			tagEntries.push(...listingTagsForDelivery(eventScope, type, parsed, targetChannel));
+			tagEntries.push(...listingTagsForDelivery(eventScope, type, parsed, targetChannel, eventHeader));
 		}
 
 		switch (type) {
