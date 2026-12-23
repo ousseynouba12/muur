@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, TriangleAlert } from "lucide-react";
 import { guardPage } from "@studio/lib/auth/guard";
@@ -11,6 +12,7 @@ import {
 	PUBLICATION_STATUSES,
 	type MediaAssociation,
 } from "@studio/lib/products/rules";
+import { STOCK_STATUSES, stockStatus } from "@studio/lib/inventory/rules";
 import { readProduct } from "@studio/lib/services/products";
 import { AccessDenied } from "@studio/ui/access-denied";
 import { Card } from "@studio/ui/card";
@@ -85,7 +87,13 @@ export default async function ProductPage({
 		]),
 	);
 	const status = PUBLICATION_STATUSES[product.publication];
-	const available = product.variants.reduce((sum, variant) => sum + variant.stock.available, 0);
+	const trackedVariants = product.variants.filter((variant) => variant.tracked);
+	const tracked = trackedVariants.length > 0;
+	const available = trackedVariants.reduce((sum, variant) => sum + variant.stock.available, 0);
+	const productStatus = stockStatus(available, product.lowStockThreshold, tracked);
+	const alerts = trackedVariants.filter(
+		(variant) => variant.stockStatus === "faible" || variant.stockStatus === "rupture",
+	).length;
 	const prices = product.variants.flatMap((variant) => (variant.price === null ? [] : [variant.price]));
 	const range = prices.length > 0 ? { min: Math.min(...prices), max: Math.max(...prices) } : null;
 	const { descriptionRaw: _raw, ...editorProduct } = product;
@@ -159,13 +167,25 @@ export default async function ProductPage({
 				</div>
 				<div>
 					<p className="text-xs text-muted-foreground">Disponible à la vente</p>
-					<div className="mt-1 text-sm font-medium tabular-nums text-foreground">
-						{available > 0 ? (
-							plural(available, "unité", "unités")
-						) : (
-							<StatusBadge tone="danger">En rupture</StatusBadge>
-						)}
+					<div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm font-medium tabular-nums text-foreground">
+						{tracked ? plural(available, "unité", "unités") : "Stock non suivi"}
+						{productStatus === "faible" || productStatus === "rupture" ? (
+							<StatusBadge tone={STOCK_STATUSES[productStatus].tone}>
+								{STOCK_STATUSES[productStatus].label}
+							</StatusBadge>
+						) : null}
 					</div>
+					{alerts > 0 && productStatus === "en-stock" ? (
+						<p className="mt-1 text-xs text-warning">
+							{plural(alerts, "déclinaison", "déclinaisons")} en alerte
+						</p>
+					) : null}
+					<Link
+						href={`/catalogue/stocks/reapprovisionner?produit=${product.number}`}
+						className="mt-1 inline-block text-xs font-medium text-hibiscus hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					>
+						Réapprovisionner
+					</Link>
 				</div>
 				<div>
 					<p className="text-xs text-muted-foreground">Déclinaisons</p>

@@ -1,11 +1,14 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Check, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { currencyLabel } from "@studio/lib/format";
 import { combinationKey, suggestSku, type OptionValue } from "@studio/lib/products/rules";
 import type { ProductTypeDef, VariantDetail } from "@studio/lib/services/products";
+import { STOCK_STATUSES } from "@studio/lib/inventory/rules";
 import { Button } from "@studio/ui/button";
+import { StatusBadge } from "@studio/ui/status-badge";
 import { ConfirmDialog } from "@studio/ui/confirm-dialog";
 import { FormField } from "@studio/ui/form-field";
 import { Input } from "@studio/ui/input";
@@ -47,6 +50,7 @@ export function VariantSection({
 	errors,
 	currency,
 	warehouseName,
+	warehouseChoice,
 	canDelete,
 	onDeleteVariant,
 }: {
@@ -70,6 +74,8 @@ export function VariantSection({
 	errors: Record<string, string>;
 	currency: string;
 	warehouseName: string | null;
+	/** Several warehouses: the editor's warehouse selector, shown with the initial stock. */
+	warehouseChoice?: ReactNode;
 	canDelete: boolean;
 	onDeleteVariant?: (id: string) => Promise<void>;
 }) {
@@ -169,6 +175,7 @@ export function VariantSection({
 							className="h-10 tabular-nums"
 						/>
 					</FormField>
+					{warehouseChoice}
 					<FormField
 						id="base-stock"
 						label="Stock initial"
@@ -247,8 +254,15 @@ export function VariantSection({
 										{priceError ? <p className="mt-1 text-xs text-destructive">{priceError}</p> : null}
 									</div>
 									<p className="text-xs leading-relaxed text-muted-foreground sm:pt-4">
-										<span className="font-medium text-foreground">
-											{variant.stock.available} disponible{variant.stock.available > 1 ? "s" : ""}
+										<span className="inline-flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+											{variant.tracked
+												? `${variant.stock.available} disponible${variant.stock.available > 1 ? "s" : ""}`
+												: "Stock non suivi"}
+											{variant.stockStatus === "faible" || variant.stockStatus === "rupture" ? (
+												<StatusBadge tone={STOCK_STATUSES[variant.stockStatus].tone}>
+													{STOCK_STATUSES[variant.stockStatus].label}
+												</StatusBadge>
+											) : null}
 										</span>
 										<br />
 										{variant.stock.physical} en stock · {variant.stock.allocated} réservé

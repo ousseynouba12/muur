@@ -33,6 +33,7 @@ import {
 	type PublicationKey,
 	type StockFigures,
 } from "@studio/lib/products/rules";
+import { stockStatus, type StockStatus } from "@studio/lib/inventory/rules";
 import { readStoreChannel, type StoreChannel } from "./channel";
 import { MESSAGES, unavailable, type ServiceResult } from "./result";
 
@@ -46,7 +47,7 @@ export type ProductRow = {
 	category: string | null;
 	publication: PublicationKey;
 	price: { min: number; max: number; currency: string } | null;
-	stock: StockFigures & { outOfStock: boolean };
+	stock: StockFigures & { outOfStock: boolean; untracked: number };
 	variants: number;
 	/** Listed in the Studio channel at all (products of other channels show « Hors boutique »). */
 	inChannel: boolean;
@@ -85,6 +86,8 @@ export type ProductsPage = {
 		endCursor: string | null;
 	};
 	currency: string;
+	/** Shop-wide low-stock threshold (Catalogue → Stocks). */
+	threshold: number;
 };
 
 const denied = { status: "forbidden" as const };
@@ -114,6 +117,7 @@ export async function readProductsList(
 		status: "ok",
 		data: {
 			currency: channel.data.currency,
+			threshold: channel.data.lowStockThreshold,
 			totalCount: products.totalCount ?? null,
 			pageInfo: {
 				hasNextPage: products.pageInfo.hasNextPage,
@@ -313,6 +317,10 @@ export type VariantDetail = {
 	price: number | null;
 	listingId: string | null;
 	stock: StockFigures;
+	/** Saleor limits sales to the stock (false: untracked, no limit). */
+	tracked: boolean;
+	/** Inventory status with the shop-wide threshold (same rule as Catalogue → Stocks). */
+	stockStatus: StockStatus;
 	mediaIds: string[];
 };
 
@@ -341,6 +349,8 @@ export type ProductDetail = {
 	variants: VariantDetail[];
 	currency: string;
 	warehouse: { id: string; name: string } | null;
+	/** Shop-wide low-stock threshold (Catalogue → Stocks). */
+	lowStockThreshold: number;
 };
 
 export function toProductDetail(product: StudioProductFragment, channel: StoreChannel): ProductDetail | null {
@@ -401,11 +411,18 @@ export function toProductDetail(product: StudioProductFragment, channel: StoreCh
 				price: listingEntry?.price?.amount ?? null,
 				listingId: listingEntry?.id ?? null,
 				stock: variantStock(variant.stocks, warehouses),
+				tracked: variant.trackInventory,
+				stockStatus: stockStatus(
+					variantStock(variant.stocks, warehouses).available,
+					channel.lowStockThreshold,
+					variant.trackInventory,
+				),
 				mediaIds: (variant.media ?? []).map((media) => media.id),
 			};
 		}),
 		currency: channel.currency,
 		warehouse: channel.warehouses[0] ?? null,
+		lowStockThreshold: channel.lowStockThreshold,
 	};
 }
 

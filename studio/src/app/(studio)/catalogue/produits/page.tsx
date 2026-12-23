@@ -15,6 +15,7 @@ import {
 	type ProductView,
 } from "@studio/lib/products/list-query";
 import { PUBLICATION_STATUSES } from "@studio/lib/products/rules";
+import { DEFAULT_LOW_STOCK_THRESHOLD, STOCK_STATUSES, stockStatus } from "@studio/lib/inventory/rules";
 import {
 	readCategories,
 	readProductsCounts,
@@ -80,6 +81,7 @@ export default async function ProductsPage({
 		readCategories(session),
 	]);
 	const filtered = hasFilters(params) || Boolean(params.vue);
+	const threshold = result.status === "ok" ? result.data.threshold : DEFAULT_LOW_STOCK_THRESHOLD;
 	const pageSize = params.par ?? DEFAULT_PRODUCT_PAGE_SIZE;
 	const page = params.page ?? 1;
 	const keep = { q: params.q, categorie: params.categorie, par: params.par };
@@ -121,14 +123,21 @@ export default async function ProductsPage({
 		{
 			key: "stock",
 			header: "Stock",
-			cell: (product) =>
-				product.stock.outOfStock ? (
-					<StatusBadge tone="danger">En rupture</StatusBadge>
-				) : (
-					<span className="whitespace-nowrap tabular-nums">
-						{plural(product.stock.available, "disponible", "disponibles")}
-					</span>
-				),
+			cell: (product) => {
+				const tracked = product.variants > product.stock.untracked;
+				const status = stockStatus(product.stock.available, threshold, tracked);
+				if (status === "en-stock")
+					return (
+						<span className="whitespace-nowrap tabular-nums">
+							{plural(product.stock.available, "disponible", "disponibles")}
+						</span>
+					);
+				return (
+					<StatusBadge tone={STOCK_STATUSES[status].tone}>
+						{status === "faible" ? `Stock faible · ${product.stock.available}` : STOCK_STATUSES[status].label}
+					</StatusBadge>
+				);
+			},
 		},
 		{
 			key: "statut",

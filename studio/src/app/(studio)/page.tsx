@@ -180,7 +180,14 @@ export default async function OverviewPage() {
 											? "Aucune alerte"
 											: plural(stock.data.out + stock.data.low, "déclinaison", "déclinaisons")
 									}
-									hint={`${stock.data.out} en rupture · ${stock.data.low} en stock bas (${stock.data.threshold} disponibles ou moins)${stock.data.unknown ? ` · ${stock.data.unknown} sans disponibilité connue` : ""}`}
+									hint={`${stock.data.out} en rupture · ${stock.data.low} en stock faible (${stock.data.threshold} disponible${stock.data.threshold > 1 ? "s" : ""} ou moins)`}
+									href={
+										stock.data.out + stock.data.low === 0
+											? "/catalogue/stocks"
+											: stock.data.out > 0
+												? "/catalogue/stocks?vue=rupture"
+												: "/catalogue/stocks?vue=faible"
+									}
 								/>
 							) : (
 								<SummaryCard
@@ -229,7 +236,10 @@ export default async function OverviewPage() {
 						<CardSection
 							title="Stocks à surveiller"
 							actions={
-								<Link href="/catalogue/stocks" className={linkClass}>
+								<Link
+									href={stock.data.out > 0 ? "/catalogue/stocks?vue=rupture" : "/catalogue/stocks?vue=faible"}
+									className={linkClass}
+								>
 									Stocks <ArrowRight className="h-4 w-4" aria-hidden="true" />
 								</Link>
 							}
@@ -237,12 +247,15 @@ export default async function OverviewPage() {
 							<ul className="-my-2 divide-y divide-border">
 								{stock.data.alerts.slice(0, 5).map((alert) => (
 									<li key={alert.variantId} className="flex items-start justify-between gap-3 py-2.5 text-sm">
-										<span className="min-w-0">
+										<Link
+											href={`/catalogue/stocks?q=${encodeURIComponent(alert.sku ?? alert.productName)}`}
+											className="min-w-0 rounded-sm hover:text-hibiscus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+										>
 											<span className="block truncate font-medium text-foreground">{alert.productName}</span>
 											<span className="block truncate text-xs text-muted-foreground">
 												{[alert.variantName, alert.sku].filter(Boolean).join(" · ")}
 											</span>
-										</span>
+										</Link>
 										<StatusBadge tone={alert.level === "out" ? "danger" : "warning"}>
 											{alert.level === "out"
 												? "Rupture"

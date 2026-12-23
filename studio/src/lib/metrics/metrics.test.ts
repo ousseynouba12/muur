@@ -165,16 +165,22 @@ describe("outstandingAmount", () => {
 });
 
 describe("stockAlerts", () => {
-	const variant = (id: string, available: number | null, extra: Record<string, unknown> = {}) => ({
+	// Available per stock line of the channel's warehouses (physical − allocated − reserved):
+	// the rule of Catalogue → Stocks, not Saleor's capped `quantityAvailable`.
+	const variant = (id: string, quantity: number, allocated = 0, extra: Record<string, unknown> = {}) => ({
 		id,
 		name: `V${id}`,
 		sku: `SKU-${id}`,
 		trackInventory: true,
 		preorder: null,
-		quantityAvailable: available,
 		product: { id: "p", name: `Produit ${id}` },
 		stocks: [
-			{ warehouse: { id: "w-sn", name: "Dakar" }, quantity: 5, quantityAllocated: 3, quantityReserved: 0 },
+			{
+				warehouse: { id: "w-sn", name: "Dakar" },
+				quantity,
+				quantityAllocated: allocated,
+				quantityReserved: 0,
+			},
 			{
 				warehouse: { id: "w-other", name: "Autre canal" },
 				quantity: 50,
@@ -185,27 +191,25 @@ describe("stockAlerts", () => {
 		...extra,
 	});
 
-	it("classifies by Saleor's available quantity, excluding untracked and pre-order variants", () => {
+	it("classifies by channel availability, excluding untracked and pre-order variants", () => {
 		const result = stockAlerts(
 			[
-				variant("1", 0),
+				variant("1", 3, 3),
 				variant("2", 2),
-				variant("3", 3),
+				variant("3", 5, 2),
 				variant("4", 4),
-				variant("5", 0, { trackInventory: false }),
-				variant("6", 0, { preorder: { globalThreshold: 10 } }),
-				variant("7", null),
+				variant("5", 0, 0, { trackInventory: false }),
+				variant("6", 0, 0, { preorder: { globalThreshold: 10 } }),
 			],
 			{ threshold: 3, channelWarehouseIds: new Set(["w-sn"]) },
 		);
-		expect(result).toMatchObject({ out: 1, low: 2, tracked: 5, unknown: 1 });
+		expect(result).toMatchObject({ out: 1, low: 2, tracked: 4 });
 		expect(result.alerts.map((alert) => [alert.variantId, alert.level, alert.available])).toEqual([
 			["1", "out", 0],
 			["2", "low", 2],
 			["3", "low", 3],
 		]);
-		// Only the channel's warehouses, with physical, allocated and reserved quantities.
-		expect(result.alerts[0]?.warehouses).toEqual([{ name: "Dakar", quantity: 5, allocated: 3, reserved: 0 }]);
+		expect(result.alerts[0]!.warehouses).toEqual([{ name: "Dakar", quantity: 3, allocated: 3, reserved: 0 }]);
 	});
 });
 
