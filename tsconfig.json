@@ -38,7 +38,9 @@
 		".next/types/**/*.ts",
 		"*.ts",
 		"__tests__/**/*",
-		".next/dev/types/**/*.ts"
+		".next/dev/types/**/*.ts",
+		".next-studio-test/types/**/*.ts",
+		".next-studio-test/dev/types/**/*.ts"
 	],
 	"exclude": ["node_modules"]
 }

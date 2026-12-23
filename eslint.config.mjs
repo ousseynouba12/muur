@@ -87,7 +87,7 @@ const config = [
 	...nextVitals,
 	{
 		// studio/ is a separate workspace app with its own ESLint config (studio/eslint.config.mjs).
-		ignores: [".next/**", "out/**", "build/**", "next-env.d.ts", "studio/**"],
+		ignores: [".next/**", ".next-studio-test/**", "out/**", "build/**", "next-env.d.ts", "studio/**"],
 	},
 	{
 		files: ["src/**/*.{ts,tsx}"],

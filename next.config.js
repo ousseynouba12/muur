@@ -115,6 +115,10 @@ const config = {
 	},
 	typedRoutes: false,
 
+	// Opt-in separate build folder, so a second local instance (e.g. the `studio-test`
+	// channel preview, `pnpm dev:studio-test`) can run next to `pnpm dev`. Unset: `.next`.
+	...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
+
 	// Used in the Dockerfile
 	output:
 		process.env.NEXT_OUTPUT === "standalone"

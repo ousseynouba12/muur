@@ -7,6 +7,7 @@
 	"scripts": {
 		"dev": "next dev",
 		"dev:webpack": "next dev --webpack",
+		"dev:studio-test": "NEXT_DIST_DIR=.next-studio-test NEXT_PUBLIC_DEFAULT_CHANNEL=studio-test STOREFRONT_CHANNELS=studio-test NEXT_PUBLIC_STOREFRONT_URL=http://localhost:3002 next dev --port 3002",
 		"build": "next build",
 		"build:check": "node scripts/check-route-symbols.mjs",
 		"start": "next start",
