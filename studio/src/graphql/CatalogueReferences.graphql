@@ -1,0 +1,73 @@
+# What would silently disappear with a category or collection: Saleor deletes the menu items
+# linking to it and the content-page attribute values referencing it (homepage merchandising).
+# Studio refuses the deletion while any remain. Menus: all of them. Pages: every page the
+# account can read — unpublished pages only with MANAGE_PAGES (see CatalogueReferenceModels).
+
+query CatalogueMenuReferences {
+	menus(first: 50) {
+		edges {
+			node {
+				name
+				items {
+					...StudioMenuItemRefs
+					children {
+						...StudioMenuItemRefs
+						children {
+							...StudioMenuItemRefs
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+fragment StudioMenuItemRefs on MenuItem {
+	name
+	category {
+		id
+	}
+	collection {
+		id
+	}
+}
+
+query CataloguePageReferences($after: String) {
+	pages(first: 100, after: $after) {
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				title
+				isPublished
+				attributes {
+					attribute {
+						name
+						inputType
+						entityType
+					}
+					values {
+						reference
+					}
+				}
+			}
+		}
+	}
+}
+
+# Content-page models able to reference a category or a collection (REFERENCE attributes of
+# page types). Readable without MANAGE_PAGES: when such a model exists and the account cannot
+# read unpublished pages, a reference could be hidden, so Studio refuses the deletion.
+query CatalogueReferenceModels {
+	attributes(first: 100, filter: { type: PAGE_TYPE }) {
+		edges {
+			node {
+				name
+				inputType
+				entityType
+			}
+		}
+	}
+}

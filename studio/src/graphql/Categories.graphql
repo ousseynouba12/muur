@@ -1,0 +1,181 @@
+# Catalogue → Catégories (staff token, MANAGE_PRODUCTS). Categories are global Saleor
+# entities: no channel argument. `products.totalCount` counts every product of the category
+# AND of its subcategories, in every channel, drafts included (Saleor's own definition).
+
+query CategoriesTree($after: String) {
+	categories(first: 100, after: $after) {
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				id
+				name
+				slug
+				level
+				parent {
+					id
+				}
+				backgroundImage(size: 128, format: WEBP) {
+					url
+					alt
+				}
+				products(first: 1) {
+					totalCount
+				}
+			}
+		}
+	}
+}
+
+query CategoryDetail($id: ID!) {
+	category(id: $id) {
+		id
+		name
+		slug
+		level
+		description
+		updatedAt
+		parent {
+			id
+		}
+		backgroundImage(size: 512, format: WEBP) {
+			url
+			alt
+		}
+		products(first: 1) {
+			totalCount
+		}
+		children(first: 100) {
+			totalCount
+			edges {
+				node {
+					id
+					name
+					products(first: 1) {
+						totalCount
+					}
+				}
+			}
+		}
+	}
+}
+
+# Products of the category and of its subcategories; the caller keeps the direct ones
+# (`category.id`). Saleor has no "direct products only" filter.
+query CategoryProducts($id: ID!, $after: String) {
+	category(id: $id) {
+		products(first: 100, after: $after, sortBy: { field: NAME, direction: ASC }) {
+			pageInfo {
+				hasNextPage
+				endCursor
+			}
+			edges {
+				node {
+					...StudioProductRow
+				}
+			}
+		}
+	}
+}
+
+# No slug sent: Saleor generates a unique one from the name (suffix -2, -3… when taken).
+mutation StudioCategoryCreate(
+	$name: String!
+	$description: JSONString
+	$parent: ID
+	$image: Upload
+	$imageAlt: String
+) {
+	categoryCreate(
+		parent: $parent
+		input: { name: $name, description: $description, backgroundImage: $image, backgroundImageAlt: $imageAlt }
+	) {
+		category {
+			id
+			slug
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Name and description only: the parent cannot change (Saleor has no move operation) and the
+# slug is kept so storefront links do not break.
+mutation StudioCategoryUpdate($id: ID!, $input: CategoryInput!) {
+	categoryUpdate(id: $id, input: $input) {
+		category {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioCategoryImageSet($id: ID!, $image: Upload!, $alt: String) {
+	categoryUpdate(id: $id, input: { backgroundImage: $image, backgroundImageAlt: $alt }) {
+		category {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# `backgroundImage` sent as null makes Saleor delete the file and its thumbnails. Through a
+# variable: Saleor's GraphQL parser rejects a literal `null`.
+mutation StudioCategoryImageRemove($id: ID!, $none: Upload) {
+	categoryUpdate(id: $id, input: { backgroundImage: $none }) {
+		category {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Saleor deletes the whole subtree and unpublishes its products everywhere: Studio calls this
+# only after checking, immediately before, that the category is empty and unreferenced.
+mutation StudioCategoryDelete($id: ID!) {
+	categoryDelete(id: $id) {
+		category {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Moving a product to another category: only the category changes (same product, variants,
+# stock, prices, photos and collections).
+mutation StudioProductSetCategory($id: ID!, $category: ID!) {
+	productUpdate(id: $id, input: { category: $category }) {
+		product {
+			id
+			category {
+				id
+			}
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}

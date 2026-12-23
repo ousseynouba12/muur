@@ -51,7 +51,19 @@ export type AuditEvent =
 	| "catalogue.variant.deleted"
 	| "catalogue.media.changed"
 	| "catalogue.action.rejected"
-	| "catalogue.action.failed";
+	| "catalogue.action.failed"
+	| "catalogue.category.created"
+	| "catalogue.category.updated"
+	| "catalogue.category.deleted"
+	| "catalogue.category.products_moved"
+	| "catalogue.collection.created"
+	| "catalogue.collection.updated"
+	| "catalogue.collection.published"
+	| "catalogue.collection.unpublished"
+	| "catalogue.collection.deleted"
+	| "catalogue.collection.products_changed"
+	| "catalogue.collection.reordered"
+	| "catalogue.collection.sync_failed";
 
 export function audit(event: AuditEvent, fields: Record<string, unknown> = {}): void {
 	console.info(

@@ -11,6 +11,9 @@ const STOREFRONT_ALLOWLIST = [
 	"lib/fonts",
 	"lib/utils",
 	"lib/merchant-settings/settlement",
+	// Pure content configuration (no data layer): the homepage merchandising the storefront
+	// renders, read to protect collections it names from deletion.
+	"lib/content/defaults",
 	"config/payment-brand-assets",
 ];
 

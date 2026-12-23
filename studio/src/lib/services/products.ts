@@ -11,6 +11,7 @@ import {
 	type AttributeInputTypeEnum,
 	type StudioAttributeFragment,
 	type StudioProductFragment,
+	type StudioProductRowFragment,
 } from "@studio/gql/graphql";
 import type { StaffSession } from "@studio/lib/auth/session";
 import { collectPages } from "@studio/lib/metrics/pagination";
@@ -47,7 +48,32 @@ export type ProductRow = {
 	price: { min: number; max: number; currency: string } | null;
 	stock: StockFigures & { outOfStock: boolean };
 	variants: number;
+	/** Listed in the Studio channel at all (products of other channels show « Hors boutique »). */
+	inChannel: boolean;
 };
+
+/**
+ * One product card for Studio's lists, with the store channel's rules (publication, price,
+ * stock). Shared by Produits, a category's products and a collection's products.
+ */
+export function productRowFrom(node: StudioProductRowFragment, channel: StoreChannel): ProductRow | null {
+	const number = productNumberFromId(node.id);
+	if (number === null) return null;
+	const warehouses = new Set(channel.warehouses.map((warehouse) => warehouse.id));
+	const price = priceRange(node.variants, channel.slug);
+	return {
+		id: node.id,
+		number,
+		name: node.name,
+		thumbnail: node.thumbnail ? { url: node.thumbnail.url, alt: node.thumbnail.alt ?? null } : null,
+		category: node.category?.name ?? null,
+		publication: publicationKey(node.channelListings, channel.slug, price !== null),
+		price,
+		stock: productStock(node.variants, warehouses),
+		variants: node.variants?.length ?? 0,
+		inChannel: (node.channelListings ?? []).some((listing) => listing.channel.slug === channel.slug),
+	};
+}
 
 export type ProductsPage = {
 	rows: ProductRow[];
@@ -78,7 +104,6 @@ export async function readProductsList(
 ): Promise<ServiceResult<ProductsPage>> {
 	const channel = await catalogueChannel(session);
 	if (channel.status !== "ok") return channel;
-	const warehouses = new Set(channel.data.warehouses.map((warehouse) => warehouse.id));
 	const result = await session.saleor(ProductsListDocument, {
 		variables: productListVariables(params, channel.data.slug),
 	});
@@ -97,25 +122,8 @@ export async function readProductsList(
 				endCursor: products.pageInfo.endCursor ?? null,
 			},
 			rows: products.edges.flatMap(({ node }) => {
-				const number = productNumberFromId(node.id);
-				if (number === null) return [];
-				return [
-					{
-						id: node.id,
-						number,
-						name: node.name,
-						thumbnail: node.thumbnail ? { url: node.thumbnail.url, alt: node.thumbnail.alt ?? null } : null,
-						category: node.category?.name ?? null,
-						publication: publicationKey(
-							node.channelListings,
-							channel.data.slug,
-							priceRange(node.variants, channel.data.slug) !== null,
-						),
-						price: priceRange(node.variants, channel.data.slug),
-						stock: productStock(node.variants, warehouses),
-						variants: node.variants?.length ?? 0,
-					},
-				];
+				const row = productRowFrom(node, channel.data);
+				return row ? [row] : [];
 			}),
 		},
 	};
