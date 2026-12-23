@@ -20,6 +20,21 @@ export type ListingInvalidationTarget = {
 	collectionSlugs?: string[];
 };
 
+/**
+ * Tag of the cached category navigation (header dropdown, mobile drawer, catalogue pills).
+ * It hides branches without products in the channel, so publishing the first product of a
+ * category (or moving or removing the last one) changes it: product and category events
+ * refresh it along with the listing grids.
+ */
+export const CATEGORY_NAVIGATION_TAG_PARAMS = { slug: "nav" } as const;
+
+function categoryNavigationTag(): ListingTag {
+	return {
+		tag: buildTag(CACHE_PROFILES.categories, CATEGORY_NAVIGATION_TAG_PARAMS),
+		profile: CACHE_PROFILES.categories.cacheProfile,
+	};
+}
+
 function listingTag(profile: CacheProfile, channel: string, slug: string | undefined): ListingTag {
 	return {
 		tag: slug ? buildTag(profile, { slug, channel }) : buildCatchAllTag(profile, channel),
@@ -53,10 +68,11 @@ export function planListingTags(
 			} else {
 				tags.push(listingTag(CACHE_PROFILES.listingCollection, channel, undefined));
 			}
+			tags.push(categoryNavigationTag());
 			return tags;
 		}
 		case "category":
-			return [listingTag(CACHE_PROFILES.listingCategory, channel, parsed.slug)];
+			return [listingTag(CACHE_PROFILES.listingCategory, channel, parsed.slug), categoryNavigationTag()];
 		case "collection":
 			return [listingTag(CACHE_PROFILES.listingCollection, channel, parsed.slug)];
 	}

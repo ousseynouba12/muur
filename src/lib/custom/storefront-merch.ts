@@ -11,6 +11,7 @@ import {
 import { graphqlLanguageCodeVariables } from "@/lib/graphql-locale";
 import { buildSaleorSrcSet } from "@/lib/images";
 import { pickTranslatedName, pickTranslatedSlug } from "@/lib/saleor-translations";
+import { CATEGORY_NAVIGATION_TAG_PARAMS } from "@/lib/listing/invalidate";
 import { CACHE_PROFILES, cachedQuery, liveQuery } from "@/lib/saleor";
 import { buildCategoryTree, type CategoryNode, type FlatCategory } from "@/lib/catalog/category-tree";
 import {
@@ -203,7 +204,7 @@ export async function getCategoryTree(channel: string, localeSlug: string): Prom
 	for (let page = 0; page < CATEGORY_MAX_PAGES; page++) {
 		const data: StorefrontCategoriesQuery = await cachedQuery(StorefrontCategoriesDocument, {
 			profile: CACHE_PROFILES.categories,
-			tag: { slug: "nav" },
+			tag: CATEGORY_NAVIGATION_TAG_PARAMS,
 			variables: { channel, first: CATEGORY_PAGE_SIZE, after, ...graphqlLanguageCodeVariables(localeSlug) },
 		});
 		for (const { node } of data.categories?.edges ?? []) {

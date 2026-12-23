@@ -117,6 +117,10 @@
 		{
 			"path": "src/lib/listing/providers/saleor/constraints.ts",
 			"reason": "« Nouveautés » sorts by CREATED_AT instead of the deprecated DATE (Saleor's last-modification date): stock or search-index updates reordered products between « Afficher plus » pages, and the grid already re-sorts on product.created. Port upstream if fixed there."
+		},
+		{
+			"path": "src/lib/listing/invalidate.ts",
+			"reason": "Product and category webhook events also refresh the cached category navigation (tag category:nav), which hides categories without products: publishing the first product of a category otherwise left the menu stale until the catalog cache expired. Port upstream if fixed there."
 		}
 	]
 }
