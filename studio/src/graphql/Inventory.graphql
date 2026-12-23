@@ -1,0 +1,126 @@
+# Catalogue → Stocks (staff token, MANAGE_PRODUCTS). Saleor is the only stock record: Studio
+# reads stock lines (quantity, allocations, checkout reservations per warehouse) and writes
+# quantities; it keeps no count of its own.
+
+fragment StudioInventoryVariant on ProductVariant {
+	id
+	name
+	sku
+	trackInventory
+	preorder {
+		globalThreshold
+	}
+	attributes(variantSelection: VARIANT_SELECTION) {
+		attribute {
+			name
+		}
+		values {
+			name
+		}
+	}
+	product {
+		id
+		name
+		thumbnail(size: 128, format: WEBP) {
+			url
+		}
+		category {
+			id
+		}
+	}
+	stocks {
+		id
+		warehouse {
+			id
+			name
+		}
+		quantity
+		quantityAllocated
+		quantityReserved
+	}
+	# Last manual adjustments (bounded), written in the same Saleor transaction as the stock.
+	history: privateMetafield(key: "murideen.stock.history")
+	# Adjustment sent to Saleor without a confirmed outcome (blocks the variant until checked).
+	pending: privateMetafield(key: "murideen.stock.pending")
+}
+
+# Every variant listed in the store channel (read in full so filters, counters and the
+# history apply one rule to the same rows).
+query InventoryVariants($channel: String!, $after: String) {
+	productVariants(first: 100, after: $after, channel: $channel) {
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				...StudioInventoryVariant
+			}
+		}
+	}
+}
+
+# One variant, read again right before an adjustment.
+query InventoryVariant($id: ID!) {
+	productVariant(id: $id) {
+		...StudioInventoryVariant
+	}
+}
+
+# The variants of one product (bulk replenishment).
+query InventoryProductVariants($id: ID!) {
+	product(id: $id) {
+		id
+		name
+		channelListings {
+			channel {
+				slug
+			}
+		}
+		variants {
+			...StudioInventoryVariant
+		}
+	}
+}
+
+# Stock quantity (absolute: Saleor has no increment) and the adjustment history written in ONE
+# Saleor transaction (productVariantBulkUpdate saves variants and stocks atomically), so a
+# history entry exists exactly when its stock change was committed.
+mutation StudioStockWrite(
+	$product: ID!
+	$variants: [ProductVariantBulkUpdateInput!]!
+	$errorPolicy: ErrorPolicyEnum
+) {
+	productVariantBulkUpdate(product: $product, variants: $variants, errorPolicy: $errorPolicy) {
+		count
+		results {
+			productVariant {
+				id
+			}
+			errors {
+				field
+				code
+				message
+				path
+			}
+		}
+		errors {
+			field
+			code
+			message
+			path
+		}
+	}
+}
+
+# Shop-wide low-stock threshold, kept with the other MURIDEEN settings in the Studio channel's
+# public metadata (writing channel metadata requires MANAGE_CHANNELS).
+mutation StudioLowStockThresholdUpdate($channel: ID!, $value: String!) {
+	updateMetadata(id: $channel, input: [{ key: "murideen.stock.low_threshold", value: $value }]) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}

@@ -32,6 +32,7 @@ export const capabilityLabels = {
 	"catalogue.manage": "Catalogue",
 	"catalogue.delete": "Catalogue — suppression de produits",
 	"inventory.manage": "Inventaire",
+	"inventory.settings": "Stocks — seuil d'alerte",
 	"customers.view": "Clients — consultation",
 	"customers.edit": "Clients — coordonnées",
 	"vitrine.manage": "Ma vitrine",

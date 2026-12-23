@@ -85,18 +85,28 @@ export function variantStock(
 }
 
 export function productStock(
-	variants: readonly { stocks?: readonly StockLineInput[] | null }[] | null | undefined,
+	variants:
+		| readonly { trackInventory?: boolean | null; stocks?: readonly StockLineInput[] | null }[]
+		| null
+		| undefined,
 	warehouseIds: ReadonlySet<string>,
-): StockFigures & { outOfStock: boolean } {
+): StockFigures & { outOfStock: boolean; untracked: number } {
 	const total = { ...ZERO };
+	let untracked = 0;
 	for (const variant of variants ?? []) {
+		// Saleor does not limit an untracked variant: its stock lines are not a sales limit, so
+		// they are neither added up nor allowed to make the product look out of stock.
+		if (variant.trackInventory === false) {
+			untracked++;
+			continue;
+		}
 		const figures = variantStock(variant.stocks, warehouseIds);
 		total.physical += figures.physical;
 		total.allocated += figures.allocated;
 		total.reserved += figures.reserved;
 		total.available += figures.available;
 	}
-	return { ...total, outOfStock: total.available <= 0 };
+	return { ...total, outOfStock: untracked === 0 && total.available <= 0, untracked };
 }
 
 /* ------------------------------------------------------------------------ price */

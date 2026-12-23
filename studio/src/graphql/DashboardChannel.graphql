@@ -20,5 +20,7 @@ query DashboardChannel($slug: String!) {
 				"murideen.settlement.orange_money.holder"
 			]
 		)
+		# Shop-wide low-stock threshold (Catalogue → Stocks); default when absent.
+		lowStock: metafield(key: "murideen.stock.low_threshold")
 	}
 }

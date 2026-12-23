@@ -23,7 +23,6 @@ export type StudioEnv = {
 	 * Low-stock threshold: a variant is "stock bas" when Saleor's available quantity is at or
 	 * below it (confirmed default 3).
 	 */
-	lowStockThreshold: number;
 	/**
 	 * Refund recording is enabled only once the channel's User emails plugin has the French
 	 * "Remboursement enregistré" template: recording a refund makes Saleor send its refund
@@ -119,18 +118,12 @@ export function parseStudioEnv(source: Record<string, string | undefined>): Stud
 		throw new StudioConfigError("STUDIO_SESSION_SECRET must be set (at least 32 random characters).");
 	}
 
-	const threshold = Number(source.STUDIO_LOW_STOCK_THRESHOLD ?? 3);
-	if (!Number.isInteger(threshold) || threshold < 0 || threshold > 1000) {
-		throw new StudioConfigError("STUDIO_LOW_STOCK_THRESHOLD must be an integer between 0 and 1000.");
-	}
-
 	const refundsFlag = source.STUDIO_REFUNDS_ENABLED?.trim().toLowerCase() ?? "false";
 	if (refundsFlag !== "true" && refundsFlag !== "false" && refundsFlag !== "") {
 		throw new StudioConfigError("STUDIO_REFUNDS_ENABLED must be true or false.");
 	}
 
 	return {
-		lowStockThreshold: threshold,
 		refundsEnabled: refundsFlag === "true",
 		timeZone: "Africa/Dakar",
 		saleorApiUrl: url.toString(),

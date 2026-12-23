@@ -63,7 +63,14 @@ export type AuditEvent =
 	| "catalogue.collection.deleted"
 	| "catalogue.collection.products_changed"
 	| "catalogue.collection.reordered"
-	| "catalogue.collection.sync_failed";
+	| "catalogue.collection.sync_failed"
+	| "inventory.stock.adjusted"
+	| "inventory.stock.restocked"
+	| "inventory.stock.uncertain"
+	| "inventory.stock.reconciled"
+	| "inventory.threshold.updated"
+	| "inventory.action.rejected"
+	| "inventory.action.failed";
 
 export function audit(event: AuditEvent, fields: Record<string, unknown> = {}): void {
 	console.info(

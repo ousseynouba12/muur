@@ -50,6 +50,9 @@ export const CAPABILITIES = {
 	// with MANAGE_ORDERS: without it, Studio cannot prove the product was never ordered.
 	"catalogue.delete": { permissions: ["MANAGE_PRODUCTS", "MANAGE_ORDERS"] },
 	"inventory.manage": { permissions: ["MANAGE_PRODUCTS"] },
+	// The shop-wide low-stock threshold lives in the Studio channel's metadata, which Saleor
+	// lets only MANAGE_CHANNELS write.
+	"inventory.settings": { permissions: ["MANAGE_PRODUCTS", "MANAGE_CHANNELS"] },
 	"customers.view": { permissions: ["MANAGE_USERS"] },
 	"customers.edit": { permissions: ["MANAGE_USERS"] },
 	"vitrine.manage": { permissions: ["MANAGE_PAGES"] },

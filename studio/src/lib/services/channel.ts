@@ -8,6 +8,7 @@ import {
 	parseMerchantSettlementMetadata,
 	type MerchantSettlementSettings,
 } from "@/lib/merchant-settings/settlement";
+import { parseThreshold } from "@studio/lib/inventory/rules";
 import { MESSAGES, unavailable, type ServiceResult } from "./result";
 
 export type StoreChannel = {
@@ -17,6 +18,8 @@ export type StoreChannel = {
 	warehouses: { id: string; name: string }[];
 	/** Merchant settlement settings (public channel metadata); invalid numbers read as disabled. */
 	settlement: MerchantSettlementSettings;
+	/** Shop-wide low-stock threshold (public channel metadata); 5 when absent or invalid. */
+	lowStockThreshold: number;
 };
 
 /** The store channel Studio operates on (once per request). */
@@ -36,6 +39,7 @@ export const readStoreChannel = cache(async (session: StaffSession): Promise<Ser
 			currency: channel.currencyCode,
 			warehouses: (channel.warehouses ?? []).map((warehouse) => ({ id: warehouse.id, name: warehouse.name })),
 			settlement: parseMerchantSettlementMetadata(channel.settlement),
+			lowStockThreshold: parseThreshold(channel.lowStock),
 		},
 	};
 });
