@@ -1,0 +1,202 @@
+# Catalogue → Collections (staff token, MANAGE_PRODUCTS). A collection is global; its
+# publication is per channel (`channelListings`). Studio only ever writes the listing of the
+# Studio channel.
+
+query CollectionsList($after: String) {
+	collections(first: 100, after: $after, sortBy: { field: NAME, direction: ASC }) {
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				id
+				name
+				slug
+				backgroundImage(size: 128, format: WEBP) {
+					url
+					alt
+				}
+				channelListings {
+					channel {
+						id
+						slug
+					}
+					isPublished
+					publishedAt
+				}
+				products(first: 1) {
+					totalCount
+				}
+			}
+		}
+	}
+}
+
+query CollectionDetail($id: ID!) {
+	collection(id: $id) {
+		id
+		name
+		slug
+		description
+		backgroundImage(size: 512, format: WEBP) {
+			url
+			alt
+		}
+		channelListings {
+			channel {
+				id
+				slug
+			}
+			isPublished
+			publishedAt
+		}
+	}
+}
+
+# Saleor's native collection order (`sort_order`), the default order of the storefront's
+# collection page.
+query CollectionProducts($id: ID!, $after: String) {
+	collection(id: $id) {
+		products(first: 100, after: $after, sortBy: { field: COLLECTION, direction: ASC }) {
+			pageInfo {
+				hasNextPage
+				endCursor
+			}
+			edges {
+				node {
+					...StudioProductRow
+				}
+			}
+		}
+	}
+}
+
+# Products the merchant can add (all channels; the status column says where they are).
+query CollectionProductSearch($search: String, $first: Int!) {
+	products(first: $first, search: $search, sortBy: { field: NAME, direction: ASC }) {
+		edges {
+			node {
+				...StudioProductRow
+			}
+		}
+	}
+}
+
+# No slug and no channel listing: Saleor generates a unique slug; the collection is a draft
+# everywhere until it is published.
+mutation StudioCollectionCreate($name: String!, $description: JSONString, $image: Upload, $imageAlt: String) {
+	collectionCreate(
+		input: { name: $name, description: $description, backgroundImage: $image, backgroundImageAlt: $imageAlt }
+	) {
+		collection {
+			id
+			slug
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioCollectionUpdate($id: ID!, $input: CollectionInput!) {
+	collectionUpdate(id: $id, input: $input) {
+		collection {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioCollectionImageSet($id: ID!, $image: Upload!, $alt: String) {
+	collectionUpdate(id: $id, input: { backgroundImage: $image, backgroundImageAlt: $alt }) {
+		collection {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioCollectionImageRemove($id: ID!, $none: Upload) {
+	collectionUpdate(id: $id, input: { backgroundImage: $none }) {
+		collection {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Saleor emits no webhook for publication or reordering. An update with no field changes
+# nothing in the collection but makes Saleor emit COLLECTION_UPDATED, so the storefront
+# refreshes its cache (documented workaround, docs/murideen/PRODUCTION.md).
+mutation StudioCollectionNotify($id: ID!) {
+	collectionUpdate(id: $id, input: {}) {
+		collection {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Only the Studio channel's listing; other channels are never sent.
+mutation StudioCollectionPublication($id: ID!, $channel: ID!, $published: Boolean!) {
+	collectionChannelListingUpdate(
+		id: $id
+		input: { addChannels: [{ channelId: $channel, isPublished: $published }] }
+	) {
+		collection {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioCollectionDelete($id: ID!) {
+	collectionDelete(id: $id) {
+		collection {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Relative moves (Saleor's own semantics): `sortOrder: -1` moves one place up, `1` one place
+# down, `0` changes nothing but gives Saleor's positions to products added without one.
+mutation StudioCollectionReorder($id: ID!, $moves: [MoveProductInput!]!) {
+	collectionReorderProducts(collectionId: $id, moves: $moves) {
+		collection {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
