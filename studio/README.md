@@ -50,19 +50,18 @@ Without `STUDIO_IT_ACCOUNTS` the test is skipped.
 
 See `.env.example`. There are no `NEXT_PUBLIC_*` variables: nothing reaches the browser.
 
-| Variable                     | Purpose                                                                                                                |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `SALEOR_API_URL`             | Saleor GraphQL endpoint. HTTPS is required in production, except for a loopback host.                                  |
-| `STUDIO_CHANNEL`             | Slug of the store channel Studio manages. Staff restricted to other channels are refused.                              |
-| `STUDIO_OWNER_USER_IDS`      | Saleor user IDs of the owners. Only they will be able to change settlement numbers.                                    |
-| `STUDIO_PAYMENT_GROUP_IDS`   | Permission group IDs allowed, besides owners, to confirm payments and cancel orders.                                   |
-| `STUDIO_SESSION_MAX_HOURS`   | Absolute session length in hours. Default 12, maximum 24.                                                              |
-| `STUDIO_STOREFRONT_URL`      | Public storefront URL for « Voir ma boutique ». The link is hidden when unset.                                         |
-| `STUDIO_COMPONENT_GALLERY`   | `true` enables the internal component gallery at `/composants`, for owners only. Default and production: `false`.      |
-| `STUDIO_PUBLIC_URL`          | Studio's public address. `https://` gives Secure + `__Host-` cookies; plain `http` is allowed only on localhost.       |
-| `STUDIO_SESSION_SECRET`      | Required. HMAC key for the recent-authentication proof: at least 32 random characters, unique per environment.         |
-| `STUDIO_LOW_STOCK_THRESHOLD` | Low-stock threshold for the overview (available units). Confirmed default 3, integer 0–1000. See « Overview metrics ». |
-| `STUDIO_REFUNDS_ENABLED`     | `true` enables refund recording. Keep `false` until the French refund e-mail template is installed on the channel.     |
+| Variable                   | Purpose                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `SALEOR_API_URL`           | Saleor GraphQL endpoint. HTTPS is required in production, except for a loopback host.                              |
+| `STUDIO_CHANNEL`           | Slug of the store channel Studio manages. Staff restricted to other channels are refused.                          |
+| `STUDIO_OWNER_USER_IDS`    | Saleor user IDs of the owners. Only they will be able to change settlement numbers.                                |
+| `STUDIO_PAYMENT_GROUP_IDS` | Permission group IDs allowed, besides owners, to confirm payments and cancel orders.                               |
+| `STUDIO_SESSION_MAX_HOURS` | Absolute session length in hours. Default 12, maximum 24.                                                          |
+| `STUDIO_STOREFRONT_URL`    | Public storefront URL for « Voir ma boutique ». The link is hidden when unset.                                     |
+| `STUDIO_COMPONENT_GALLERY` | `true` enables the internal component gallery at `/composants`, for owners only. Default and production: `false`.  |
+| `STUDIO_PUBLIC_URL`        | Studio's public address. `https://` gives Secure + `__Host-` cookies; plain `http` is allowed only on localhost.   |
+| `STUDIO_SESSION_SECRET`    | Required. HMAC key for the recent-authentication proof: at least 32 random characters, unique per environment.     |
+| `STUDIO_REFUNDS_ENABLED`   | `true` enables refund recording. Keep `false` until the French refund e-mail template is installed on the channel. |
 
 ## Structure
 
@@ -223,12 +222,11 @@ fails, is refused, or would need more than 20 pages of 100 records, the card sho
 | Encaissé en <mois>      | `finance.view` (owners, payments group) | Sum of successful charges minus refunds **dated** from the 1st of the month 00:00 Africa/Dakar to now, in the channel currency. Transaction events follow Saleor's own rules: events with a PSP reference count once per reference (latest success, unless a newer failure); chargebacks subtract from received; refund reversals subtract from refunded; legacy `Payment` captures and refunds are included. Other currencies are excluded and counted in the hint. |
 | En attente de règlement | `finance.view`                          | Sum of what is still owed (`-totalBalance`, which accounts for granted refunds) on orders with charge status `NONE` or `PARTIAL`, status unconfirmed, unfulfilled, partially fulfilled, fulfilled or partially returned. Cancelled, expired, returned and draft orders are excluded.                                                                                                                                                                                 |
 | À préparer              | `orders.view`                           | Count of orders charged in full (`FULL` or `OVERCHARGED`) whose status is unconfirmed, unfulfilled or partially fulfilled.                                                                                                                                                                                                                                                                                                                                           |
-| Alertes de stock        | `inventory.manage`                      | Variants of the channel with `trackInventory` and not in pre-order, classified by Saleor's `quantityAvailable(channel)` (stock minus allocations and reservations in the channel's warehouses): ≤ 0 → rupture, ≤ threshold → stock bas.                                                                                                                                                                                                                              |
+| Alertes de stock        | `inventory.manage`                      | Variants of the channel with `trackInventory` and not in pre-order, classified with the Stocks rules (Phase 5C): available = physical − allocated − reserved per stock line of the channel's warehouses, ≤ 0 → rupture, ≤ threshold → stock faible.                                                                                                                                                                                                                  |
 | Commandes récentes      | `orders.view`                           | Six latest orders of the channel. Amounts only with `finance.view`. Payment status and fulfilment status are shown separately.                                                                                                                                                                                                                                                                                                                                       |
 
-**Stock threshold.** 3 available units per variant is the confirmed default (2026-12-03), still
-configurable with `STUDIO_LOW_STOCK_THRESHOLD`. Merchant-side configuration (for example per
-product) will be considered in the Stocks phase.
+**Stock threshold.** Since Phase 5C the shop-wide threshold is set in Catalogue → Stocks and
+saved in Saleor (default 5); `STUDIO_LOW_STOCK_THRESHOLD` is no longer read. See « Stocks ».
 
 **Cancelled orders.** An unpaid cancelled or expired order reads « Aucun règlement ». For staff
 who see amounts, a cancelled order that still holds money reads « Remboursement à faire », and one
@@ -546,6 +544,88 @@ beyond that the page says the data is too large. Products added to a collection 
 Saleor Dashboard have no position until Studio's next reorder or addition. Locks are per
 Studio process (see "Concurrency across instances"). The Saleor Dashboard bypasses all of
 Studio's checks.
+
+## Stocks (Phase 5C)
+
+Catalogue → Stocks reads and writes Saleor's stock only (no parallel inventory, no stock
+computed from history). Code: `src/lib/inventory/` (rules, operations),
+`src/lib/services/inventory.ts`, `src/app/(studio)/catalogue/stocks/`; tests in
+`src/lib/inventory/`.
+
+**Figures.** Per variant, in the Studio channel's warehouses only (a warehouse of another channel
+is never added): « Stock physique » = Saleor `quantity`; « Réservés » = `quantityAllocated`
+(orders not shipped) + `quantityReserved` (checkout reservations, off locally); « Disponibles »
+= physical − reserved, per stock line, never below zero. Not Saleor's `quantityAvailable`, which
+is capped by the per-checkout limit (50 locally). The summary cards cover every tracked variant
+of the shop; untracked and pre-order variants have no stock limit: « Stock non suivi »,
+never « En rupture », not counted.
+
+**Status (one rule everywhere — Stocks, Produits, product pages, Vue d'ensemble).** En stock:
+more than the threshold available · Stock faible: 1 to the threshold · En rupture: 0. The
+threshold is shop-wide, default 5, saved in the Studio channel's public metadata
+(`murideen.stock.low_threshold`); editing it needs `inventory.settings` (MANAGE_PRODUCTS +
+MANAGE_CHANNELS, which Saleor requires to write channel metadata). `STUDIO_LOW_STOCK_THRESHOLD`
+is no longer read.
+
+**Adjustments** (« Ajuster » on each variant). Réapprovisionnement (+), Sortie de stock (−),
+Correction d'inventaire (= counted quantity), each with a reason (« Autre » needs a short
+explanation), whole numbers up to 100,000, no no-op, and never below what orders and checkouts
+hold (the dialog explains and points to Commandes; nothing is cancelled or released). The
+preview shows current → resulting physical stock, reserved, available after and the difference;
+the merchant confirms explicitly. With several warehouses the merchant picks one (also for the
+product editor's initial stock); with one, it is used.
+
+**Bulk replenishment** (« Réapprovisionner », from Stocks or a product page): choose a product,
+enter received quantities per variant (0 = untouched), see the total, pick a reason, review and
+confirm. Quantities are added to the stock read just before writing, in one
+`productVariantBulkUpdate` with `REJECT_FAILED_ROWS`: each variant succeeds or fails alone;
+failures are named; a retry (same operation) sends only failed variants and the server skips any
+variant this operation already replenished.
+
+**History** (« Historique des ajustements »). Saleor keeps no stock movement history. Each Studio
+adjustment (and the « Stock initial » of variants created in Studio) is stored in the variant's
+private metadata (`murideen.stock.history`, newest first, 50 per variant, about 15 KB at most)
+**in the same Saleor transaction as the stock** (`productVariantBulkUpdate` saves variant and
+stock atomically). It records product and variant names, warehouse, before → after, type,
+reason, explanation, staff, time and an operation id. Order-related changes made by Saleor
+(allocations, shipments, cancellations) are not listed; the page says so. The history is never
+used to compute stock. Every adjustment is also an `inventory.*` audit log line.
+
+**Concurrency and uncertain outcomes — what is guaranteed.**
+
+- Saleor has no stock increment and no conditional write: every write sets an absolute
+  quantity. Studio re-reads the variant right before writing, inside a per-variant lock
+  (bulk: all its variants, fixed order), and refuses to write when the stock the merchant saw
+  has changed (new values shown, to confirm again).
+- The lock is per Studio process. Between Studio's read and Saleor's write (milliseconds), a
+  fulfilment, a Dashboard edit or another Studio instance can still change the quantity; the
+  absolute write would then overwrite that change. Studio does not claim more: run one Studio
+  instance, and avoid editing stock in the Dashboard at the same time.
+- Allocations (orders) do not change `quantity` and are never written by Studio.
+- **Unknown outcomes are never retried.** Before writing, Studio stores an « outcome unknown »
+  marker in the variant's private metadata (`murideen.stock.pending`) and confirms it; the stock
+  write clears it in the same transaction as the stock and history. If Saleor's answer is lost,
+  Studio looks for the operation id: present → applied, reported as done; absent → nothing is
+  concluded (Saleor sets no request time limit: uvicorn, no statement timeout, so the request may
+  still commit). The marker stays, the variant shows « À vérifier », and every adjustment of it —
+  same or new operation, bulk replenishment, another Studio process, after a restart — is
+  refused until the merchant has checked the real stock and confirmed it in the dialog (« J'ai
+  vérifié le stock réel »), accepted only 60 s after the attempt. Confirming writes nothing to
+  the stock; the merchant then corrects it if needed. A request committing even later changes
+  the stock, so the next adjustment's stale check catches it, and its history entry appears.
+- A double submission with the same operation id is applied once.
+
+**Orders (native Saleor lifecycle, verified).** Order creation allocates (physical unchanged,
+available down); payment confirmation changes no stock; partial and full fulfilment decrease
+physical stock and release the allocation; cancellation releases the allocation; a refund alone
+restocks nothing. A returned item is put back with Réapprovisionnement → « Retour en stock »
+(explicit, recorded, protected by its operation id); there is no returns module.
+
+**Storefront.** Studio writes emit `PRODUCT_VARIANT_UPDATED` / stock events; orders taking a
+size's last unit (or a cancellation freeing it) emit `PRODUCT_VARIANT_OUT_OF_STOCK` /
+`BACK_IN_STOCK`. The preview webhook (port 3002) carries all of them; product pages refresh in
+seconds. Product cards carry no stock state and Saleor lists sold-out products, so grids do not
+change when a product sells out. Checkout always reads live stock (`INSUFFICIENT_STOCK`).
 
 ## Previewing the `studio-test` channel on the storefront
 

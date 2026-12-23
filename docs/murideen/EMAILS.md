@@ -311,6 +311,12 @@ external URL other than links; cards, numbers, button text and colours intact; f
   `murideen.notifications.payment_confirmation` just before that payment, so the webhook above
   skips (`already_triggered`) and the customer receives exactly one e-mail. Verified on the
   isolated test channel: 4 fully paid orders → 4 webhook deliveries (2xx) → 4 e-mails.
+- **Payment paths verified again (Phase 5C, `studio-test`, Mailpit):** Studio settlement → 1
+  « Paiement confirmé »; `orderMarkAsPaid` → 1; `transactionCreate` with `amountCharged` → 1;
+  `transactionEventReport(CHARGE_SUCCESS)` without Studio's claim → **2** (Saleor's native e-mail
+  plus the webhook's, which runs before Saleor records its « e-mail sent » event). The duplicates
+  seen during the Phase 5C stock tests came from that last path (test script, not Studio).
+  Recording a payment never changes stock.
 - **Refund e-mail (new, pending your approval for the real channel):** recording a refund makes
   Saleor send `order_refund_confirmation`. On `default-channel` that field is `DEFAULT`, i.e.
   Saleor's built-in English template. A French text-only template

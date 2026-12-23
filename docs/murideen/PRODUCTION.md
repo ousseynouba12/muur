@@ -25,8 +25,11 @@ environment files in production.
   - **cache App:** permissions for the events it listens to: `MANAGE_PRODUCTS` (product,
     variant, stock and category events — Saleor silently sends none without it) and
     `MANAGE_CHANNELS`. Webhook to `https://<storefront>/api/revalidate` with the catalog
-    events (`PRODUCT_*`, `PRODUCT_VARIANT_*`, `PRODUCT_VARIANT_STOCK_UPDATED`, `CATEGORY_*`,
-    `COLLECTION_CREATED`, `COLLECTION_UPDATED`, `COLLECTION_DELETED` with
+    events (`PRODUCT_*`, `PRODUCT_VARIANT_*`, `PRODUCT_VARIANT_STOCK_UPDATED`,
+    `PRODUCT_VARIANT_OUT_OF_STOCK`, `PRODUCT_VARIANT_BACK_IN_STOCK` — emitted when an order
+    takes a size's last unit or a cancellation frees it, so the product page shows it sold out
+    or available again —, `CATEGORY_*`, `COLLECTION_CREATED`, `COLLECTION_UPDATED`,
+    `COLLECTION_DELETED` with
     `collection { slug }`) plus `CHANNEL_METADATA_UPDATED`. No token needs to be stored for it. Its subscription
     query must carry, for every product and variant event,
     `product { slug category { slug ancestors(first: 10) { edges { node { slug } } } } collections { slug } }`:
@@ -121,6 +124,37 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
 
 ## 7. MURIDEEN Studio — orders and settlement
 
+- [ ] **Stocks (Phase 5C).** The low-stock threshold is saved in the Studio channel's public
+      metadata (`murideen.stock.low_threshold`, default 5): changing it needs Saleor's
+      `MANAGE_CHANNELS` (« Canaux ») on the account; others see it read-only. Checkout stock
+      reservations are off locally (`reserveStockDuration*` unset): if they are enabled in
+      production, « Réservés » includes units held in shoppers' checkouts. Manual adjustments
+      are kept, 50 per variant, in each variant's private metadata (written in the same Saleor
+      transaction as the stock); the full trail is also in Studio's audit log (stdout,
+      `inventory.*` events) — keep those logs.
+- [ ] **Stock writes: concurrency limits (Saleor's fixed-quantity mutations).** Saleor has no stock
+      increment and no conditional write: Studio re-reads, checks that the stock the merchant saw
+      is unchanged, then writes an absolute quantity. In the milliseconds between that read and
+      Saleor's write, a fulfilment, a Dashboard edit or another Studio process can change the
+      quantity and be overwritten. Keep Studio to one instance (below) and do not edit stock in
+      the Saleor Dashboard while Studio is in use. An adjustment whose outcome is unknown (lost
+      answer) blocks its variant (« À vérifier ») until the merchant has checked the real stock
+      and confirmed it; it is never retried automatically.
+- [ ] **Audit log retention.** Studio's audit lines (`scope: "studio.audit"`, one JSON line on
+      stdout per event) are the complete trail of stock adjustments (`inventory.*`), payments and
+      refunds (`orders.*`), catalogue changes (`catalogue.*`) and sign-ins. The adjustment history
+      kept in Saleor holds only the last 50 adjustments per variant. Ship stdout to a log store
+      with at least 12 months' retention (longer if your accountant requires it), access
+      restricted to the owner; the lines carry staff ids and operation ids, no passwords, tokens
+      or card data.
+- [ ] **Payment e-mails when payments are not recorded in Studio.** Verified on `studio-test`
+      (Mailpit): Studio's « Enregistrer un règlement » sends exactly one « Paiement confirmé »;
+      Dashboard « Mark as paid » (`orderMarkAsPaid`) one; a Dashboard manual transaction
+      (`transactionCreate` with an amount charged) one. An integration that reports a payment
+      with `transactionEventReport(CHARGE_SUCCESS)` **without** first writing the claim key
+      `murideen.notifications.payment_confirmation` gets two: Saleor sends its own e-mail and
+      the `ORDER_FULLY_PAID` webhook handler sends another before Saleor's « e-mail sent » event
+      exists. Record payments in Studio; any other integration must write the claim first.
 - [ ] **Single instance (approved for launch):** deploy Studio as exactly one server process.
       Its per-order lock and form replay cache are in memory (`studio/README.md`, "Concurrency
       across instances"); Saleor's per-reference de-duplication holds across instances, the rest
