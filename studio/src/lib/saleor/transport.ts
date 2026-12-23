@@ -20,6 +20,11 @@ export type SaleorRequestOptions<TVariables> = {
 	clientIp?: string | null;
 	timeoutMs?: number;
 	fetchImpl?: typeof fetch;
+	/**
+	 * Files sent as a GraphQL multipart request (Saleor's upload format): each entry fills
+	 * the variable it names with the file part. Without it, the request is plain JSON.
+	 */
+	uploads?: Record<string, { file: Blob; filename: string }>;
 };
 
 const AUTH_ERROR_CODES = new Set([
@@ -49,18 +54,46 @@ export async function saleorRequest<TResult, TVariables>(
 	document: TypedDocumentString<TResult, TVariables>,
 	options: SaleorRequestOptions<TVariables>,
 ): Promise<SaleorResult<TResult>> {
-	const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+	const headers: Record<string, string> = { Accept: "application/json" };
 	if (options.token) headers.Authorization = `Bearer ${options.token}`;
 	if (options.clientIp) headers["X-Forwarded-For"] = options.clientIp;
+
+	const query = document.toString();
+	const variables = (options.variables ?? {}) as Record<string, unknown>;
+	let body: string | FormData;
+	const uploads = Object.entries(options.uploads ?? {});
+	if (uploads.length > 0) {
+		// https://github.com/jaydenseric/graphql-multipart-request-spec — the browser-style
+		// boundary is set by fetch itself, so no Content-Type header here.
+		const form = new FormData();
+		form.append(
+			"operations",
+			JSON.stringify({
+				query,
+				variables: { ...variables, ...Object.fromEntries(uploads.map(([name]) => [name, null])) },
+			}),
+		);
+		form.append(
+			"map",
+			JSON.stringify(
+				Object.fromEntries(uploads.map(([name], index) => [String(index), [`variables.${name}`]])),
+			),
+		);
+		uploads.forEach(([, upload], index) => form.append(String(index), upload.file, upload.filename));
+		body = form;
+	} else {
+		headers["Content-Type"] = "application/json";
+		body = JSON.stringify({ query, variables });
+	}
 
 	let response: Response;
 	try {
 		response = await (options.fetchImpl ?? fetch)(options.apiUrl, {
 			method: "POST",
 			headers,
-			body: JSON.stringify({ query: document.toString(), variables: options.variables ?? {} }),
+			body,
 			cache: "no-store",
-			signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+			signal: AbortSignal.timeout(options.timeoutMs ?? (uploads.length > 0 ? 60_000 : 15_000)),
 		});
 	} catch (error) {
 		const timedOut = error instanceof Error && error.name === "TimeoutError";

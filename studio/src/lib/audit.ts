@@ -41,7 +41,17 @@ export type AuditEvent =
 	| "orders.refund.recorded"
 	| "orders.refund.duplicate"
 	| "orders.action.rejected"
-	| "orders.action.failed";
+	| "orders.action.failed"
+	| "catalogue.product.created"
+	| "catalogue.product.updated"
+	| "catalogue.product.published"
+	| "catalogue.product.unpublished"
+	| "catalogue.product.duplicated"
+	| "catalogue.product.deleted"
+	| "catalogue.variant.deleted"
+	| "catalogue.media.changed"
+	| "catalogue.action.rejected"
+	| "catalogue.action.failed";
 
 export function audit(event: AuditEvent, fields: Record<string, unknown> = {}): void {
 	console.info(

@@ -46,6 +46,9 @@ export const CAPABILITIES = {
 	// Collected and outstanding amounts (financial figures): payments role only.
 	"finance.view": { permissions: ["MANAGE_ORDERS"], role: "payments" },
 	"catalogue.manage": { permissions: ["MANAGE_PRODUCTS"] },
+	// Deleting a product first checks the order history for it, which Saleor reads only
+	// with MANAGE_ORDERS: without it, Studio cannot prove the product was never ordered.
+	"catalogue.delete": { permissions: ["MANAGE_PRODUCTS", "MANAGE_ORDERS"] },
 	"inventory.manage": { permissions: ["MANAGE_PRODUCTS"] },
 	"customers.view": { permissions: ["MANAGE_USERS"] },
 	"customers.edit": { permissions: ["MANAGE_USERS"] },

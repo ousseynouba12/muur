@@ -1,0 +1,73 @@
+# Reference data for the product editor and filters: categories (tree), collections and
+# product types with their attributes. Read-only.
+query ProductCategories($after: String) {
+	categories(first: 100, after: $after) {
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				id
+				name
+				level
+				parent {
+					id
+				}
+			}
+		}
+	}
+}
+
+query ProductCollections($after: String) {
+	collections(first: 100, after: $after, sortBy: { field: NAME, direction: ASC }) {
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				id
+				name
+			}
+		}
+	}
+}
+
+query ProductTypes {
+	productTypes(first: 100, filter: { kind: NORMAL }, sortBy: { field: NAME, direction: ASC }) {
+		edges {
+			node {
+				id
+				name
+				productAttributes {
+					...StudioAttribute
+				}
+				assignedVariantAttributes {
+					variantSelection
+					attribute {
+						...StudioAttribute
+					}
+				}
+			}
+		}
+	}
+}
+
+fragment StudioAttribute on Attribute {
+	id
+	name
+	slug
+	inputType
+	valueRequired
+	choices(first: 100) {
+		edges {
+			node {
+				id
+				name
+				slug
+				value
+			}
+		}
+	}
+}

@@ -1,0 +1,91 @@
+# Catalogue → Produits: one page of the store channel's products (staff token,
+# MANAGE_PRODUCTS). With `channel`, Saleor returns only the products listed in that channel
+# and restricts stocks to the channel's warehouses.
+query ProductsList(
+	$channel: String!
+	$first: Int
+	$last: Int
+	$after: String
+	$before: String
+	$filter: ProductFilterInput
+) {
+	products(
+		channel: $channel
+		first: $first
+		last: $last
+		after: $after
+		before: $before
+		filter: $filter
+		sortBy: { field: CREATED_AT, direction: DESC }
+	) {
+		totalCount
+		pageInfo {
+			hasNextPage
+			hasPreviousPage
+			startCursor
+			endCursor
+		}
+		edges {
+			node {
+				...StudioProductRow
+			}
+		}
+	}
+}
+
+fragment StudioProductRow on Product {
+	id
+	name
+	created
+	thumbnail(size: 128, format: WEBP) {
+		url
+		alt
+	}
+	category {
+		id
+		name
+	}
+	channelListings {
+		channel {
+			slug
+		}
+		isPublished
+	}
+	variants {
+		id
+		trackInventory
+		channelListings {
+			channel {
+				slug
+			}
+			price {
+				amount
+				currency
+			}
+		}
+		stocks {
+			warehouse {
+				id
+			}
+			quantity
+			quantityAllocated
+			quantityReserved
+		}
+	}
+}
+
+# Summary counters: the same conditions as the quick views, in one request.
+query ProductsCounts($channel: String!) {
+	all: products(channel: $channel, first: 1) {
+		totalCount
+	}
+	published: products(channel: $channel, first: 1, filter: { isPublished: true }) {
+		totalCount
+	}
+	drafts: products(channel: $channel, first: 1, filter: { isPublished: false }) {
+		totalCount
+	}
+	outOfStock: products(channel: $channel, first: 1, filter: { stockAvailability: OUT_OF_STOCK }) {
+		totalCount
+	}
+}

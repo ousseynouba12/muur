@@ -1,0 +1,199 @@
+# Native Saleor product operations used by Studio (staff token, MANAGE_PRODUCTS). Every
+# call is validated on the Studio server first and preceded by a fresh read of the product.
+
+mutation StudioProductCreate($input: ProductCreateInput!) {
+	productCreate(input: $input) {
+		product {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioProductUpdate($id: ID!, $input: ProductInput!) {
+	productUpdate(id: $id, input: $input) {
+		product {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioProductDelete($id: ID!) {
+	productDelete(id: $id) {
+		product {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioProductChannelListingUpdate($id: ID!, $input: ProductChannelListingUpdateInput!) {
+	productChannelListingUpdate(id: $id, input: $input) {
+		product {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioVariantBulkCreate($product: ID!, $variants: [ProductVariantBulkCreateInput!]!) {
+	productVariantBulkCreate(product: $product, variants: $variants, errorPolicy: REJECT_EVERYTHING) {
+		count
+		results {
+			productVariant {
+				id
+				sku
+			}
+			errors {
+				field
+				code
+				message
+			}
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioVariantBulkUpdate($product: ID!, $variants: [ProductVariantBulkUpdateInput!]!) {
+	productVariantBulkUpdate(product: $product, variants: $variants, errorPolicy: REJECT_EVERYTHING) {
+		count
+		results {
+			errors {
+				field
+				code
+				message
+			}
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioVariantDelete($id: ID!) {
+	productVariantDelete(id: $id) {
+		productVariant {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioCollectionAddProducts($collection: ID!, $products: [ID!]!) {
+	collectionAddProducts(collectionId: $collection, products: $products) {
+		collection {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioCollectionRemoveProducts($collection: ID!, $products: [ID!]!) {
+	collectionRemoveProducts(collectionId: $collection, products: $products) {
+		collection {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Sent as a multipart request (the image travels as a file part, never as a URL to fetch).
+mutation StudioProductMediaCreate($product: ID!, $image: Upload!, $alt: String) {
+	productMediaCreate(input: { product: $product, image: $image, alt: $alt }) {
+		media {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioProductMediaDelete($id: ID!) {
+	productMediaDelete(id: $id) {
+		media {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioProductMediaReorder($product: ID!, $media: [ID!]!) {
+	productMediaReorder(productId: $product, mediaIds: $media) {
+		media {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioVariantMediaAssign($variant: ID!, $media: ID!) {
+	variantMediaAssign(variantId: $variant, mediaId: $media) {
+		media {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioVariantMediaUnassign($variant: ID!, $media: ID!) {
+	variantMediaUnassign(variantId: $variant, mediaId: $media) {
+		media {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}

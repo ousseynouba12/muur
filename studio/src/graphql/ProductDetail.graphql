@@ -1,0 +1,142 @@
+# One product as the editor needs it (staff token, MANAGE_PRODUCTS). Stocks are restricted
+# to the channel's warehouses by the `channel` argument.
+query ProductDetail($id: ID!, $channel: String!) {
+	product(id: $id, channel: $channel) {
+		...StudioProduct
+	}
+}
+
+fragment StudioProduct on Product {
+	id
+	name
+	slug
+	description
+	created
+	updatedAt
+	productType {
+		id
+		name
+	}
+	category {
+		id
+		name
+	}
+	collections {
+		id
+		name
+	}
+	attributes {
+		attribute {
+			id
+			inputType
+		}
+		values {
+			id
+			name
+			slug
+			plainText
+			boolean
+		}
+	}
+	channelListings {
+		channel {
+			id
+			slug
+		}
+		isPublished
+		publishedAt
+		visibleInListings
+		isAvailableForPurchase
+	}
+	media {
+		id
+		url(size: 512, format: WEBP)
+		alt
+		sortOrder
+		type
+	}
+	variants {
+		id
+		name
+		sku
+		trackInventory
+		created
+		attributes(variantSelection: VARIANT_SELECTION) {
+			attribute {
+				id
+			}
+			values {
+				id
+				name
+			}
+		}
+		channelListings {
+			id
+			channel {
+				id
+				slug
+			}
+			price {
+				amount
+				currency
+			}
+		}
+		stocks {
+			id
+			warehouse {
+				id
+				name
+			}
+			quantity
+			quantityAllocated
+			quantityReserved
+		}
+		media {
+			id
+		}
+	}
+}
+
+# SKU uniqueness across the whole Saleor catalogue (every channel).
+query ProductSkuLookup($skus: [String!]) {
+	productVariants(first: 100, filter: { sku: $skus }) {
+		edges {
+			node {
+				id
+				sku
+			}
+		}
+	}
+}
+
+# Orders that mention a SKU (order lines keep the SKU even after a variant is deleted).
+# Needs MANAGE_ORDERS. Saleor's search is broad: callers match `productSku` exactly.
+query ProductOrderLookup($search: String!) {
+	orders(first: 20, search: $search) {
+		edges {
+			node {
+				id
+				lines {
+					productSku
+					variant {
+						id
+					}
+				}
+			}
+		}
+	}
+}
+
+# Deletion check: every variant's allocations in every warehouse (no channel restriction).
+query ProductAllocations($id: ID!) {
+	product(id: $id) {
+		id
+		variants {
+			id
+			sku
+			stocks {
+				quantityAllocated
+			}
+		}
+	}
+}

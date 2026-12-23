@@ -9,13 +9,18 @@ import "server-only";
 const queues = new Map<string, Promise<unknown>>();
 
 export async function withOrderLock<T>(orderId: string, run: () => Promise<T>): Promise<T> {
-	const previous = queues.get(orderId) ?? Promise.resolve();
+	return withLock(orderId, run);
+}
+
+/** Same serialization for any Saleor object (products use their id; ids never collide). */
+export async function withLock<T>(key: string, run: () => Promise<T>): Promise<T> {
+	const previous = queues.get(key) ?? Promise.resolve();
 	const current = previous.catch(() => undefined).then(run);
-	queues.set(orderId, current);
+	queues.set(key, current);
 	try {
 		return await current;
 	} finally {
-		if (queues.get(orderId) === current) queues.delete(orderId);
+		if (queues.get(key) === current) queues.delete(key);
 	}
 }
 
