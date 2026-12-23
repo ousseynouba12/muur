@@ -1,10 +1,11 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import type { ListingPageInfo, ListingPayload, ListingSurface } from "@/lib/catalog/listing-query";
 import type { PlpFacetsPlacement } from "@/lib/storefront/templates";
 import { cn } from "@/lib/utils";
 import { FilterBar, type SortOption } from "./filter-bar";
+import { appendPage, visibleListing, type AppendedPages } from "./listing-pages";
 import { LoadMore } from "./load-more";
 import {
 	extractCategoryOptions,
@@ -45,8 +46,6 @@ function sortOptionsFor(sorts?: readonly string[]): readonly SortOption[] | unde
 	return BAR_SORTS.filter((option) => option === "featured" || allowed.has(option));
 }
 
-type AppendedPage = { products: ProductCardData[]; pageInfo: ListingPageInfo };
-
 /**
  * "Afficher plus" state: appends the next cursor page fetched from the BFF listing
  * route with the current URL filters/sort. Resets whenever the base listing changes.
@@ -66,22 +65,20 @@ function useAppendPages({
 	baseProducts: ProductCardData[];
 	basePageInfo: ListingPageInfo;
 }) {
-	const [appended, setAppended] = useState<AppendedPage | null>(null);
+	// Pages are tied to the base listing they continue (see listing-pages.ts): a new sort or
+	// filter shows its own first page alone, in the very same render — no reset effect.
+	const [appended, setAppended] = useState<AppendedPages<ProductCardData> | null>(null);
 	const [loading, setLoading] = useState(false);
-	const [error, setError] = useState(false);
+	const [errorFor, setErrorFor] = useState<readonly ProductCardData[] | null>(null);
 
-	useEffect(() => {
-		setAppended(null);
-		setError(false);
-	}, [baseProducts]);
-
-	const pageInfo = appended?.pageInfo ?? basePageInfo;
-	const products = appended ? [...baseProducts, ...appended.products] : baseProducts;
+	const { products, pageInfo } = visibleListing(baseProducts, basePageInfo, appended);
+	const error = errorFor === baseProducts;
 
 	const loadMore = useCallback(async () => {
 		if (!pageInfo.hasNextPage || !pageInfo.endCursor || loading) return;
+		const base = baseProducts;
 		setLoading(true);
-		setError(false);
+		setErrorFor(null);
 		try {
 			const params = new URLSearchParams(window.location.search);
 			params.set("surface", surface);
@@ -93,16 +90,14 @@ function useAppendPages({
 			const response = await fetch(`/api/listing?${params.toString()}`);
 			if (!response.ok) throw new Error(String(response.status));
 			const payload = (await response.json()) as ListingPayload;
-			setAppended((prev) => ({
-				products: [...(prev?.products ?? []), ...payload.products],
-				pageInfo: payload.pageInfo,
-			}));
+			// A response for a view the shopper has left is kept with its own base and never shown.
+			setAppended((prev) => appendPage(prev, base, payload));
 		} catch {
-			setError(true);
+			setErrorFor(base);
 		} finally {
 			setLoading(false);
 		}
-	}, [pageInfo, loading, surface, locale, channel, slug]);
+	}, [pageInfo, loading, surface, locale, channel, slug, baseProducts]);
 
 	return { products, pageInfo, loading, error, loadMore };
 }
