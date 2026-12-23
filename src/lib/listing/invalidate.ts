@@ -25,15 +25,17 @@ export type ListingInvalidationTarget = {
 	 */
 	categoryAncestorSlugs?: string[];
 	/**
-	 * The event may have moved the product to another category (`product_updated`, or a
-	 * manual POST). Saleor only sends the new category, so the previous one is unknown:
-	 * use the category catch-all, which refreshes the old and the new category grids.
+	 * The event may have moved the product to another category or changed its collections
+	 * (`product_updated` — also what Saleor emits for collectionAddProducts /
+	 * collectionRemoveProducts — or a manual POST). Saleor only sends the new state, so the
+	 * category or collection the product left is unknown: use the category and collection
+	 * catch-alls, which refresh the old and the new grids, and the collection cards.
 	 */
-	categoryMayHaveChanged?: boolean;
+	membershipMayHaveChanged?: boolean;
 };
 
-/** Events after which the product's previous category is unknown (see `categoryMayHaveChanged`). */
-const CATEGORY_CHANGING_EVENTS = new Set(["product_updated"]);
+/** Events after which the product's previous category or collections are unknown. */
+const MEMBERSHIP_CHANGING_EVENTS = new Set(["product_updated"]);
 
 /**
  * Tag of the cached category navigation (header dropdown, mobile drawer, catalogue pills).
@@ -48,6 +50,39 @@ function categoryNavigationTag(): ListingTag {
 		tag: buildTag(CACHE_PROFILES.categories, CATEGORY_NAVIGATION_TAG_PARAMS),
 		profile: CACHE_PROFILES.categories.cacheProfile,
 	};
+}
+
+/**
+ * Every cached collection entry (`collections` shared tag): the collection pages' own data,
+ * the `/collections` index and the homepage rails (keyed by their slug lists, so they
+ * cannot be named one by one). Collections are few; publishing, renaming, deleting a
+ * collection or changing its products must not leave a stale card or a dead link.
+ */
+function collectionCardsTag(): ListingTag {
+	return {
+		tag: CACHE_PROFILES.collections.sharedTag ?? "collections",
+		profile: CACHE_PROFILES.collections.cacheProfile,
+	};
+}
+
+/**
+ * A category's name is printed on product cards and in product-page breadcrumbs, wherever
+ * the products are listed: renaming it (`category_updated`, rare) refreshes every grid of the
+ * channel and the product pages, not only the category's own page.
+ */
+function categoryShownOnProducts(channel: string): ListingTag[] {
+	return [
+		{
+			tag: buildTag(CACHE_PROFILES.listingAll, { channel }),
+			profile: CACHE_PROFILES.listingAll.cacheProfile,
+		},
+		listingTag(CACHE_PROFILES.listingCategory, channel, undefined),
+		listingTag(CACHE_PROFILES.listingCollection, channel, undefined),
+		{
+			tag: CACHE_PROFILES.products.sharedTag ?? "products",
+			profile: CACHE_PROFILES.products.cacheProfile,
+		},
+	];
 }
 
 function listingTag(profile: CacheProfile, channel: string, slug: string | undefined): ListingTag {
@@ -76,7 +111,7 @@ export function planListingTags(
 				});
 			}
 			const categoryKnown =
-				!parsed.categoryMayHaveChanged && parsed.categorySlug && parsed.categoryAncestorSlugs !== undefined;
+				!parsed.membershipMayHaveChanged && parsed.categorySlug && parsed.categoryAncestorSlugs !== undefined;
 			if (categoryKnown) {
 				for (const categorySlug of [parsed.categorySlug, ...(parsed.categoryAncestorSlugs ?? [])]) {
 					tags.push(listingTag(CACHE_PROFILES.listingCategory, channel, categorySlug));
@@ -84,20 +119,21 @@ export function planListingTags(
 			} else {
 				tags.push(listingTag(CACHE_PROFILES.listingCategory, channel, undefined));
 			}
-			if (parsed.collectionSlugs) {
+			if (parsed.collectionSlugs && !parsed.membershipMayHaveChanged) {
 				for (const collectionSlug of parsed.collectionSlugs) {
 					tags.push(listingTag(CACHE_PROFILES.listingCollection, channel, collectionSlug));
 				}
 			} else {
 				tags.push(listingTag(CACHE_PROFILES.listingCollection, channel, undefined));
 			}
+			if (parsed.membershipMayHaveChanged) tags.push(collectionCardsTag());
 			tags.push(categoryNavigationTag());
 			return tags;
 		}
 		case "category":
 			return [listingTag(CACHE_PROFILES.listingCategory, channel, parsed.slug), categoryNavigationTag()];
 		case "collection":
-			return [listingTag(CACHE_PROFILES.listingCollection, channel, parsed.slug)];
+			return [listingTag(CACHE_PROFILES.listingCollection, channel, parsed.slug), collectionCardsTag()];
 	}
 }
 
@@ -117,6 +153,9 @@ export function listingTagsForDelivery(
 	if (eventScope && !eventScope.affectsListing) return [];
 	const entity = eventScope?.entity ?? parsedType;
 	if (entity !== "product" && entity !== "category" && entity !== "collection") return [];
-	const categoryMayHaveChanged = !event || CATEGORY_CHANGING_EVENTS.has(event.trim().toLowerCase());
-	return planListingTags(entity, { ...parsed, categoryMayHaveChanged }, channel);
+	const name = event?.trim().toLowerCase();
+	const membershipMayHaveChanged = !name || MEMBERSHIP_CHANGING_EVENTS.has(name);
+	const tags = planListingTags(entity, { ...parsed, membershipMayHaveChanged }, channel);
+	if (entity === "category" && name === "category_updated") tags.push(...categoryShownOnProducts(channel));
+	return tags;
 }

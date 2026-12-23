@@ -120,7 +120,7 @@
 		},
 		{
 			"path": "src/lib/listing/invalidate.ts",
-			"reason": "Product and category webhook events also refresh the cached category navigation (tag category:nav), which hides categories without products: publishing the first product of a category otherwise left the menu stale until the catalog cache expired. Category grids: a product event also refreshes the ancestors' grids, and product_updated (which may have moved the product; Saleor only sends the new category) or a payload without ancestors refreshes the channel's category catch-all. Port upstream if fixed there."
+			"reason": "Product and category webhook events also refresh the cached category navigation (tag category:nav), which hides categories without products: publishing the first product of a category otherwise left the menu stale until the catalog cache expired. Category grids: a product event also refreshes the ancestors' grids, and product_updated (which may have moved the product; Saleor only sends the new category) or a payload without ancestors refreshes the channel's category catch-all. Collections (Phase 5B): product_updated (also emitted by collectionAddProducts/RemoveProducts, whose payload no longer names the collection a product left) refreshes the collection catch-all and the shared `collections` tag; collection events refresh their grid and the `collections` tag (/collections index, homepage rails); category_updated (rename) refreshes every grid and the product pages, which print the category name. Port upstream if fixed there."
 		},
 		{
 			"path": "src/app/api/revalidate/route.ts",

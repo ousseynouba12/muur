@@ -111,4 +111,70 @@ describe("listing invalidation", () => {
 			expect(tagsFor(null, abaya)).toContain(ANY);
 		});
 	});
+
+	describe("collections", () => {
+		const ANY = "listing:collection-any:studio-test";
+		const CARDS = CACHE_PROFILES.collections.sharedTag!;
+		const tagsFor = (event: string | null, target: Parameters<typeof planListingTags>[1], type = "product") =>
+			listingTagsForDelivery(resolveWebhookEventScope(event), type, target, "studio-test", event).map(
+				(entry) => entry.tag,
+			);
+		const tee = { categorySlug: "t-shirts", categoryAncestorSlugs: ["apparel"], collectionSlugs: ["ete"] };
+
+		it("regression: removing a product from a collection refreshes that collection, which the payload no longer names", () => {
+			// collectionRemoveProducts emits product_updated with the product's remaining collections only.
+			const tags = tagsFor("product_updated", { ...tee, collectionSlugs: [] });
+			expect(tags).toContain(ANY);
+			expect(tags).toContain(CARDS); // collection cards: product counts and fallback images
+		});
+
+		it("stays precise for product events that cannot change collections", () => {
+			const tags = tagsFor("product_variant_updated", tee);
+			expect(tags).toContain("listing:collection:studio-test:ete");
+			expect(tags).not.toContain(ANY);
+			expect(tags).not.toContain(CARDS);
+		});
+
+		it("regression: a collection event refreshes its grid and every collection card (index, homepage rails)", () => {
+			// Publishing a collection left /collections and the homepage rails stale until the cache expired.
+			for (const event of ["collection_created", "collection_updated", "collection_deleted"]) {
+				const tags = tagsFor(event, { slug: "ete" }, "collection");
+				expect(tags).toContain("listing:collection:studio-test:ete");
+				expect(tags).toContain(CARDS);
+			}
+		});
+
+		it("collection metadata alone refreshes nothing listed", () => {
+			expect(tagsFor("collection_metadata_updated", { slug: "ete" }, "collection")).toEqual([]);
+		});
+	});
+
+	it("regression: renaming a category refreshes the product cards and pages that print its name", () => {
+		const tags = listingTagsForDelivery(
+			resolveWebhookEventScope("category_updated"),
+			"category",
+			{ slug: "abayas" },
+			"studio-test",
+			"category_updated",
+		).map((entry) => entry.tag);
+		expect(tags).toEqual(
+			expect.arrayContaining([
+				"listing:category:studio-test:abayas",
+				NAV,
+				"listing:all:studio-test",
+				"listing:category-any:studio-test",
+				"listing:collection-any:studio-test",
+				CACHE_PROFILES.products.sharedTag!,
+			]),
+		);
+		// Creating or deleting a category (always empty in Studio) stays precise.
+		const created = listingTagsForDelivery(
+			resolveWebhookEventScope("category_created"),
+			"category",
+			{ slug: "abayas" },
+			"studio-test",
+			"category_created",
+		).map((entry) => entry.tag);
+		expect(created).toEqual(["listing:category:studio-test:abayas", NAV]);
+	});
 });
