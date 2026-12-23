@@ -66,9 +66,15 @@ SelectScrollDownButton.displayName = SelectPrimitive.ScrollDownButton.displayNam
 
 const SelectContent = React.forwardRef<
 	React.ElementRef<typeof SelectPrimitive.Content>,
-	React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
->(({ className, children, position = "popper", ...props }, ref) => (
-	<SelectPrimitive.Portal>
+	React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content> & {
+		/**
+		 * Where the options are rendered (default: the document body). Inside a modal dialog, pass
+		 * the dialog so its focus trap lets keyboard focus reach the options.
+		 */
+		container?: HTMLElement | null;
+	}
+>(({ className, children, position = "popper", container, ...props }, ref) => (
+	<SelectPrimitive.Portal container={container ?? undefined}>
 		<SelectPrimitive.Content
 			ref={ref}
 			className={cn(

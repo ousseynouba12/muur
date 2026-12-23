@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
 	Select,
 	SelectContent,
@@ -48,6 +48,12 @@ export function SelectField({
 	describedBy?: string;
 }) {
 	const [inner, setInner] = useState(defaultValue || (allLabel ? ALL : ""));
+	// In a dialog, the options are rendered inside it: otherwise the dialog's focus trap keeps
+	// the keyboard on the trigger and the options cannot be reached without a mouse.
+	const [container, setContainer] = useState<HTMLElement | null>(null);
+	const trigger = useCallback((node: HTMLButtonElement | null) => {
+		setContainer(node?.closest<HTMLElement>('[role="dialog"]') ?? null);
+	}, []);
 	const current = value !== undefined ? value || (allLabel ? ALL : "") : inner;
 	return (
 		<Select
@@ -59,6 +65,7 @@ export function SelectField({
 			}}
 		>
 			<SelectTrigger
+				ref={trigger}
 				id={id}
 				aria-label={label}
 				aria-invalid={invalid ? true : undefined}
@@ -70,7 +77,7 @@ export function SelectField({
 			>
 				<SelectValue placeholder={placeholder ?? label} />
 			</SelectTrigger>
-			<SelectContent className="bg-surface rounded-md border-border">
+			<SelectContent className="bg-surface rounded-md border-border" container={container}>
 				{allLabel ? (
 					<SelectItem value={ALL}>
 						<SelectItemText>{allLabel}</SelectItemText>
