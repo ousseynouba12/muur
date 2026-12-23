@@ -22,9 +22,15 @@ environment files in production.
   - shipping zones and warehouses for the real delivery areas;
   - the Dummy payment plugins inactive.
 - [ ] **Apps and webhooks** (`EMAILS.md`, "Storefront server configuration"):
-  - **cache App:** permissions for the events it listens to, including `MANAGE_CHANNELS`.
-    Webhook to `https://<storefront>/api/revalidate` with the catalog events plus
-    `CHANNEL_METADATA_UPDATED`. No token needs to be stored for it;
+  - **cache App:** permissions for the events it listens to: `MANAGE_PRODUCTS` (product,
+    variant, stock and category events — Saleor silently sends none without it) and
+    `MANAGE_CHANNELS`. Webhook to `https://<storefront>/api/revalidate` with the catalog
+    events (`PRODUCT_*`, `PRODUCT_VARIANT_*`, `PRODUCT_VARIANT_STOCK_UPDATED`, `CATEGORY_*`)
+    plus `CHANNEL_METADATA_UPDATED`. No token needs to be stored for it. Its subscription
+    query must carry, for every product and variant event,
+    `product { slug category { slug ancestors(first: 10) { edges { node { slug } } } } collections { slug } }`:
+    parent categories (« Robes » for an abaya) list their subcategories' products and are
+    refreshed from `ancestors`; without it every category grid of the channel is refreshed;
   - **order notifications App:** `MANAGE_ORDERS` only. `ORDER_FULLY_PAID` webhook to
     `https://<storefront>/api/webhooks/saleor/order-fully-paid`;
   - both webhooks with a **secret key** (HMAC); copy the secrets to the storefront
@@ -114,6 +120,27 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
       on the production channel (`EMAILS.md`), then set `STUDIO_REFUNDS_ENABLED=true`.
 - [ ] **Channel:** point `STUDIO_CHANNEL` back to the production channel (the local review used
       the isolated `studio-test` channel).
+
+- [ ] **Saleor worker scheduler (celery beat) with Saleor's scheduler:** product search (Studio
+      and storefront) is refreshed by Saleor's periodic indexing task, like promotions and
+      order expiry. A self-hosted worker must start beat with
+      `--scheduler saleor.schedulers.schedulers.PersistentScheduler` (or run
+      `celery … beat --scheduler …` separately). With Celery's default scheduler beat stops
+      for good as soon as one of Saleor's custom schedules reports "nothing to do" (documented
+      in `saleor/schedulers/schedulers.py`): locally every periodic task stopped 30 seconds
+      after the worker started (2026-12-02), and new products were never searchable. Fixed in
+      the local `saleor-platform` `docker-compose.override.yml`; check after deployment that
+      a new product is found by search within a minute. Saleor Cloud manages this itself.
+- [ ] **Catalogue webhook to the storefront** (section 1, "cache App", with `MANAGE_PRODUCTS`):
+      without it, a product published or unpublished in Studio appears or disappears on the
+      storefront only when its cache expires (up to 1 hour). Verified locally against the
+      `studio-test` preview: publication, unpublication, prices, new variants, the category
+      menu, and moving a product between categories (old and new category and their parents)
+      refresh within about 6 seconds. Saleor's `PRODUCT_UPDATED` payload only names the new
+      category, so that event refreshes every category grid of the channel (cheap at this
+      catalogue size; other product events stay limited to the product's own categories).
+- [ ] **Upload size:** Studio accepts product photos up to 8 MB (server actions limited to
+      9 MB); any reverse proxy in front of Studio must accept request bodies of at least 9 MB.
 
 ## 8. Launch test (production, controlled)
 

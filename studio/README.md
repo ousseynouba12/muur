@@ -432,6 +432,72 @@ checks, "funds verified", Wave / Orange Money method) or its e-mail de-duplicati
 be performed through Studio.** Keep Saleor's Dashboard for administration and support, and cancel
 (do not ship) an order that was refunded in full.
 
+## Products (Phase 5A)
+
+Catalogue → Produits creates and edits products directly in Saleor (no separate catalogue
+database). Code: `src/lib/products/` (rules, editor contract, operations),
+`src/lib/services/products.ts` (reads), `src/app/(studio)/catalogue/produits/`.
+
+- **One rule set** (`lib/products/rules.ts`) drives badges, counters, quick views and server
+  checks. « Publié » / « Brouillon » follow Saleor's own `isPublished` filter for the store
+  channel, which requires a priced variant: a product with no price there (only possible when
+  made outside Studio) is « À compléter » and counted in « Tous » only. « En rupture » is
+  Saleor's `OUT_OF_STOCK` rule: no stock line in the channel's warehouses with
+  `quantity − allocated − reserved > 0`.
+- **New products are drafts.** Creation is three Saleor steps (product, store listing,
+  variants with price and initial stock in the channel's first warehouse); if a later step fails
+  the new draft is deleted and the merchant is told nothing was created.
+- **Variants** come from the product type's variant-selection attributes (dropdown or swatch).
+  Existing variants keep their id, reference and stock; only their price is editable here.
+  Combinations made only of values already in use are proposed unticked, so a save never
+  creates a variant the merchant did not tick. References are proposed unique across Saleor
+  (merchant-typed duplicates are refused). Values are chosen from the attribute's existing
+  values; creating new sizes or colours is not part of this phase.
+- **Stock** is shown as physical / allocated (orders) / reserved (checkouts) / available and
+  is written only once, as the initial stock of a new variant. Stock changes belong to the
+  Stocks module (Phase 5D); Saleor's allocations are never touched.
+- **Photos** go to Saleor's own media storage (multipart `productMediaCreate`, JPEG / PNG /
+  WebP checked from the file bytes, 8 MB, 20 per product). The first photo is the main one.
+  A photo linked to a colour is assigned to every variant of that colour (and to new ones of
+  that colour); the storefront then shows it when the shopper picks the colour.
+- **Duplicate** creates a draft copy: same type, description (formatting kept), category,
+  collections, characteristics, options and prices; new references; zero stock; no photos.
+- **Delete** (`catalogue.delete`: MANAGE_PRODUCTS + MANAGE_ORDERS) only a draft that was never
+  ordered: no allocation, and no order line carrying one of its references (checked through
+  Saleor's order search, matched exactly). Otherwise the merchant unpublishes it. Deleting a
+  variant follows the same checks and keeps at least one variant.
+- **Description:** plain text, saved as Saleor rich text (paragraphs). Existing formatting
+  (headings, lists, bold) is kept as long as the text is not edited.
+- Product types with required information Studio cannot enter (reference, file, rich-text or
+  date attributes) are listed as « non pris en charge » and cannot be used to create products.
+
+## Previewing the `studio-test` channel on the storefront
+
+Studio works on `STUDIO_CHANNEL` (locally the isolated `studio-test` channel), while
+`pnpm dev` serves the storefront's default channel. To see Studio's test products in the
+shop, run a second storefront instance next to it (repository root):
+
+```bash
+pnpm dev:studio-test   # http://localhost:3002/fr/studio-test — `.env` is not modified
+```
+
+It only sets the channel through environment variables and builds into `.next-studio-test`
+(git-ignored), so `pnpm dev` on port 3000 and the default channel are untouched. Cache
+refresh after a Studio change comes from Saleor's product and category webhooks; locally,
+a dedicated webhook of the « MURIDEEN storefront cache (local) » App targets port 3002
+(that App needs `MANAGE_PRODUCTS`, otherwise Saleor sends no product event). Its payload
+includes the category's ancestors, so moving a product refreshes the old and new categories
+and their parents (`src/lib/listing/invalidate.ts`).
+
+Search (Studio's product search and the storefront's) depends on Saleor's periodic indexing:
+locally the `saleor-platform` worker runs beat with Saleor's own scheduler
+(`docker-compose.override.yml`); with Celery's default scheduler, beat stops after its first
+run and new products are never indexed.
+
+**Limitations.** Port 3000 (`default-channel`) has no product webhook locally, so it
+refreshes when its cache expires (up to 1 hour). A `PRODUCT_UPDATED` event refreshes every
+category grid of the channel, because Saleor does not say which category a product left.
+
 ## Production gate: employee access
 
 **Do not give production Studio access to employees other than the owner yet.**
