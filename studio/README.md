@@ -471,6 +471,82 @@ database). Code: `src/lib/products/` (rules, editor contract, operations),
 - Product types with required information Studio cannot enter (reference, file, rich-text or
   date attributes) are listed as « non pris en charge » and cannot be used to create products.
 
+## Categories and collections (Phase 5B)
+
+Catalogue → Catégories and Catalogue → Collections manage these global Saleor entities
+directly (no copy). Code: `src/lib/categories/`, `src/lib/collections/` (rules, operations),
+`src/lib/services/categories.ts`, `collections.ts`, `catalogue-references.ts` (reads),
+`src/app/(studio)/catalogue/categories/`, `collections/`; tests in `src/lib/catalogue/`.
+
+**Categories.**
+
+- **Tree** of every level Saleor has (no artificial limit), with search (accents and case
+  ignored; matches keep their ancestors, expanded). Counts: « produits » = filed directly in
+  the category; « avec les sous-catégories » = Saleor's own total (subtree). Both include
+  drafts and other channels, since a category is shared by every channel; the direct count is
+  the total minus the children's totals (Saleor has no "direct only" filter).
+- **Creation**: name, description, optional parent, image, in one Saleor mutation (no half-made
+  category). Saleor generates the unique slug; renaming keeps it, so storefront links survive.
+- **No move.** Saleor cannot change a category's parent, so it is read-only after creation and
+  no circular hierarchy can exist. To reorganise: create the category under the right parent,
+  use « Déplacer les produits vers… » (individual products or all direct products, destination
+  shown with its full path, confirmation summary), then delete the old one once empty. A
+  recreated category is a new Saleor entity: new identity, possibly a new storefront address.
+  Moving a product changes only its category (same id, variants, stock, prices, photos,
+  collections); products move one by one, a partial failure lists exactly what remains, and a
+  retry moves only products still in the source. The source category is never deleted.
+- **Deletion** only of an empty category: no product (any channel), no subcategory, no menu
+  link, no published content page referencing it, all re-checked inside a lock right before
+  `categoryDelete`. Saleor's own deletion would delete the subtree and unpublish its products
+  everywhere; Studio never lets that happen.
+
+**Collections.**
+
+- **List**: Toutes / Publiées / Brouillons, search, cover, product count, status. One rule:
+  « Publiée » = published in the Studio channel with its publication date passed; everything
+  else is « Brouillon ». The list is read in full so counters, views and badges agree.
+- **New collections are drafts** (no channel listing). Publish / unpublish writes only the
+  Studio channel's listing; other channels are never sent, and success is reported only after
+  Saleor shows the new status.
+- **Products**: search and add several at once (already present ones are disabled; duplicates
+  are skipped on the server), remove (the product keeps its category, its other collections and
+  its publication), reorder with ↑ / ↓ (Saleor's native order, the storefront's default order
+  for the collection). Products added get a Saleor position at the end. Each move is checked
+  against the order the merchant saw; if Saleor's order differs, nothing moves and the page
+  shows the current order.
+- **Deletion** keeps every product; refused while a menu or a published content page (homepage
+  merchandising) references the collection.
+- **Storefront notification** (Saleor emits no webhook for publication or reordering): see
+  `docs/murideen/PRODUCTION.md`, "Collections: Saleor limitation and Studio workaround".
+
+**Reliability.** Every action authorizes on the server (`catalogue.manage`, MANAGE_PRODUCTS),
+re-reads Saleor, runs inside a per-entity lock, and is audited (`catalogue.category.*`,
+`catalogue.collection.*`). Creation is replay-protected: a double submission, even
+simultaneous, creates once (`onceForRequest` now also shares the in-flight call). Saleor's
+English errors are never shown.
+
+**Deletion and storefront references** (`src/lib/services/catalogue-references.ts`, read inside
+the entity's lock right before deleting):
+
+- **Menu links** (all menus) and **content pages** with a reference attribute pointing to the
+  category or collection (Saleor would silently drop those values).
+- **Homepage merchandising**: the main banner (`hero.collectionSlug`) and « Collections à la une »
+  (`featuredCollections.collectionSlugs`) of the storefront's content configuration
+  (`src/lib/content/defaults.ts`, the object the homepage renders, allowlisted for Studio in
+  `studio/eslint.config.mjs`). Today both are empty (automatic homepage), so they name nothing.
+  When « Ma vitrine » stores these selections, the check must read them from that store too.
+- **Unpublished content pages** are readable only with Saleor's MANAGE_PAGES. Without it, if any
+  content-page model has a reference attribute able to point to categories (or collections),
+  Studio cannot prove no draft page uses this one, so it **refuses the deletion** and says an
+  account with the « Pages » permission can do it. With MANAGE_PAGES, draft pages are checked
+  and named « (non publiée) ». An unreadable check is always a refusal, never "no reference".
+
+**Limitations.** Studio manages up to 500 products per collection and 1,000 per category page;
+beyond that the page says the data is too large. Products added to a collection from the
+Saleor Dashboard have no position until Studio's next reorder or addition. Locks are per
+Studio process (see "Concurrency across instances"). The Saleor Dashboard bypasses all of
+Studio's checks.
+
 ## Previewing the `studio-test` channel on the storefront
 
 Studio works on `STUDIO_CHANNEL` (locally the isolated `studio-test` channel), while
@@ -494,9 +570,13 @@ locally the `saleor-platform` worker runs beat with Saleor's own scheduler
 (`docker-compose.override.yml`); with Celery's default scheduler, beat stops after its first
 run and new products are never indexed.
 
-**Limitations.** Port 3000 (`default-channel`) has no product webhook locally, so it
+The preview webhook also carries `COLLECTION_CREATED`, `COLLECTION_UPDATED` and
+`COLLECTION_DELETED` (Phase 5B), so collection changes reach port 3002 within seconds.
+
+**Limitations.** Port 3000 (`default-channel`) has no catalogue webhook locally, so it
 refreshes when its cache expires (up to 1 hour). A `PRODUCT_UPDATED` event refreshes every
-category grid of the channel, because Saleor does not say which category a product left.
+category and collection grid of the channel, because Saleor does not say which category or
+collection a product left; renaming a category refreshes every grid and the product pages.
 
 ## Production gate: employee access
 

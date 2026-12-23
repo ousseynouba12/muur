@@ -25,8 +25,9 @@ environment files in production.
   - **cache App:** permissions for the events it listens to: `MANAGE_PRODUCTS` (product,
     variant, stock and category events — Saleor silently sends none without it) and
     `MANAGE_CHANNELS`. Webhook to `https://<storefront>/api/revalidate` with the catalog
-    events (`PRODUCT_*`, `PRODUCT_VARIANT_*`, `PRODUCT_VARIANT_STOCK_UPDATED`, `CATEGORY_*`)
-    plus `CHANNEL_METADATA_UPDATED`. No token needs to be stored for it. Its subscription
+    events (`PRODUCT_*`, `PRODUCT_VARIANT_*`, `PRODUCT_VARIANT_STOCK_UPDATED`, `CATEGORY_*`,
+    `COLLECTION_CREATED`, `COLLECTION_UPDATED`, `COLLECTION_DELETED` with
+    `collection { slug }`) plus `CHANNEL_METADATA_UPDATED`. No token needs to be stored for it. Its subscription
     query must carry, for every product and variant event,
     `product { slug category { slug ancestors(first: 10) { edges { node { slug } } } } collections { slug } }`:
     parent categories (« Robes » for an abaya) list their subcategories' products and are
@@ -96,6 +97,28 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
 - **Core override:** `src/lib/saleor/access.ts` is declared in `paper-version.json`; port it on
   Paper upgrades.
 
+- **Storefront 404 page in English:** a missing page (deleted category or collection,
+  unpublished collection, mistyped address) shows Paper's default « 404 Page Not Found — The
+  page you're looking for doesn't exist or has been moved. Go Home / Browse Products ». It
+  must be translated into French before launch (not changed in Phase 5B). It also answers
+  HTTP 200 for these routes (streamed rendering), which search engines may index: check the
+  `not-found` handling and status during the production review.
+- **Homepage merchandising references:** Studio's deletion check reads the main banner and
+  « Collections à la une » from the storefront's content configuration (empty today:
+  automatic homepage). When « Ma vitrine » starts storing these selections, extend
+  `studio/src/lib/services/catalogue-references.ts` to read that store, or deleting a
+  featured collection would no longer be blocked. The storefront itself drops a missing slug
+  at render time (no dead card), so the homepage would degrade, not break.
+- **Saleor Dashboard bypasses Studio:** deleting a category there deletes its subtree and
+  unpublishes its products in every channel; deleting a collection or category there drops
+  menu links and content-page references without warning. Reserve Dashboard access.
+- **Catalogue cache breadth:** `PRODUCT_UPDATED` refreshes every category and collection grid of
+  the channel, and a category rename every product page (Saleor does not say what a product
+  left). Fine at this catalogue size; revisit if it grows to thousands of products.
+- **Collection notification workaround** (section 7): publication and reordering reach the
+  storefront through Studio's empty `collectionUpdate`; a change made elsewhere (Dashboard)
+  shows only when the cache expires (up to 1 hour).
+
 ## 7. MURIDEEN Studio — orders and settlement
 
 - [ ] **Single instance (approved for launch):** deploy Studio as exactly one server process.
@@ -139,6 +162,34 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
       refresh within about 6 seconds. Saleor's `PRODUCT_UPDATED` payload only names the new
       category, so that event refreshes every category grid of the channel (cheap at this
       catalogue size; other product events stay limited to the product's own categories).
+- [ ] **Collections: Saleor limitation and Studio workaround.** Saleor emits **no webhook**
+      when a collection is published or unpublished (`collectionChannelListingUpdate`) or
+      when its products are reordered (`collectionReorderProducts`); adding or removing
+      products only emits `PRODUCT_UPDATED`, whose payload no longer names the collection a
+      product left. Studio therefore sends, once and only after Saleor confirmed the change, an
+      empty `collectionUpdate(input: {})`: it modifies nothing (content, order and
+      publication verified unchanged) but makes Saleor emit `COLLECTION_UPDATED`, which the
+      storefront already handles. The storefront never writes to Saleor, so there is no loop;
+      nothing is sent when the action changed nothing or failed. If that notification fails,
+      Studio says so and offers « Mettre à jour la boutique » (safe to repeat); otherwise the
+      change shows when the cache expires (up to 1 hour). Requires the `COLLECTION_*` events
+      above. Verified locally against the `studio-test` preview (port 3002): publication,
+      unpublication, adding, removing and reordering products, deletion, and the
+      `/collections` index all refresh within about 5 seconds.
+- [ ] **Categories are global** (shared by every channel): renaming, changing the image or
+      description, or deleting one applies everywhere. Saleor cannot move a category to
+      another parent; Studio fixes the parent at creation and offers « Déplacer les produits
+      vers… » instead. Saleor's own `categoryDelete` deletes the whole subtree and unpublishes
+      its products in every channel: Studio only deletes an empty category (no products in any
+      channel, no subcategory, no menu link, no published content page pointing to it),
+      re-checked right before deleting. Studio's checks do not apply to the Saleor Dashboard.
+- [ ] **« Pages » permission for whoever deletes categories or collections.** Studio refuses to
+      delete a category or collection while a menu, a content page or the homepage settings
+      (main banner, « Collections à la une ») reference it. Unpublished content pages are only
+      readable with Saleor's `MANAGE_PAGES`: once the homepage content model exists (its
+      « Featured collection » attribute can reference collections), accounts without it cannot
+      delete collections at all (fail safe). Give `MANAGE_PAGES` to the owner account, or
+      accept that deletions go through it.
 - [ ] **Upload size:** Studio accepts product photos up to 8 MB (server actions limited to
       9 MB); any reverse proxy in front of Studio must accept request bodies of at least 9 MB.
 
