@@ -31,3 +31,7 @@ export function currencyLabel(currency: string): string {
 		return currency;
 	}
 }
+
+export function formatDate(iso: string): string {
+	return new Intl.DateTimeFormat("fr-FR", { timeZone: TIME_ZONE, dateStyle: "medium" }).format(new Date(iso));
+}

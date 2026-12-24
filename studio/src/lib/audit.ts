@@ -70,7 +70,16 @@ export type AuditEvent =
 	| "inventory.stock.reconciled"
 	| "inventory.threshold.updated"
 	| "inventory.action.rejected"
-	| "inventory.action.failed";
+	| "inventory.action.failed"
+	| "customers.created"
+	| "customers.updated"
+	| "customers.deactivated"
+	| "customers.reactivated"
+	| "customers.address.changed"
+	| "customers.note.added"
+	| "customers.note.removed"
+	| "customers.action.rejected"
+	| "customers.action.failed";
 
 export function audit(event: AuditEvent, fields: Record<string, unknown> = {}): void {
 	console.info(

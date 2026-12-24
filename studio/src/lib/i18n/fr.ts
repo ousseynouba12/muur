@@ -35,6 +35,8 @@ export const capabilityLabels = {
 	"inventory.settings": "Stocks — seuil d'alerte",
 	"customers.view": "Clients — consultation",
 	"customers.edit": "Clients — coordonnées",
+	"customers.notes": "Clients — notes internes",
+	"customers.deactivate": "Clients — désactivation de compte",
 	"vitrine.manage": "Ma vitrine",
 	"settlement.view": "Contact et règlement — consultation (propriétaire)",
 	"settlement.manage": "Contact et règlement — modification (propriétaire)",

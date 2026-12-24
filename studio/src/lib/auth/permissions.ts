@@ -55,6 +55,10 @@ export const CAPABILITIES = {
 	"inventory.settings": { permissions: ["MANAGE_PRODUCTS", "MANAGE_CHANNELS"] },
 	"customers.view": { permissions: ["MANAGE_USERS"] },
 	"customers.edit": { permissions: ["MANAGE_USERS"] },
+	// Internal notes live in the account's private metadata (Saleor: MANAGE_USERS).
+	"customers.notes": { permissions: ["MANAGE_USERS"] },
+	// Deactivating or reactivating a customer account: owner only.
+	"customers.deactivate": { permissions: ["MANAGE_USERS"], role: "owner" },
 	"vitrine.manage": { permissions: ["MANAGE_PAGES"] },
 	// Viewing the settlement page is owner-only; saving also requires a recent sign-in.
 	"settlement.view": { permissions: [], role: "owner" },

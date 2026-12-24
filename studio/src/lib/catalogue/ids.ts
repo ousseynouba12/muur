@@ -2,7 +2,7 @@
  * Short numbers in Studio URLs for global catalogue entities (/catalogue/categories/12),
  * decoded from and encoded to Saleor's global IDs ("Category:12"). Pure.
  */
-export type CatalogueKind = "Category" | "Collection";
+export type CatalogueKind = "Category" | "Collection" | "User";
 
 export function numberFromId(kind: CatalogueKind, id: string): number | null {
 	try {

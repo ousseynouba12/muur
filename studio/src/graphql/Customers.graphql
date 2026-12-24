@@ -1,0 +1,229 @@
+# Clients (staff token). Customer accounts are global Saleor records (MANAGE_USERS); their
+# orders and money are read only in the Studio channel (MANAGE_ORDERS), amounts only for staff
+# allowed to see them ($withMoney). Internal notes and the contact phone live in the account's
+# private metadata (staff only; Saleor empties private metadata in e-mail payloads).
+
+fragment StudioCustomerAddress on Address {
+	id
+	firstName
+	lastName
+	companyName
+	streetAddress1
+	streetAddress2
+	city
+	postalCode
+	countryArea
+	country {
+		code
+		country
+	}
+	phone
+}
+
+query CustomersList($after: String) {
+	customers(first: 100, after: $after, sortBy: { field: CREATED_AT, direction: DESC }) {
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				id
+				email
+				firstName
+				lastName
+				isActive
+				isStaff
+				dateJoined
+				defaultShippingAddress {
+					phone
+				}
+				defaultBillingAddress {
+					phone
+				}
+				contactPhone: privateMetafield(key: "murideen.contact.phone")
+			}
+		}
+	}
+}
+
+# Every order of the Studio channel, reduced to what the customer figures need. Orders without an
+# account (guest checkout) have `user: null`: they are counted apart, never matched by e-mail.
+query CustomerChannelOrders($channel: ID!, $after: String, $withMoney: Boolean!) {
+	orders(first: 100, after: $after, where: { channelId: { eq: $channel } }) {
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				id
+				created
+				status
+				user {
+					id
+				}
+				totalCharged @include(if: $withMoney) {
+					amount
+					currency
+				}
+			}
+		}
+	}
+}
+
+query CustomerDetail($id: ID!) {
+	user(id: $id) {
+		id
+		email
+		firstName
+		lastName
+		isActive
+		isConfirmed
+		isStaff
+		dateJoined
+		defaultShippingAddress {
+			...StudioCustomerAddress
+		}
+		defaultBillingAddress {
+			...StudioCustomerAddress
+		}
+		addresses {
+			...StudioCustomerAddress
+		}
+		contactPhone: privateMetafield(key: "murideen.contact.phone")
+		notes: privateMetafield(key: "murideen.customer.notes")
+	}
+}
+
+# The customer's own orders (Saleor's user ↔ order link, every channel): Studio keeps only the
+# Studio channel's.
+query CustomerOrderHistory($id: ID!, $after: String, $withMoney: Boolean!) {
+	user(id: $id) {
+		orders(first: 100, after: $after) {
+			pageInfo {
+				hasNextPage
+				endCursor
+			}
+			edges {
+				node {
+					id
+					number
+					created
+					status
+					chargeStatus
+					channel {
+						id
+					}
+					total @include(if: $withMoney) {
+						gross {
+							amount
+							currency
+						}
+					}
+					totalCharged @include(if: $withMoney) {
+						amount
+					}
+					totalRefunded @include(if: $withMoney) {
+						amount
+					}
+					totalBalance @include(if: $withMoney) {
+						amount
+					}
+					preparationCharged: totalCharged {
+						amount
+					}
+					preparationRefunded: totalRefunded {
+						amount
+					}
+				}
+			}
+		}
+	}
+}
+
+# No redirectUrl: Saleor sends no e-mail; the account has no password and stays unconfirmed until
+# the customer sets one through « Mot de passe oublié » on the shop.
+mutation StudioCustomerCreate($input: UserCreateInput!) {
+	customerCreate(input: $input) {
+		user {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Never sends `email`: changing it would make Saleor attach every guest order with the new
+# address, unverified (the e-mail is read-only in Studio).
+mutation StudioCustomerUpdate($id: ID!, $input: CustomerInput!) {
+	customerUpdate(id: $id, input: $input) {
+		user {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioCustomerPrivateMetadata($id: ID!, $input: [MetadataInput!]!) {
+	updatePrivateMetadata(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioAddressCreate($userId: ID!, $input: AddressInput!) {
+	addressCreate(userId: $userId, input: $input) {
+		address {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioAddressUpdate($id: ID!, $input: AddressInput!) {
+	addressUpdate(id: $id, input: $input) {
+		address {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioAddressDelete($id: ID!) {
+	addressDelete(id: $id) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioAddressSetDefault($userId: ID!, $addressId: ID!, $type: AddressTypeEnum!) {
+	addressSetDefault(userId: $userId, addressId: $addressId, type: $type) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
