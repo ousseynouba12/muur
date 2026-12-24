@@ -150,7 +150,7 @@ export function CustomerCreateForm() {
 					) : null}
 				</CardSection>
 			</fieldset>
-			<div className="bg-surface sticky bottom-3 z-10 rounded-lg border border-border px-4 py-3 shadow-sm sm:px-5">
+			<div className="bg-surface sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 rounded-lg border border-border px-4 py-3 shadow-sm sm:px-5 lg:bottom-3">
 				{message ? (
 					<p
 						role="alert"
