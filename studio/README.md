@@ -627,6 +627,74 @@ size's last unit (or a cancellation freeing it) emit `PRODUCT_VARIANT_OUT_OF_STO
 seconds. Product cards carry no stock state and Saleor lists sold-out products, so grids do not
 change when a product sells out. Checkout always reads live stock (`INSUFFICIENT_STOCK`).
 
+## Clients (Phase 6)
+
+Clients reads and writes Saleor's customer accounts only (no customer database). Code:
+`src/lib/customers/` (rules, operations), `src/lib/services/customers.ts`,
+`src/app/(studio)/clients/`; tests in `src/lib/customers/`.
+
+**Scope.** Customer accounts are global in Saleor (every channel); staff accounts are never
+listed. Orders and money are read only in the Studio channel, in its currency; orders of other
+channels are never added (the profile only says how many exist).
+
+**Figures (same definitions in the list, filters and profile).**
+
+- « Commandes »: orders placed with the account in the Studio channel, cancelled, expired and
+  draft orders excluded. « Récurrents »: at least 2 of them. « Sans commande »: none.
+- « Total dépensé »: Saleor's `totalCharged` summed over every order of the account in the
+  channel — money actually received minus refunds. Unpaid orders count 0, partial payments the
+  amount received, an overpayment the full amount received (once); a cancelled order counts
+  while money is still held (it drops when refunded), a refund owed but not yet made still
+  counts until it is recorded.
+- « Nouveaux ce mois »: accounts created since the 1st of the month (Africa/Dakar).
+
+**Guest purchases and identity.** An order belongs to a customer only through Saleor's own
+account link. Studio never matches people by name, e-mail or phone. Saleor itself links: an order
+whose checkout e-mail matches an **active** account at checkout time; and, when a customer sets
+their password through an e-mailed link (account confirmation), the earlier guest orders with
+that e-mail (ownership proven). Other guest orders stay in Commandes; the list says how many.
+
+**Creating and editing.** Required: first name, last name, e-mail (Saleor). Optional: phone and an
+address (delivery by default; billing only if the merchant ticks it). No redirect URL is sent, so
+Saleor sends **no e-mail**; the account has no password and stays unconfirmed — the customer uses
+« Mot de passe oublié » on the shop. Studio never sees or sets passwords. **The e-mail is
+read-only after creation**: Saleor's `customerUpdate` would immediately attach every guest order
+with the new address, unverified. Duplicate e-mails get a French message.
+
+**Phone.** Saleor accounts have no phone field: the contact phone is kept in the account's private
+metadata (`murideen.contact.phone`, E.164, staff only); when empty, the default address's phone is
+shown. Senegalese numbers may be typed without +221; WhatsApp links use `wa.me/<number>` and
+send nothing.
+
+**Addresses.** Native Saleor addresses, validated per country by Saleor. Orders keep their own
+copies: editing or deleting a saved address never changes an order (verified).
+
+**Internal notes.** Saleor has no multi-note API (one free-text `note`, no author or date), so
+notes are a list in the account's private metadata (`murideen.customer.notes`): text up to 1,000
+characters, author, date; the 100 latest are kept. Readable only with MANAGE_USERS; never on the
+shop, in the customer's account or in e-mails (Saleor empties private metadata in e-mail
+payloads). Removed by their author or the owner.
+
+**Deactivation, no deletion.** « Désactiver le compte » (owner): the customer can no longer sign
+in, and new orders with that e-mail stay guest orders; reactivation is possible; orders,
+payments and refunds are untouched. Deletion is not offered: Saleor's `customerDelete` keeps the
+orders but they still carry the customer's name, e-mail and addresses, so it is not an erasure of
+personal data; Studio does not claim to handle privacy requests.
+
+**Rights (checked on the server for every read and action).** `customers.view` (MANAGE_USERS):
+list and profile · `orders.view`: order figures and history · `finance.view` (payments role):
+amounts — never sent otherwise · `customers.edit` · `customers.notes` · `customers.deactivate`
+(owner). Audit lines (`customers.*`) carry identifiers only, never names, e-mails, phones or
+addresses.
+
+**Approved decisions (2026-12-24).** No e-mail or invitation from Studio when creating a
+customer; e-mail read-only after creation; contact phone in private metadata; deactivation
+instead of deletion; internal notes in bounded private metadata.
+
+**Limitations (approved).** Up to 3,000 accounts and 3,000 channel orders are read (beyond, the page says
+the data is too large). The customer's own e-mail change (from their account) is Saleor's flow
+and also attaches matching guest orders once confirmed.
+
 ## Previewing the `studio-test` channel on the storefront
 
 Studio works on `STUDIO_CHANNEL` (locally the isolated `studio-test` channel), while

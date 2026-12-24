@@ -155,6 +155,15 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
       `murideen.notifications.payment_confirmation` gets two: Saleor sends its own e-mail and
       the `ORDER_FULLY_PAID` webhook handler sends another before Saleor's « e-mail sent » event
       exists. Record payments in Studio; any other integration must write the claim first.
+- [ ] **Clients (Phase 6).** Staff who manage customers need MANAGE_USERS; amounts also need the
+      payments role. Customer accounts are global in Saleor (not per channel). Studio creates
+      accounts without e-mail or password (the customer uses « Mot de passe oublié »), keeps the
+      e-mail read-only (Saleor would attach unverified guest orders), stores the contact phone
+      and internal notes (100 per customer) in private metadata, and offers deactivation only —
+      no deletion: Saleor's deletion keeps personal data in orders, so privacy / erasure requests
+      need a separate, documented procedure (to define with your advisor). Saleor links a guest
+      checkout to an active account with the same e-mail automatically. Limitations approved
+      on 2026-12-24 (studio/README.md, « Clients »).
 - [ ] **Single instance (approved for launch):** deploy Studio as exactly one server process.
       Its per-order lock and form replay cache are in memory (`studio/README.md`, "Concurrency
       across instances"); Saleor's per-reference de-duplication holds across instances, the rest
