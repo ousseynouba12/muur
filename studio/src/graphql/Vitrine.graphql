@@ -1,0 +1,183 @@
+# Ma vitrine — the storefront settings of the Studio channel (channel public metadata, keys in
+# src/lib/merchant-settings/storefront.ts and settlement.ts) and the catalogue they reference.
+
+query VitrineSettings($slug: String!, $keys: [String!]!) {
+	channel(slug: $slug) {
+		id
+		slug
+		currencyCode
+		metafields(keys: $keys)
+	}
+}
+
+fragment VitrineCollection on Collection {
+	id
+	name
+	slug
+	backgroundImage(size: 256, format: WEBP) {
+		url
+		alt
+	}
+	# Banner preview of « Image de la collection sélectionnée ».
+	cover: backgroundImage(size: 1024, format: WEBP) {
+		url
+		alt
+	}
+	channelListings {
+		channel {
+			id
+		}
+		isPublished
+		publishedAt
+	}
+}
+
+# Every collection (staff: published or not), to pick from and to resolve saved selections.
+query VitrineCollections($after: String) {
+	collections(first: 100, after: $after, sortBy: { field: NAME, direction: ASC }) {
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				...VitrineCollection
+			}
+		}
+	}
+}
+
+fragment VitrineProduct on Product {
+	id
+	name
+	created
+	thumbnail(size: 256, format: WEBP) {
+		url
+		alt
+	}
+	channelListings {
+		channel {
+			id
+		}
+		isPublished
+		publishedAt
+		visibleInListings
+	}
+	pricing {
+		priceRange {
+			start {
+				gross {
+					amount
+					currency
+				}
+			}
+			stop {
+				gross {
+					amount
+					currency
+				}
+			}
+		}
+	}
+}
+
+# Product picker: search by name in the Studio channel.
+query VitrineProductSearch($channel: String!, $search: String) {
+	products(first: 30, channel: $channel, search: $search, sortBy: { field: CREATED_AT, direction: DESC }) {
+		edges {
+			node {
+				...VitrineProduct
+			}
+		}
+	}
+}
+
+# Saved manual selection, resolved by id (also finds products no longer in the channel).
+query VitrineProductsByIds($channel: String!, $ids: [ID!]!) {
+	products(first: 8, channel: $channel, where: { ids: $ids }) {
+		edges {
+			node {
+				...VitrineProduct
+			}
+		}
+	}
+}
+
+# Automatic mode preview: the newest creations (eligibility filtered in Studio, like the shop).
+query VitrineLatestProducts($channel: String!) {
+	products(first: 60, channel: $channel, sortBy: { field: CREATED_AT, direction: DESC }) {
+		edges {
+			node {
+				...VitrineProduct
+			}
+		}
+	}
+}
+
+# One section = one key (plus the shared revision): other keys are never touched.
+mutation VitrineMetadataUpdate($id: ID!, $input: [MetadataInput!]!) {
+	updateMetadata(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Payment methods: the settings and their private change log in one request.
+mutation VitrineSettlementUpdate($id: ID!, $input: [MetadataInput!]!, $audit: [MetadataInput!]!) {
+	updateMetadata(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+	updatePrivateMetadata(id: $id, input: $audit) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+query VitrineSettlementAudit($slug: String!) {
+	channel(slug: $slug) {
+		id
+		privateMetafield(key: "murideen.settlement.audit")
+	}
+}
+
+# Hero / About photographs: Saleor's own file storage (media folder, or S3/GCS in production).
+mutation VitrineFileUpload($file: Upload!) {
+	fileUpload(file: $file) {
+		uploadedFile {
+			url
+			contentType
+		}
+		errors {
+			code
+			message
+		}
+	}
+}
+
+# « Revenir au contenu par défaut » for one section: only that key is removed.
+mutation VitrineMetadataDelete($id: ID!, $keys: [String!]!, $input: [MetadataInput!]!) {
+	deleteMetadata(id: $id, keys: $keys) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+	updateMetadata(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}

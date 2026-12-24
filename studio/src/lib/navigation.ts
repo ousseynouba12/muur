@@ -87,7 +87,7 @@ export const NAVIGATION: readonly NavItem[] = [
 		label: "Ma vitrine",
 		href: "/vitrine",
 		icon: "vitrine",
-		anyOf: ["vitrine.manage", "settlement.view"],
+		anyOf: ["vitrine.view", "settlement.view"],
 	},
 	{
 		key: "giftcards",

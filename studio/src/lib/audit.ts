@@ -79,7 +79,15 @@ export type AuditEvent =
 	| "customers.note.added"
 	| "customers.note.removed"
 	| "customers.action.rejected"
-	| "customers.action.failed";
+	| "customers.action.failed"
+	| "vitrine.section.saved"
+	| "vitrine.section.reset"
+	| "vitrine.image.uploaded"
+	| "vitrine.refresh.requested"
+	| "vitrine.settlement.updated"
+	| "vitrine.whatsapp.updated"
+	| "vitrine.action.rejected"
+	| "vitrine.action.failed";
 
 export function audit(event: AuditEvent, fields: Record<string, unknown> = {}): void {
 	console.info(

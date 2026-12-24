@@ -11,10 +11,14 @@ const STOREFRONT_ALLOWLIST = [
 	"lib/fonts",
 	"lib/utils",
 	"lib/merchant-settings/settlement",
+	// « Ma vitrine » storefront settings contract (pure: keys, parsing, limits).
+	"lib/merchant-settings/storefront",
 	// Pure content configuration (no data layer): the homepage merchandising the storefront
 	// renders, read to protect collections it names from deletion.
 	"lib/content/defaults",
 	"config/payment-brand-assets",
+	// The footer's TikTok glyph (pure SVG), shown in the « Contact et réseaux » preview.
+	"ui/atoms/tiktok-icon",
 ];
 
 const config = [

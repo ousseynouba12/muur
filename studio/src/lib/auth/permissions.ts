@@ -59,10 +59,24 @@ export const CAPABILITIES = {
 	"customers.notes": { permissions: ["MANAGE_USERS"] },
 	// Deactivating or reactivating a customer account: owner only.
 	"customers.deactivate": { permissions: ["MANAGE_USERS"], role: "owner" },
-	"vitrine.manage": { permissions: ["MANAGE_PAGES"] },
-	// Viewing the settlement page is owner-only; saving also requires a recent sign-in.
+	// Ma vitrine: the settings live in the channel's metadata, which Saleor lets only
+	// MANAGE_CHANNELS write. Announcement bar and About page: content only.
+	"vitrine.view": { permissions: ["MANAGE_PAGES"] },
+	"vitrine.edit": { permissions: ["MANAGE_PAGES", "MANAGE_CHANNELS"] },
+	// Banner, featured collections and « À découvrir » pick and check catalogue entries:
+	// unpublished collections and products, and their channel listings, are visible in
+	// Saleor only with MANAGE_PRODUCTS.
+	"vitrine.merchandising": { permissions: ["MANAGE_PAGES", "MANAGE_CHANNELS", "MANAGE_PRODUCTS"] },
+	// Instagram, TikTok, WhatsApp (where payment receipts are sent) and e-mail: owner only.
+	// Changing WhatsApp additionally requires `settlement.manage` (recent sign-in) and a confirmation.
+	"vitrine.contact": { permissions: ["MANAGE_CHANNELS"], role: "owner" },
+	// Viewing the payment methods is owner-only; saving also requires a recent sign-in.
 	"settlement.view": { permissions: [], role: "owner" },
-	"settlement.manage": { permissions: [], role: "owner", recentAuthSeconds: RECENT_AUTH_SECONDS },
+	"settlement.manage": {
+		permissions: ["MANAGE_CHANNELS"],
+		role: "owner",
+		recentAuthSeconds: RECENT_AUTH_SECONDS,
+	},
 	"giftcards.manage": { permissions: ["MANAGE_GIFT_CARD"] },
 	// Internal component gallery (off unless STUDIO_COMPONENT_GALLERY=true): owners only.
 	"gallery.view": { permissions: [], role: "owner" },
