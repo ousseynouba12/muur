@@ -32,7 +32,7 @@ export type CategoryActionResult =
 
 const SALEOR_DOWN: CategoryActionResult = {
 	ok: false,
-	message: "Saleor n'a pas pu répondre. Rien n'a été modifié ; réessayez.",
+	message: "Le service est momentanément indisponible. Rien n'a été modifié ; réessayez.",
 };
 const NOT_FOUND: CategoryActionResult = { ok: false, message: "Catégorie introuvable." };
 const FORBIDDEN: CategoryActionResult = { ok: false, message: "Votre compte n'a pas accès aux catégories." };

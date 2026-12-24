@@ -54,7 +54,7 @@ export type ProductActionResult =
 
 const SALEOR_DOWN: ProductActionResult = {
 	ok: false,
-	message: "Saleor n'a pas pu répondre. Rien n'a été modifié ; réessayez.",
+	message: "Le service est momentanément indisponible. Rien n'a été modifié ; réessayez.",
 };
 const NOT_FOUND: ProductActionResult = { ok: false, message: "Produit introuvable dans cette boutique." };
 const FORBIDDEN: ProductActionResult = { ok: false, message: "Votre compte n'a pas accès à ce produit." };
@@ -374,7 +374,7 @@ export async function createProduct(session: StaffSession, raw: unknown): Promis
 			const field = error?.field === "category" ? "category" : error?.field === "name" ? "name" : null;
 			return {
 				ok: false,
-				message: describe(error, "Saleor a refusé le produit. Rien n'a été créé."),
+				message: describe(error, "Le produit a été refusé. Rien n'a été créé."),
 				...(field ? { fieldErrors: { [field]: describe(error, "Valeur refusée.") } } : {}),
 			};
 		}
@@ -421,7 +421,7 @@ export async function createProduct(session: StaffSession, raw: unknown): Promis
 		if (!bulk || variantError || bulk.count !== form.created.length) {
 			return undo(
 				"variants",
-				`Les déclinaisons n'ont pas pu être créées (${describe(variantError, "Saleor les a refusées")}).`,
+				`Les déclinaisons n'ont pas pu être créées (${describe(variantError, "elles ont été refusées")}).`,
 			);
 		}
 
@@ -518,7 +518,10 @@ export async function updateProduct(
 			});
 			const updateError = updated.ok ? firstError(updated.data.productUpdate?.errors) : undefined;
 			if (!updated.ok || updateError)
-				return stop("product", `les informations du produit (${describe(updateError, "refus de Saleor")})`);
+				return stop(
+					"product",
+					`les informations du produit (${describe(updateError, "enregistrement refusé")})`,
+				);
 			done.push("les informations");
 
 			// 2. Collections (differences only).
@@ -563,7 +566,7 @@ export async function updateProduct(
 					? firstError(bulk.errors, ...bulk.results.map((entry) => entry.errors))
 					: undefined;
 				if (!bulk || priceError)
-					return stop("prices", `les nouveaux prix (${describe(priceError, "refus de Saleor")})`);
+					return stop("prices", `les nouveaux prix (${describe(priceError, "enregistrement refusé")})`);
 				done.push(form.prices.length > 1 ? "les nouveaux prix" : "le nouveau prix");
 			}
 
@@ -580,7 +583,7 @@ export async function updateProduct(
 				if (!bulk || variantError || bulk.count !== form.created.length) {
 					return stop(
 						"variants",
-						`les nouvelles déclinaisons (${describe(variantError, "refus de Saleor")})`,
+						`les nouvelles déclinaisons (${describe(variantError, "enregistrement refusé")})`,
 					);
 				}
 				done.push(bulk.count > 1 ? `${bulk.count} nouvelles déclinaisons` : "1 nouvelle déclinaison");
@@ -675,7 +678,7 @@ export async function setPublication(
 			failed(session, publish ? "publish" : "unpublish", number, "listing");
 			return {
 				ok: false,
-				message: describe(error, "Saleor n'a pas confirmé l'opération. Rechargez la page pour vérifier."),
+				message: describe(error, "L'opération n'a pas été confirmée. Rechargez la page pour vérifier."),
 			};
 		}
 		audit(publish ? "catalogue.product.published" : "catalogue.product.unpublished", {
@@ -799,7 +802,7 @@ export async function duplicateProduct(
 					ok: false,
 					message: describe(
 						created.ok ? created.data.productCreate?.errors[0] : undefined,
-						"Saleor a refusé la copie. Rien n'a été créé.",
+						"La copie a été refusée. Rien n'a été créé.",
 					),
 				};
 			}
@@ -927,7 +930,7 @@ export async function deleteProduct(session: StaffSession, number: number): Prom
 			failed(session, "delete", number, "delete");
 			return {
 				ok: false,
-				message: describe(error, "Saleor n'a pas confirmé la suppression. Rechargez la page pour vérifier."),
+				message: describe(error, "La suppression n'a pas été confirmée. Rechargez la page pour vérifier."),
 			};
 		}
 		audit("catalogue.product.deleted", {
@@ -968,7 +971,7 @@ export async function deleteVariant(
 			failed(session, "delete-variant", number, "delete");
 			return {
 				ok: false,
-				message: describe(error, "Saleor n'a pas confirmé la suppression. Rechargez la page pour vérifier."),
+				message: describe(error, "La suppression n'a pas été confirmée. Rechargez la page pour vérifier."),
 			};
 		}
 		audit("catalogue.variant.deleted", { userId: session.identity.id, productNumber: number });

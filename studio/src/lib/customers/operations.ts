@@ -35,7 +35,7 @@ export type CustomerActionResult =
 
 const SALEOR_DOWN: CustomerActionResult = {
 	ok: false,
-	message: "Saleor n'a pas pu répondre. Rien n'a été modifié ; réessayez.",
+	message: "Le service est momentanément indisponible. Rien n'a été modifié ; réessayez.",
 };
 const NOT_FOUND: CustomerActionResult = { ok: false, message: "Client introuvable." };
 const FORBIDDEN: CustomerActionResult = {
@@ -73,7 +73,7 @@ function translate(errors: readonly MutationError[], fallback: string): Customer
 		if (ADDRESS_FIELDS.has(field)) {
 			fieldErrors[field] =
 				field === "phone"
-					? "Numéro refusé par Saleor pour ce pays."
+					? "Numéro non valide pour ce pays."
 					: field === "postalCode"
 						? "Code postal invalide pour ce pays."
 						: error.code === "REQUIRED"

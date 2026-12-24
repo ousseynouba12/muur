@@ -136,7 +136,7 @@ export function CategoryEditor({
 							<FormField
 								id="parent"
 								label="Catégorie parente"
-								hint="Facultatif. Ce choix est définitif : Saleor ne permet pas de déplacer une catégorie ensuite."
+								hint="Facultatif. Ce choix est définitif : une catégorie ne peut pas être déplacée ensuite."
 								error={errors.parentId}
 							>
 								<SelectField
@@ -157,7 +157,7 @@ export function CategoryEditor({
 									{parentLabel ?? "Aucune (catégorie principale)"}
 								</p>
 								<p className="text-xs text-muted-foreground">
-									Non modifiable : Saleor ne permet pas de déplacer une catégorie.
+									Non modifiable : une catégorie ne peut pas être déplacée.
 								</p>
 							</div>
 						)}

@@ -134,7 +134,7 @@ export function CollectionActions({
 							))}
 						</span>
 					) : (
-						`« ${name} » sera supprimée de Saleor, pour tous les canaux. Ses ${productCount} produits ne sont pas supprimés : ils gardent leur catégorie, leurs autres collections et leur publication.`
+						`« ${name} » sera supprimée de toute la boutique, tous canaux compris. Ses ${productCount} produits ne sont pas supprimés : ils gardent leur catégorie, leurs autres collections et leur publication.`
 					)
 				}
 				confirmLabel={reasons.length > 0 ? "Compris" : "Supprimer définitivement"}

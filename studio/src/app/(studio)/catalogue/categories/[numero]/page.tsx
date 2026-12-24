@@ -182,11 +182,11 @@ export default async function CategoryPage({ params }: { params: Promise<{ numer
 							retire de tous les canaux.
 						</p>
 						<p>
-							<span className="font-medium text-foreground">Changer de catégorie parente :</span> Saleor ne
-							permet pas de déplacer une catégorie. Créez-la sous le bon parent, déplacez-y les produits avec
-							« Déplacer les produits vers… », puis supprimez l&apos;ancienne une fois vide. La nouvelle
-							catégorie est une autre catégorie pour Saleor : son identité change et son adresse sur la
-							boutique peut changer.
+							<span className="font-medium text-foreground">Changer de catégorie parente :</span> une
+							catégorie ne peut pas être déplacée. Créez-la sous le bon parent, déplacez-y les produits avec «
+							Déplacer les produits vers… », puis supprimez l&apos;ancienne une fois vide. La nouvelle
+							catégorie est une catégorie distincte : son identité change et son adresse sur la boutique peut
+							changer.
 						</p>
 					</div>
 				</Card>

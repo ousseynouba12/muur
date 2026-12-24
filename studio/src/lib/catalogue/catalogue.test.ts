@@ -539,7 +539,7 @@ describe("collection operations", () => {
 		const result = await collections.deleteCollection(merchant, 1);
 		expect(result).toMatchObject({
 			ok: false,
-			blockers: [expect.stringMatching(/permission Saleor « Pages »/)],
+			blockers: [expect.stringMatching(/autorisation « Pages »/)],
 		});
 		expect(fake.state.collections.has(col(1))).toBe(true);
 		// A model that can only reference products does not block collections or categories.

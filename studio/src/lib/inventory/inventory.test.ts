@@ -505,7 +505,7 @@ describe("adjustStock", () => {
 		});
 		expect(confirmed).toMatchObject({
 			ok: true,
-			message: expect.stringMatching(/avait bien enregistré/),
+			message: expect.stringMatching(/avait bien été enregistré/),
 			current: { quantity: 15 },
 		});
 		expect(fake.state.variants.get(variantId(1))!.stocks[0]!.quantity).toBe(15);

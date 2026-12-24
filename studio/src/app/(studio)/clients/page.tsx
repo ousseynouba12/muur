@@ -212,7 +212,7 @@ export default async function ClientsPage({
 				)}
 			</div>
 			<p className="mb-5 text-xs text-muted-foreground">
-				Les comptes clients sont communs à toute la boutique Saleor ; commandes
+				Les comptes clients sont communs à toute la boutique ; commandes
 				{access.money ? " et montants" : ""} : boutique du Studio uniquement
 				{access.money ? ", montants réellement encaissés moins les remboursements" : ""}.
 			</p>

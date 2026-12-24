@@ -82,7 +82,7 @@ export default async function CatalogueCategoriesPage({
 
 			<p className="mb-2 text-sm text-muted-foreground">
 				Nombre de produits : rangés directement dans la catégorie, puis avec ses sous-catégories. Brouillons
-				et produits des autres canaux compris, car une catégorie est commune à toute la boutique Saleor.
+				et produits des autres canaux compris, car une catégorie est commune à toute la boutique.
 			</p>
 
 			<Card className="overflow-hidden">

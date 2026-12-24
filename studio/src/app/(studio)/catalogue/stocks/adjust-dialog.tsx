@@ -212,8 +212,8 @@ export function AdjustDialog({
 						>
 							<p className="font-medium">Stock à vérifier</p>
 							<p>
-								Un ajustement de {reconcile.description} n&apos;a pas été confirmé par Saleor : il a peut-être
-								été appliqué, ou non. Pour éviter un double comptage, rien ne peut être ajusté avant votre
+								Un ajustement de {reconcile.description} n&apos;a pas été confirmé : il a peut-être été
+								appliqué, ou non. Pour éviter un double comptage, rien ne peut être ajusté avant votre
 								vérification.
 							</p>
 							<p>
@@ -248,7 +248,7 @@ export function AdjustDialog({
 					) : null}
 					{!target.tracked ? (
 						<p className="rounded-md border border-border bg-accent/30 p-3 text-sm text-muted-foreground">
-							Le stock de cette déclinaison n&apos;est pas suivi : Saleor ne limite pas ses ventes. Vous
+							Le stock de cette déclinaison n&apos;est pas suivi : ses ventes ne sont pas limitées. Vous
 							pouvez tout de même enregistrer la quantité.
 						</p>
 					) : null}

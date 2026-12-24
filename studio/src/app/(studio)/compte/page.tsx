@@ -53,7 +53,7 @@ export default async function AccountPage() {
 						</div>
 					</dl>
 					<p className="mt-4 text-xs text-muted-foreground">
-						Le mot de passe et les droits se gèrent dans le tableau de bord Saleor.
+						Le mot de passe et les droits se gèrent dans l&apos;outil d&apos;administration de la boutique.
 					</p>
 				</CardSection>
 

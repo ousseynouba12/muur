@@ -153,7 +153,7 @@ export function ImageField({
 									</Button>
 								}
 								title="Retirer l'image ?"
-								description="L'image sera supprimée de Saleor. Vous pourrez en ajouter une autre à tout moment."
+								description="L'image sera supprimée. Vous pourrez en ajouter une autre à tout moment."
 								confirmLabel="Retirer l'image"
 								destructive
 								onConfirm={remove}

@@ -71,9 +71,9 @@ export function EditCustomerDialog({
 							{value.email}
 						</p>
 						<p className="text-xs text-muted-foreground">
-							Non modifiable ici : Saleor rattacherait aussitôt à ce compte toutes les commandes passées sans
-							compte avec la nouvelle adresse, sans vérification. Le client peut la changer depuis son compte,
-							avec un e-mail de confirmation.
+							Non modifiable ici : la boutique rattacherait aussitôt à ce compte toutes les commandes passées
+							sans compte avec la nouvelle adresse, sans vérification. Le client peut la changer depuis son
+							compte, avec un e-mail de confirmation.
 						</p>
 					</div>
 					<FormField
@@ -124,8 +124,8 @@ export function AccountStatusButton({
 						sont conservés, et le compte peut être réactivé à tout moment.
 					</span>
 					<span className="block">
-						Ce n&apos;est pas une suppression : ses données personnelles restent dans Saleor et dans ses
-						commandes. Une demande d&apos;effacement de données personnelles se traite à part.
+						Ce n&apos;est pas une suppression : ses données personnelles restent enregistrées, ainsi que dans
+						ses commandes. Une demande d&apos;effacement de données personnelles se traite à part.
 					</span>
 				</span>
 			}

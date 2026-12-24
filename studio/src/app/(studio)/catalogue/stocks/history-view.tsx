@@ -127,9 +127,9 @@ export function HistoryView({
 				<Info className="mt-0.5 h-4 w-4 shrink-0 text-hibiscus" aria-hidden="true" />
 				<p>
 					Les ajustements faits dans le Studio (réapprovisionnements, sorties, corrections, stock initial des
-					déclinaisons créées ici). Les mouvements automatiques de Saleor — réservations et expéditions de
-					commandes, annulations — n&apos;y figurent pas : ils se suivent sur chaque commande. Les{" "}
-					{HISTORY_PER_VARIANT} derniers ajustements de chaque déclinaison sont conservés.
+					déclinaisons créées ici). Les mouvements automatiques — réservations et expéditions de commandes,
+					annulations — n&apos;y figurent pas : ils se suivent sur chaque commande. Les {HISTORY_PER_VARIANT}{" "}
+					derniers ajustements de chaque déclinaison sont conservés.
 				</p>
 			</Card>
 			<SearchFilterBar

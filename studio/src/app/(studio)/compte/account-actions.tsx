@@ -24,7 +24,7 @@ export function AccountActions({
 					</Button>
 				}
 				title="Déconnecter tous les appareils ?"
-				description="Toutes vos sessions ouvertes (Studio et tableau de bord Saleor) seront fermées. Vous devrez vous reconnecter."
+				description="Toutes vos sessions ouvertes (Studio et outil d'administration de la boutique) seront fermées. Vous devrez vous reconnecter."
 				confirmLabel="Tout déconnecter"
 				destructive
 				onConfirm={signOutEverywhereAction}

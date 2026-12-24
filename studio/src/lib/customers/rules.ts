@@ -268,7 +268,7 @@ export function checkCustomerForm(
 	if (!lastName) fieldErrors.lastName = "Indiquez le nom.";
 	else if (lastName.length > 150) fieldErrors.lastName = "150 caractères au maximum.";
 	if (mode === "create") {
-		if (!email) fieldErrors.email = "Indiquez l'adresse e-mail : Saleor l'exige pour un compte client.";
+		if (!email) fieldErrors.email = "Indiquez l'adresse e-mail : elle est obligatoire pour un compte client.";
 		else if (email.length > 254 || !EMAIL.test(email)) fieldErrors.email = "Adresse e-mail invalide.";
 	}
 	if (phoneRaw && !phone)

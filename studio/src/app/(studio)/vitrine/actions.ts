@@ -126,7 +126,8 @@ export async function searchProductsAction(
 	if (!auth.ok) return { ok: false, message: DENIED[auth.reason] ?? DENIED.missing_permission! };
 	try {
 		const state = await readVitrineState(auth.session);
-		if (state.status !== "ok") return { ok: false, message: "Saleor n'a pas pu répondre. Réessayez." };
+		if (state.status !== "ok")
+			return { ok: false, message: "Le service est momentanément indisponible. Réessayez." };
 		const found = await searchVitrineProducts(
 			auth.session,
 			state.data.channel,

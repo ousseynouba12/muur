@@ -48,8 +48,8 @@ export function CollectionSyncBanner({ number }: { number: number }) {
 		>
 			<TriangleAlert className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
 			<p className="flex-1">
-				Le dernier changement est enregistré dans Saleor, mais la boutique n&apos;a pas pu être prévenue : il
-				y apparaîtra au plus tard dans une heure.
+				Le dernier changement est enregistré, mais la boutique en ligne n&apos;a pas pu être actualisée : il y
+				apparaîtra au plus tard dans une heure.
 			</p>
 			<Button
 				type="button"

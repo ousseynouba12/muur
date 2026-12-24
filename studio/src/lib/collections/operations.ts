@@ -54,7 +54,7 @@ export type CollectionActionResult =
 
 const SALEOR_DOWN: CollectionActionResult = {
 	ok: false,
-	message: "Saleor n'a pas pu répondre. Rien n'a été modifié ; réessayez.",
+	message: "Le service est momentanément indisponible. Rien n'a été modifié ; réessayez.",
 };
 const NOT_FOUND: CollectionActionResult = { ok: false, message: "Collection introuvable." };
 const FORBIDDEN: CollectionActionResult = {
@@ -291,7 +291,7 @@ export async function setCollectionPublication(
 			return {
 				ok: false,
 				message:
-					"Saleor n'a pas confirmé le changement. Rechargez la page pour vérifier le statut avant de réessayer.",
+					"Le changement n'a pas été confirmé. Rechargez la page pour vérifier le statut avant de réessayer.",
 			};
 		}
 		audit(publish ? "catalogue.collection.published" : "catalogue.collection.unpublished", {
@@ -530,7 +530,7 @@ export async function moveCollectionProduct(
 			failed(session, "collection-reorder", number, "verify");
 			return {
 				ok: false,
-				message: "Saleor n'a pas confirmé le nouvel ordre. La page affiche maintenant l'ordre actuel.",
+				message: "Le nouvel ordre n'a pas été confirmé. La page affiche maintenant l'ordre actuel.",
 				stale: true,
 			};
 		}

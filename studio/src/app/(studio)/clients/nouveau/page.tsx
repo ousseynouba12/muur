@@ -13,7 +13,7 @@ export default async function NewCustomerPage() {
 		<>
 			<PageHeader
 				title="Nouveau client"
-				description="Crée un compte client dans Saleor, sans mot de passe et sans e-mail envoyé."
+				description="Crée un compte client, sans mot de passe et sans e-mail envoyé."
 				breadcrumbs={[...breadcrumbsFor("/clients"), { label: "Nouveau client" }]}
 			/>
 			{allowed ? <CustomerCreateForm /> : <AccessDenied />}

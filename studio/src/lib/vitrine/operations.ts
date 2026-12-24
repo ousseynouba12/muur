@@ -73,7 +73,7 @@ const DENIED: VitrineResult = {
 };
 const SALEOR_DOWN: VitrineResult = {
 	ok: false,
-	message: "Saleor n'a pas pu répondre. Rien n'a été enregistré : réessayez dans un instant.",
+	message: "Le service est momentanément indisponible. Rien n'a été enregistré : réessayez dans un instant.",
 };
 const STALE: VitrineResult = {
 	ok: false,
@@ -136,7 +136,8 @@ async function writeKeys(
 				!written.ok && written.error.kind === "forbidden"
 					? {
 							ok: false,
-							message: "Saleor refuse cet enregistrement pour votre compte (permission « Canaux » requise).",
+							message:
+								"Votre compte n'a pas l'autorisation d'enregistrer ce réglage (autorisation « Canaux » requise).",
 						}
 					: { ok: false, message: "L'enregistrement a échoué. Rien n'a été modifié : réessayez." },
 		};
@@ -633,7 +634,7 @@ export async function saveSettlement(
 				ok: false,
 				message:
 					!written.ok && written.error.kind === "forbidden"
-						? "Saleor refuse cet enregistrement pour votre compte (permission « Canaux » requise)."
+						? "Votre compte n'a pas l'autorisation d'enregistrer ce réglage (autorisation « Canaux » requise)."
 						: "L'enregistrement a échoué. Les moyens de règlement n'ont pas changé : réessayez.",
 			};
 		}

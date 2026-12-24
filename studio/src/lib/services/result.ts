@@ -7,7 +7,7 @@ export type ServiceResult<T> =
 export const unavailable = (message: string) => ({ status: "unavailable" as const, message });
 
 export const MESSAGES = {
-	saleor: "Saleor n'a pas pu répondre. Réessayez dans un instant.",
+	saleor: "Le service est momentanément indisponible. Réessayez dans un instant.",
 	forbidden: "Votre compte n'a pas accès à cette donnée.",
 	tooLarge:
 		"Trop de données pour un calcul fiable sur cette page. Le module dédié permettra de consulter le détail.",

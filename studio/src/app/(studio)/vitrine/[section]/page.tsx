@@ -45,7 +45,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 }
 
 const UNAVAILABLE = (
-	<ErrorState description="Saleor n'a pas pu répondre. Rechargez la page dans un instant." />
+	<ErrorState description="Le service est momentanément indisponible. Rechargez la page dans un instant." />
 );
 
 const toChoice = (product: VitrineProductView) => ({

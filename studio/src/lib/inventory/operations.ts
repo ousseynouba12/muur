@@ -46,12 +46,12 @@ export type AdjustResult =
 
 const SALEOR_DOWN = {
 	ok: false as const,
-	message: "Saleor n'a pas pu répondre. Rien n'a été modifié ; réessayez.",
+	message: "Le service est momentanément indisponible. Rien n'a été modifié ; réessayez.",
 };
 const FORBIDDEN = { ok: false as const, message: "Votre compte n'a pas accès aux stocks." };
 const NOT_FOUND = { ok: false as const, message: "Déclinaison introuvable dans cette boutique." };
 const UNCERTAIN =
-	"Saleor n'a pas confirmé l'enregistrement et la modification n'apparaît pas pour l'instant : elle peut encore être en cours. Ne la refaites pas. La déclinaison est marquée « À vérifier » : dans une minute, comparez le stock affiché au stock réel, puis confirmez la vérification.";
+	"L'enregistrement n'a pas été confirmé et la modification n'apparaît pas pour l'instant : elle peut encore être en cours. Ne la refaites pas. La déclinaison est marquée « À vérifier » : dans une minute, comparez le stock affiché au stock réel, puis confirmez la vérification.";
 
 function reconcileInfo(pending: PendingAdjustment) {
 	return {
@@ -168,7 +168,7 @@ async function clearPending(session: StaffSession, productId: string, variantIds
 }
 
 const RECONCILE =
-	"Un ajustement précédent de cette déclinaison n'a pas été confirmé par Saleor : son résultat est incertain. Pour éviter un double comptage, le Studio bloque la déclinaison jusqu'à ce que vous ayez vérifié le stock réel.";
+	"Un ajustement précédent de cette déclinaison n'a pas été confirmé : son résultat est incertain. Pour éviter un double comptage, le Studio bloque la déclinaison jusqu'à ce que vous ayez vérifié le stock réel.";
 
 /* ---------------------------------------------------------------- one variant */
 
@@ -267,7 +267,7 @@ export async function adjustStock(session: StaffSession, raw: unknown): Promise<
 			audit("inventory.action.failed", { userId: session.identity.id, action: "adjust", variantId });
 			return {
 				ok: false,
-				message: "Saleor a refusé cet ajustement : rien n'a été modifié. Rechargez la page.",
+				message: "Cet ajustement a été refusé : rien n'a été modifié. Rechargez la page.",
 			};
 		}
 		audit("inventory.stock.adjusted", auditFields(session, entry, variantId));
@@ -448,7 +448,7 @@ export async function bulkRestock(session: StaffSession, raw: unknown): Promise<
 								variantId: row.stock.variant.id,
 								status: "echec",
 								before: row.entry.before,
-								message: "Non envoyé (Saleor indisponible).",
+								message: "Non envoyé (service indisponible).",
 							});
 				}
 				// 2. Stock + history + marker removal per variant, each row on its own.
@@ -484,7 +484,7 @@ export async function bulkRestock(session: StaffSession, raw: unknown): Promise<
 										variantId: row.stock.variant.id,
 										status: "a-verifier",
 										before: row.entry.before,
-										message: "Non confirmé par Saleor : à vérifier.",
+										message: "Non confirmé : à vérifier.",
 									},
 						);
 						if (applied)
@@ -518,7 +518,7 @@ export async function bulkRestock(session: StaffSession, raw: unknown): Promise<
 										variantId: row.stock.variant.id,
 										status: "echec",
 										before: row.entry.before,
-										message: "Refusé par Saleor.",
+										message: "Refusé.",
 									},
 						);
 						if (ok) audit("inventory.stock.restocked", auditFields(session, row.entry, row.stock.variant.id));
@@ -549,7 +549,7 @@ export async function bulkRestock(session: StaffSession, raw: unknown): Promise<
 					uncertain: toCheck > 0,
 					message:
 						toCheck > 0
-							? `${done.length} déclinaison${done.length > 1 ? "s" : ""} enregistrée${done.length > 1 ? "s" : ""}, ${toCheck} à vérifier : Saleor n'a pas confirmé leur résultat. Ne les réapprovisionnez pas à nouveau ; vérifiez leur stock réel depuis la page Stocks (« À vérifier »).`
+							? `${done.length} déclinaison${done.length > 1 ? "s" : ""} enregistrée${done.length > 1 ? "s" : ""}, ${toCheck} à vérifier : leur résultat n'a pas été confirmé. Ne les réapprovisionnez pas à nouveau ; vérifiez leur stock réel depuis la page Stocks (« À vérifier »).`
 							: done.length > 0
 								? `Réapprovisionnement partiel : ${done.length} déclinaison${done.length > 1 ? "s" : ""} enregistrée${done.length > 1 ? "s" : ""}, ${failedLines.length} en échec. Réessayez : seules les déclinaisons en échec seront envoyées.`
 								: "Aucune déclinaison n'a été réapprovisionnée. Réessayez dans un instant.",
@@ -593,7 +593,7 @@ export async function setLowStockThreshold(
 				message:
 					result.ok || result.error.kind !== "forbidden"
 						? "Le seuil n'a pas pu être enregistré. Réessayez."
-						: "Saleor refuse ce réglage pour votre compte (permission « Canaux » requise).",
+						: "Votre compte n'a pas l'autorisation de modifier ce réglage (autorisation « Canaux » requise).",
 			};
 		}
 		audit("inventory.threshold.updated", {
@@ -639,7 +639,7 @@ export async function acknowledgePending(session: StaffSession, raw: unknown): P
 				// A late commit clears its own marker, in the same transaction as the stock.
 				message:
 					typeof input.pendingId === "string" && hasOperation(stock.variant.history, input.pendingId)
-						? `Saleor avait bien enregistré l'ajustement : le stock physique est de ${current.quantity}.`
+						? `L'ajustement avait bien été enregistré : le stock physique est de ${current.quantity}.`
 						: "Cette déclinaison n'a rien à vérifier.",
 			};
 		if (pending.id !== input.pendingId) return reconcileResult(pending, current);
@@ -648,7 +648,7 @@ export async function acknowledgePending(session: StaffSession, raw: unknown): P
 		if (!applied && waitMs > 0)
 			return {
 				...reconcileResult(pending, current),
-				message: `Saleor peut encore être en train d'enregistrer cet ajustement : attendez encore ${Math.ceil(waitMs / 1000)} secondes avant de confirmer la vérification.`,
+				message: `Cet ajustement est peut-être encore en cours d'enregistrement : attendez encore ${Math.ceil(waitMs / 1000)} secondes avant de confirmer la vérification.`,
 			};
 		await clearPending(session, stock.variant.product.id, [variantId]);
 		const check = await readVariantStock(session, variantId);
@@ -669,7 +669,7 @@ export async function acknowledgePending(session: StaffSession, raw: unknown): P
 			ok: true,
 			current: now,
 			message: applied
-				? `Saleor avait bien enregistré l'ajustement : le stock physique est de ${now.quantity}.`
+				? `L'ajustement avait bien été enregistré : le stock physique est de ${now.quantity}.`
 				: `Vérification enregistrée : l'ajustement n'a pas été appliqué et le stock physique est de ${now.quantity}. S'il ne correspond pas au stock réel, faites une « Correction d'inventaire ».`,
 		};
 	});

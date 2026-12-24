@@ -53,7 +53,7 @@ export function CategoryDelete({
 						</span>
 					</span>
 				) : (
-					`« ${name} » sera supprimée définitivement de Saleor, pour tous les canaux. Elle est vide : aucun produit ni sous-catégorie n'est touché. Sa page sur la boutique disparaîtra.`
+					`« ${name} » sera supprimée définitivement de toute la boutique, tous canaux compris. Elle est vide : aucun produit ni sous-catégorie n'est touché. Sa page sur la boutique disparaîtra.`
 				)
 			}
 			confirmLabel={blocked ? "Compris" : "Supprimer définitivement"}

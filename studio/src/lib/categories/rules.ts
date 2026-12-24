@@ -188,7 +188,7 @@ function referenceReason(reference: ProtectedReference): string {
 		case "homepage":
 			return `Elle est choisie pour la page d'accueil (« ${reference.label} ») : changez ce réglage d'abord dans Ma vitrine.`;
 		case "unverified":
-			return `Des pages de contenu peuvent y faire référence (« ${reference.label} ») et les pages non publiées ne sont lisibles qu'avec la permission Saleor « Pages », que ce compte n'a pas. Par sécurité, la suppression est réservée à un compte qui l'a.`;
+			return `Des pages de contenu peuvent y faire référence (« ${reference.label} ») et les pages non publiées ne sont lisibles qu'avec l'autorisation « Pages », que ce compte n'a pas. Par sécurité, la suppression est réservée à un compte qui l'a.`;
 	}
 }
 

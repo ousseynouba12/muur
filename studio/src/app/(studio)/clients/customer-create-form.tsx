@@ -95,7 +95,7 @@ export function CustomerCreateForm() {
 							id="email"
 							label="Adresse e-mail"
 							required
-							hint="Obligatoire pour un compte Saleor. Elle ne pourra plus être modifiée depuis le Studio."
+							hint="Obligatoire pour un compte client. Elle ne pourra plus être modifiée depuis le Studio."
 							error={errors.email}
 						>
 							<Input
