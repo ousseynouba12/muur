@@ -259,7 +259,13 @@ A staff member can set the keys in the Saleor Dashboard's metadata editor for th
 using the exact key names above. Studio will replace this with the form below, so the
 merchant will need no technical knowledge, API credentials or Dashboard access.
 
-### Future Studio section: Ma vitrine → Contact et règlement
+### Studio: Ma vitrine → Contact et réseaux / Moyens de règlement (implemented, Phase 7)
+
+Implemented as two owner-only Studio sections (`studio/README.md`, « Ma vitrine »): WhatsApp
+lives in « Contact et réseaux »; « Moyens de règlement » saves Wave and Orange Money after an
+explicit before/after confirmation and a sign-in less than 5 minutes old, with the owner's
+own Saleor rights (`MANAGE_CHANNELS`) rather than the settings App below, and appends the
+private change log (`murideen.settlement.audit`, fields only). The original design notes:
 
 - **WhatsApp professionnel:** a phone field with a +221 hint.
 - **Wave card:** an "Activer Wave" toggle, the receiving number and the account holder

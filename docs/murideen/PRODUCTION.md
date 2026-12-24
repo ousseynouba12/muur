@@ -30,7 +30,9 @@ environment files in production.
     takes a size's last unit or a cancellation frees it, so the product page shows it sold out
     or available again —, `CATEGORY_*`, `COLLECTION_CREATED`, `COLLECTION_UPDATED`,
     `COLLECTION_DELETED` with
-    `collection { slug }`) plus `CHANNEL_METADATA_UPDATED`. No token needs to be stored for it. Its subscription
+    `collection { slug }`) plus `CHANNEL_METADATA_UPDATED` (subscription
+    `... on ChannelMetadataUpdated { channel { slug } }`: « Ma vitrine » and the payment
+    methods live in the channel metadata; the slug limits the refresh to that channel). No token needs to be stored for it. Its subscription
     query must carry, for every product and variant event,
     `product { slug category { slug ancestors(first: 10) { edges { node { slug } } } } collections { slug } }`:
     parent categories (« Robes » for an abaya) list their subcategories' products and are
@@ -87,8 +89,8 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
 
 ## 5. Deferred (by decision)
 
-- MURIDEEN Studio, including "Ma vitrine → Contact et règlement", the dedicated settings App
-  and `SALEOR_SETTINGS_APP_TOKEN`.
+- The dedicated settings App and `SALEOR_SETTINGS_APP_TOKEN`: not used — Studio's « Ma
+  vitrine » writes the channel settings with the owner's own Saleor rights (`MANAGE_CHANNELS`).
 - Online payment gateways for Wave and Orange Money.
 
 ## 6. Known risks to monitor
@@ -106,12 +108,10 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
   must be translated into French before launch (not changed in Phase 5B). It also answers
   HTTP 200 for these routes (streamed rendering), which search engines may index: check the
   `not-found` handling and status during the production review.
-- **Homepage merchandising references:** Studio's deletion check reads the main banner and
-  « Collections à la une » from the storefront's content configuration (empty today:
-  automatic homepage). When « Ma vitrine » starts storing these selections, extend
-  `studio/src/lib/services/catalogue-references.ts` to read that store, or deleting a
-  featured collection would no longer be blocked. The storefront itself drops a missing slug
-  at render time (no dead card), so the homepage would degrade, not break.
+- **Homepage merchandising references:** resolved in Phase 7 — Studio's deletion checks read
+  « Ma vitrine »'s saved banner, featured collections and « À découvrir » picks from Saleor
+  right before deleting. Deletions made in the Saleor Dashboard bypass them; the storefront
+  then drops the missing reference at render time (no dead card).
 - **Saleor Dashboard bypasses Studio:** deleting a category there deletes its subtree and
   unpublishes its products in every channel; deleting a collection or category there drops
   menu links and content-page references without warning. Reserve Dashboard access.
@@ -233,6 +233,31 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
       « Featured collection » attribute can reference collections), accounts without it cannot
       delete collections at all (fail safe). Give `MANAGE_PAGES` to the owner account, or
       accept that deletions go through it.
+- [ ] **Ma vitrine (Phase 7).** Content and payment methods are saved in the store channel's
+      public metadata (`murideen.storefront.*`, `murideen.contact.*`, `murideen.settlement.*`;
+      private change log `murideen.settlement.audit`). Checklist:
+  - staff who edit the announcement bar and the About page need `MANAGE_PAGES` +
+    `MANAGE_CHANNELS`; the banner, featured collections and « À découvrir » also need
+    `MANAGE_PRODUCTS` (catalogue pickers). Contact et réseaux and Moyens de règlement are
+    owner-only (`STUDIO_OWNER_USER_IDS`); payment methods and any WhatsApp number change also
+    need a sign-in less than 5 minutes old and an explicit confirmation;
+  - `STUDIO_STOREFRONT_URL` must be the storefront that serves the Studio channel: Studio
+    reads its `/api/storefront-settings?channel=…` to confirm a save is visible;
+  - the storefront webhook needs `CHANNEL_METADATA_UPDATED` with `channel { slug }` (above).
+    On that event the storefront expires the payment settings and that channel's content at
+    once (no stale-while-revalidate), then re-renders its homepage and About page in the
+    background so the first customer already sees the new version;
+  - hero / About photographs go to Saleor's file storage (`fileUpload`: S3/GCS bucket in
+    production, it must be public-read). Saleor has no API to delete these files: a replaced
+    image stays in storage unused (periodic manual clean-up of `file_upload/` if needed);
+  - orders keep the payment instructions copied when they were placed (verified: changing a
+    Wave number leaves earlier orders and their e-mails unchanged; new orders get the new
+    number);
+  - edits made directly in the Saleor Dashboard (unpublishing a featured collection or
+    creation) refresh the homepage through the same webhooks, except a collection
+    publication change, which Saleor does not announce: it shows when the cache expires
+    (Studio's own « Dépublier » notifies the storefront at once). Studio's deletion guards do
+    not apply to the Dashboard; the storefront simply drops references it can no longer read.
 - [ ] **Upload size:** Studio accepts product photos up to 8 MB (server actions limited to
       9 MB); any reverse proxy in front of Studio must accept request bodies of at least 9 MB.
 

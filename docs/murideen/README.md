@@ -167,7 +167,7 @@ Studio scope:
 - **Orders:** unpaid list (`chargeStatus: NONE`), `orderMarkAsPaid` with the mobile-money
   reference, payment and fulfilment status, `orderCancel`. See ORDERS-AND-SETTLEMENT.md §4
   for permissions.
-- **Ma vitrine:**
+- **Ma vitrine** (implemented in Phase 7 — see `studio/README.md`):
   - announcement bar, hero, featured collections (≤ 4), and featured products (automatic or
     manual, ≤ 8), all already typed;
   - **Contact et règlement**: WhatsApp, Wave and Orange Money (channel metadata, see ORDERS-AND-SETTLEMENT.md §5); settlement copy stays in `payment.manualSettlement`.

@@ -528,11 +528,10 @@ the entity's lock right before deleting):
 
 - **Menu links** (all menus) and **content pages** with a reference attribute pointing to the
   category or collection (Saleor would silently drop those values).
-- **Homepage merchandising**: the main banner (`hero.collectionSlug`) and « Collections à la une »
-  (`featuredCollections.collectionSlugs`) of the storefront's content configuration
-  (`src/lib/content/defaults.ts`, the object the homepage renders, allowlisted for Studio in
-  `studio/eslint.config.mjs`). Today both are empty (automatic homepage), so they name nothing.
-  When « Ma vitrine » stores these selections, the check must read them from that store too.
+- **Homepage merchandising**: the main banner and « Collections à la une » as saved in « Ma
+  vitrine » (Studio channel metadata, by id, read from Saleor just before deleting), and, for a
+  section never saved there, the storefront's code defaults (`src/lib/content/defaults.ts`).
+  Products picked in « À découvrir » are protected the same way (Phase 7).
 - **Unpublished content pages** are readable only with Saleor's MANAGE_PAGES. Without it, if any
   content-page model has a reference attribute able to point to categories (or collections),
   Studio cannot prove no draft page uses this one, so it **refuses the deletion** and says an
@@ -694,6 +693,93 @@ instead of deletion; internal notes in bounded private metadata.
 **Limitations (approved).** Up to 3,000 accounts and 3,000 channel orders are read (beyond, the page says
 the data is too large). The customer's own e-mail change (from their account) is Saleor's flow
 and also attaches matching guest orders once confirmed.
+
+## Ma vitrine (Phase 7)
+
+« Ma vitrine » edits the content of the existing storefront without code, redeployment or the
+Saleor Dashboard. It is not a page builder: the storefront design, section order and layouts
+are unchanged; only content is configurable. Code: `src/lib/vitrine/` (rules, service,
+operations), `src/app/(studio)/vitrine/`; shared contract with the storefront:
+`src/lib/merchant-settings/storefront.ts` (and `settlement.ts`); storefront overlay:
+`src/lib/content/apply-storefront-settings.ts`.
+
+**Storage (Saleor stays the source of truth).** The Studio channel's **public metadata**, one
+key per section, so saving one never rewrites another and unknown keys are kept:
+`murideen.storefront.hero | announcement | featured_collections | featured_products | about`
+(JSON `{ v: 1, rev, … }`), `murideen.contact.instagram | email` and the existing
+`murideen.contact.whatsapp` / `murideen.settlement.*` keys, plus `murideen.storefront.revision`
+(changes on every save). A missing key means "never configured": the storefront keeps its
+default content (precedence: Ma vitrine > Saleor content models > code defaults). Collections
+and products are stored by **Saleor id**; slugs are resolved at render time.
+
+**Sections.**
+
+- Bannière principale: title, text, button label, destination (a collection visible in the
+  channel, or all creations) and a visual source:
+  - « Image de la collection sélectionnée » (default for a new banner opening a collection):
+    the cover image of the button's collection, read from Saleor at render time (never
+    copied); a cover change in the catalogue reaches the banner through the collection
+    webhook. No cover, collection unavailable, or « Toutes les créations » → signature motif
+    (the editor says why).
+  - « Image personnalisée »: uploaded photo with description and framing. It stays saved
+    while another source is selected, so switching back needs no new upload.
+  - « Motif signature MURIDEEN ».
+
+  Banners saved before sources existed keep what they showed (a photo → custom, none →
+  motif). « Revenir à la bannière d'origine » restores the default.
+
+- Bandeau d'annonce: on/off, one message of 48 characters at most (one line on mobile).
+  Disabled, the bar is not rendered and takes no space.
+- Collections à la une: up to 4, ordered; never configured = the storefront's automatic
+  choice; saved empty = the section is hidden; unpublished choices disappear without being
+  replaced, and Studio flags them.
+- À découvrir: automatic (8 newest visible creations by **creation date**) or manual (up to 8,
+  ordered; kept while automatic is on). Unavailable picks disappear, never replaced; none
+  left = section hidden. Product search uses Saleor's name index (refreshed by its scheduled
+  task); an empty search lists the newest creations.
+- À propos de la marque: title, introduction, text (paragraphs, `**gras**`, `*italique*`;
+  no HTML — rendered as text only), optional photo. Same page and URL (`/a-propos`).
+- Contact et réseaux (owner): Instagram and TikTok (handle or profile URL, normalized and
+  validated on the server; empty = no link; no default TikTok account), WhatsApp (one number
+  for the whole shop; required while manual settlement is the only payment flow), contact
+  e-mail (not the e-mail sender). WhatsApp receives payment proofs, so **changing** it is a
+  sensitive change: owner with a sign-in under 5 minutes (`settlement.manage`), a
+  confirmation showing the previous and proposed numbers, a `vitrine.whatsapp.updated` audit
+  line and an entry in the private channel log (field name only, never the number). The
+  other contact fields save without that step. Existing orders keep their WhatsApp snapshot.
+- Moyens de règlement (owner, sign-in < 5 min): Wave / Orange Money on/off, Senegalese mobile
+  numbers, account holders; at least one method enabled. Saving shows the previous and
+  proposed values and needs an explicit confirmation; the private channel log records who
+  changed which fields (never the numbers). Existing orders keep their snapshot.
+
+**Saving.** Drafts and previews stay in the browser (nothing written); « Enregistrer »
+validates again on the server, refuses a form older than Saleor's version (another tab), and
+reports two outcomes separately: saved in Saleor, then « visible sur la boutique » once the
+storefront serves the new revision. If the storefront does not confirm, « Actualiser la
+boutique » rewrites only the revision marker (Saleor re-sends its webhook).
+
+**Images.** JPEG / PNG / WebP, 5 MB, minimum size per layout: banner 1200 × 600 px; About
+photo 1080 × 600 px (shown 16:9 on desktop and 4:5 on phones; accepts the common
+1080 × 1350 portrait format). Checked from the file's bytes;
+EXIF / GPS and text metadata removed without re-encoding; stored by Saleor's `fileUpload`.
+Only an image uploaded by this Studio (signed reference) or the one already saved can be saved.
+
+**Catalogue protections.** Deleting a collection used by the banner or « Collections à la
+une », or a product picked in « À découvrir », is refused (checked on the server just before
+deleting) with a link to the editor; unpublishing stays possible and warns.
+
+**Rights.** `vitrine.view` (MANAGE_PAGES) · `vitrine.edit` — announcement bar and About page
+(MANAGE_PAGES + MANAGE_CHANNELS: Saleor requires MANAGE_CHANNELS to write channel metadata) ·
+`vitrine.merchandising` — banner, featured collections, « À découvrir » (also MANAGE_PRODUCTS:
+these editors list and check unpublished collections and products and their channel
+listings, which Saleor shows only with MANAGE_PRODUCTS) · `vitrine.contact` (MANAGE_CHANNELS +
+owner) · `settlement.view` (owner) · `settlement.manage` (MANAGE_CHANNELS + owner + recent
+sign-in; also required to change WhatsApp). Audit lines carry section and field names only.
+
+**Limitations.** Replaced images stay in Saleor's storage (no delete API). A collection
+unpublished from the Saleor Dashboard (not Studio) leaves the homepage when the cache expires.
+Stale-form detection and locks hold for one Studio instance (see « Concurrency across
+instances »).
 
 ## Previewing the `studio-test` channel on the storefront
 
