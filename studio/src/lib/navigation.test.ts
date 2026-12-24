@@ -7,7 +7,7 @@ import {
 	NAVIGATION,
 	splitMobileNavigation,
 } from "./navigation";
-import { visibleVitrineSections } from "./vitrine";
+import { visibleVitrineSections } from "./vitrine/sections";
 
 const keys = (caps: Capability[]) =>
 	filterNavigation(NAVIGATION, caps).map((item) =>
@@ -35,7 +35,7 @@ describe("filterNavigation", () => {
 	});
 
 	it("shows Ma vitrine to content managers and to owners", () => {
-		expect(keys(["overview.view", "vitrine.manage"])).toContain("vitrine");
+		expect(keys(["overview.view", "vitrine.view"])).toContain("vitrine");
 		expect(keys(["overview.view", "settlement.view"])).toContain("vitrine");
 		expect(keys(["overview.view", "orders.view"])).not.toContain("vitrine");
 	});
@@ -74,7 +74,7 @@ describe("breadcrumbsFor", () => {
 
 describe("visibleVitrineSections", () => {
 	it("keeps the approved order and reserves settlement for owners", () => {
-		expect(visibleVitrineSections(["vitrine.manage"]).map((section) => section.title)).toEqual([
+		expect(visibleVitrineSections(["vitrine.view"]).map((section) => section.title)).toEqual([
 			"Bannière principale",
 			"Bandeau d'annonce",
 			"Collections à la une",
@@ -82,8 +82,8 @@ describe("visibleVitrineSections", () => {
 			"À propos de la marque",
 			"Contact et réseaux",
 		]);
-		expect(visibleVitrineSections(["vitrine.manage", "settlement.view"]).at(-1)?.title).toBe(
-			"Contact et règlement",
+		expect(visibleVitrineSections(["vitrine.view", "settlement.view"]).at(-1)?.title).toBe(
+			"Moyens de règlement",
 		);
 		expect(visibleVitrineSections(["settlement.view"]).map((section) => section.slug)).toEqual(["reglement"]);
 	});

@@ -90,11 +90,16 @@ describe("checkCapability", () => {
 
 	it("settlement requires the owner role and a recent sign-in", () => {
 		const owner = {
-			permissions: new Set<never>(),
+			permissions: new Set(["MANAGE_CHANNELS"] as const),
 			roles: new Set(["owner", "payments"] as const),
 			secondsSinceAuth: 30,
 		};
 		expect(checkCapability(owner, "settlement.manage")).toEqual({ allowed: true });
+		// Saleor itself requires MANAGE_CHANNELS to write the channel's settings.
+		expect(checkCapability({ ...owner, permissions: new Set<never>() }, "settlement.manage")).toEqual({
+			allowed: false,
+			reason: "missing_permission",
+		});
 		expect(
 			checkCapability({ ...owner, secondsSinceAuth: RECENT_AUTH_SECONDS + 1 }, "settlement.manage"),
 		).toEqual({

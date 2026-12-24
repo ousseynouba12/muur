@@ -601,8 +601,8 @@ describe("homepage merchandising references", () => {
 			featuredCollections: { collectionSlugs: ["ete", " ramadan "] },
 		};
 		expect(references.homepageCollectionReferences("ramadan", homepage)).toEqual([
-			{ kind: "homepage", label: "Bannière principale" },
-			{ kind: "homepage", label: "Collections à la une" },
+			{ kind: "homepage", label: "Bannière principale", href: "/vitrine/banniere" },
+			{ kind: "homepage", label: "Collections à la une", href: "/vitrine/collections" },
 		]);
 		expect(references.homepageCollectionReferences("hiver", homepage)).toEqual([]);
 		expect(

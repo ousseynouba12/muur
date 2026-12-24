@@ -48,6 +48,8 @@ export function fakeCatalogue() {
 		models: [] as { name: string; entityType: string }[],
 		/** The account can read unpublished pages (MANAGE_PAGES). */
 		readsDrafts: false,
+		/** Studio channel public metadata (« Ma vitrine » settings). */
+		channelMetadata: {} as Record<string, string>,
 		calls: [] as { name: string; variables: Record<string, unknown> }[],
 		/** Operation name (or `StudioProductSetCategory:<productId>`) that fails once. */
 		failOnce: new Set<string>(),
@@ -120,6 +122,17 @@ export function fakeCatalogue() {
 	});
 
 	const handlers: Record<string, (v: Record<string, unknown>) => unknown> = {
+		VitrineSettings: (v) => ({
+			channel: {
+				...CHANNEL,
+				currencyCode: "XOF",
+				metafields: Object.fromEntries(
+					((v.keys as string[]) ?? []).flatMap((key) =>
+						state.channelMetadata[key] !== undefined ? [[key, state.channelMetadata[key]]] : [],
+					),
+				),
+			},
+		}),
 		DashboardChannel: () => ({
 			channel: { ...CHANNEL, currencyCode: "XOF", warehouses: [{ id: "w1", name: "Dakar" }], settlement: [] },
 		}),

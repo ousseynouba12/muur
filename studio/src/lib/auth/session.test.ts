@@ -57,7 +57,8 @@ describe("staff session (data access layer)", () => {
 
 		expect((await authorize("orders.fulfill")).ok).toBe(true);
 		expect(await authorize("orders.cancel")).toEqual({ ok: false, reason: "missing_role" });
-		expect(await authorize("settlement.manage")).toEqual({ ok: false, reason: "missing_role" });
+		// Neither MANAGE_CHANNELS nor the owner role.
+		expect((await authorize("settlement.manage")).ok).toBe(false);
 	});
 
 	it("recent sign-in comes only from a valid proof bound to this user and session", async () => {
@@ -74,7 +75,10 @@ describe("staff session (data access layer)", () => {
 			});
 		jar.set("studio_access", "access-token");
 		jar.set("studio_refresh", "refresh-A");
-		saleor.mockResolvedValue({ ok: true, data: { me: staffUser({ id: owner }) } });
+		saleor.mockResolvedValue({
+			ok: true,
+			data: { me: staffUser({ id: owner, userPermissions: [{ code: "MANAGE_CHANNELS" }] }) },
+		});
 
 		jar.set("studio_reauth", proof());
 		expect((await authorize("settlement.manage")).ok).toBe(true);
