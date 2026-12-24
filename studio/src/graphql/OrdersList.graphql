@@ -34,6 +34,12 @@ query OrdersList(
 				status
 				chargeStatus
 				userEmail
+				# « Livraison à chiffrer » badge (display only; the order page decides from Saleor's fields).
+				quoteFlag: metafield(key: "murideen_delivery_quote")
+				quoteConfirmed: metafield(key: "murideen_delivery_quote_confirmed")
+				# Pickup: « Prête au retrait » (Studio state; the handover is Saleor's fulfilment).
+				collectionPointName
+				pickupReady: metafield(key: "murideen_pickup_ready")
 				billingAddress {
 					firstName
 					lastName

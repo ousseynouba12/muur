@@ -9,12 +9,35 @@ vi.mock("react", async (original) => ({
 }));
 let env = { ...testEnv };
 
-const { recordSettlement, recordRefund, fulfilOrder, cancelOrder, PAYMENT_CONFIRMATION_CLAIM_KEY } =
-	await import("./operations");
+const {
+	recordSettlement,
+	recordRefund,
+	fulfilOrder,
+	cancelOrder,
+	acceptDeliveryArea,
+	confirmOrder,
+	markOrderReadyForPickup,
+	resendOrderNotification,
+	PAYMENT_CONFIRMATION_CLAIM_KEY,
+} = await import("./operations");
 const { readOrder } = await import("@studio/lib/services/order");
 
 /** Minimal in-memory Saleor: one XOF order, Saleor's per-reference de-duplication. */
-function fakeSaleor(initial: { status?: string; total?: number; channelId?: string } = {}) {
+function fakeSaleor(
+	initial: {
+		status?: string;
+		total?: number;
+		channelId?: string;
+		/** « Livraison »: channel areas, and the order's method and address city. */
+		delivery?: { settings: string; methodId: string; city: string };
+		/** « Tarif sur devis »: Saleor's delivery fee on the order and the storefront flag. */
+		quote?: { fee: number; flag?: string; detached?: boolean };
+		/** Customer e-mail (notifications are sent only when the order has one). */
+		email?: string;
+		/** Pickup order (Saleor click & collect on warehouse W1). */
+		pickup?: boolean;
+	} = {},
+) {
 	const total = initial.total ?? 32_000;
 	type Tx = {
 		id: string;
@@ -37,6 +60,11 @@ function fakeSaleor(initial: { status?: string; total?: number; channelId?: stri
 		/** Fail every call with this name (Saleor unreachable). */
 		down: null as string | null,
 		publicMeta: {} as Record<string, string>,
+		/** externalNotificationTrigger calls: e-mail type and its extra payload. */
+		notifications: [] as { type: string; extra: Record<string, string> }[],
+		/** Refuse the next notification trigger (Saleor answers with an error). */
+		refuseNotify: false,
+		quantityFulfilled: 0,
 	};
 	const charged = () => state.transactions.reduce((s, t) => s + t.charged, 0);
 	const grantedTotal = () => state.granted.reduce((s, g) => s + g.amount, 0);
@@ -59,6 +87,19 @@ function fakeSaleor(initial: { status?: string; total?: number; channelId?: stri
 			orderSettings: { automaticallyConfirmAllNewOrders: true },
 		},
 		paymentClaim: state.privateMeta[PAYMENT_CONFIRMATION_CLAIM_KEY] ?? null,
+		partialNotices: state.privateMeta["murideen.notifications.partial_payments"] ?? null,
+		pickupReady: state.privateMeta["murideen.pickup.ready"] ?? null,
+		notificationResends: state.privateMeta["murideen.notifications.resends"] ?? null,
+		userEmail: initial.email ?? null,
+		collectionPointName: initial.pickup ? "Atelier" : null,
+		metadata: Object.entries(state.publicMeta).map(([key, value]) => ({ key, value })),
+		deliveryMethod: initial.pickup
+			? { __typename: "Warehouse", id: "W1", name: "Atelier" }
+			: initial.delivery
+				? { __typename: "ShippingMethod", id: initial.delivery.methodId, name: "Dakar centre" }
+				: null,
+		shippingAddress: initial.delivery ? { city: initial.delivery.city } : null,
+		deliveryReview: state.privateMeta["murideen.delivery.review"] ?? null,
 		events: state.events,
 		fulfillments: [],
 		lines: [
@@ -66,8 +107,8 @@ function fakeSaleor(initial: { status?: string; total?: number; channelId?: stri
 				id: "L1",
 				productName: "Hoodie",
 				quantity: 2,
-				quantityFulfilled: 0,
-				quantityToFulfill: 2,
+				quantityFulfilled: state.quantityFulfilled,
+				quantityToFulfill: 2 - state.quantityFulfilled,
 				allocations: [{ quantity: 2, warehouse: { id: "W1" } }],
 				variant: { stocks: [] },
 			},
@@ -110,6 +151,30 @@ function fakeSaleor(initial: { status?: string; total?: number; channelId?: stri
 		}),
 		OrderDetail: (v) => ({ orders: { edges: [{ node: orderNode(v.withMoney) }] } }),
 		OrderSettlementLookup: () => ({ orders: { edges: [] } }),
+		// « Livraison » hold: a channel without delivery areas.
+		DeliveryOrderCheck: () => ({ channel: { settings: initial.delivery?.settings ?? null } }),
+		DeliveryOrderQuote: () => ({
+			order: {
+				id: "O1",
+				number: "41",
+				status: state.status,
+				created: "2026-12-03T10:00:00Z",
+				channel: { slug: "boutique" },
+				deliveryMethod:
+					initial.delivery && !initial.quote?.detached
+						? { __typename: "ShippingMethod", id: initial.delivery.methodId, name: "Zone" }
+						: null,
+				shippingMethodName: "Zone",
+				undiscountedShippingPrice: money(initial.quote?.fee ?? 0),
+				shippingPrice: { gross: money(initial.quote?.fee ?? 0) },
+				subtotal: { gross: money(total) },
+				total: { gross: money(total + (initial.quote?.fee ?? 0)) },
+				discounts: [],
+				quote: state.privateMeta["murideen.delivery.quote"] ?? null,
+				quoteFlag: initial.quote?.flag ?? null,
+				snapshotAreaId: null,
+			},
+		}),
 		RefundReasons: () => ({ refundSettings: { reasonReferenceType: null } }),
 		StudioOrderConfirm: () => {
 			state.status = "UNFULFILLED";
@@ -119,7 +184,25 @@ function fakeSaleor(initial: { status?: string; total?: number; channelId?: stri
 			state.status = "CANCELED";
 			return { orderCancel: { errors: [] } };
 		},
-		StudioOrderFulfill: (v) => ({ orderFulfill: { errors: [], input: v.input } }),
+		StudioOrderFulfill: (v) => {
+			const lines = (v.input.lines ?? []) as { stocks: { quantity: number }[] }[];
+			state.quantityFulfilled += lines.reduce(
+				(sum, l) => sum + l.stocks.reduce((s, st) => s + st.quantity, 0),
+				0,
+			);
+			state.status = state.quantityFulfilled >= 2 ? "FULFILLED" : "PARTIALLY_FULFILLED";
+			return { orderFulfill: { errors: [], input: v.input } };
+		},
+		StudioOrderNotify: (v) => {
+			if (state.refuseNotify) {
+				state.refuseNotify = false;
+				return { externalNotificationTrigger: { errors: [{ code: "INVALID", message: "no" }] } };
+			}
+			state.notifications.push({ type: v.type, extra: JSON.parse(v.extra ?? "{}") });
+			if (v.type === "order_payment_confirmation")
+				state.events.push({ type: "EMAIL_SENT", emailType: "PAYMENT_CONFIRMATION" });
+			return { externalNotificationTrigger: { errors: [] } };
+		},
 		StudioSettlementTransactionCreate: (v) => {
 			state.transactions.push({
 				id: `T${state.transactions.length + 1}`,
@@ -423,6 +506,136 @@ describe("recordRefund", () => {
 	});
 });
 
+describe("« Zone de livraison à vérifier » hold", () => {
+	const delivery = {
+		settings: JSON.stringify({
+			v: 1,
+			rev: "r",
+			areas: [
+				{ id: "a", methodId: btoa("ShippingMethodType:10"), freeMethodId: null, destinations: ["Plateau"] },
+			],
+			pickup: {},
+		}),
+		methodId: btoa("ShippingMethod:10"),
+		city: "THIÈS",
+	};
+
+	it("refuses payment confirmation and shipment until the payments role accepts the area", async () => {
+		const saleor = fakeSaleor({ status: "UNFULFILLED", delivery });
+		const cashier = sessionWith([...CASHIER, "orders.fulfill", "orders.deliveryReview"], saleor.saleor);
+		expect(await recordSettlement(cashier, 41, settlement())).toMatchObject({
+			ok: false,
+			message: expect.stringMatching(/zone de livraison ne correspond pas/),
+		});
+		expect(saleor.state.transactions).toHaveLength(0);
+		const fulfil = { lines: { L1: 1 }, trackingNumber: "", notifyCustomer: false, requestId: null };
+		expect((await fulfilOrder(cashier, 41, fulfil)).ok).toBe(false);
+		expect(saleor.state.calls).not.toContain("StudioOrderFulfill");
+
+		expect(await acceptDeliveryArea(sessionWith(["orders.view"], saleor.saleor), 41)).toMatchObject({
+			ok: false,
+		});
+		expect((await acceptDeliveryArea(cashier, 41)).ok).toBe(true);
+		expect(JSON.parse(saleor.state.privateMeta["murideen.delivery.review"]!)).toMatchObject({
+			decision: "accepted",
+			by: "VXNlcjox",
+		});
+		expect((await recordSettlement(cashier, 41, settlement())).ok).toBe(true);
+	});
+
+	it("refuses when the delivery map cannot be read (fails closed)", async () => {
+		const saleor = fakeSaleor({ status: "UNFULFILLED", delivery });
+		saleor.state.down = "DeliveryOrderCheck";
+		expect((await recordSettlement(sessionWith(CASHIER, saleor.saleor), 41, settlement())).ok).toBe(false);
+	});
+});
+
+describe("« Tarif sur devis » hold", () => {
+	const settings = JSON.stringify({
+		v: 1,
+		rev: "r",
+		home: "SN",
+		areas: [
+			{
+				id: "q",
+				methodId: btoa("ShippingMethodType:40"),
+				freeMethodId: null,
+				quoteMethodId: btoa("ShippingMethodType:41"),
+				pricing: "quote",
+				destinations: ["Saint-Louis"],
+			},
+		],
+		pickup: {},
+	});
+	const request = { settings, methodId: btoa("ShippingMethod:40"), city: "SAINT-LOUIS" };
+	const fulfil = { lines: { L1: 1 }, trackingNumber: "", notifyCustomer: false, requestId: null };
+
+	it("refuses payment confirmation, shipment and the plain confirmation while the fee is open", async () => {
+		const saleor = fakeSaleor({ status: "UNCONFIRMED", delivery: request, quote: { fee: 0, flag: "1" } });
+		const cashier = sessionWith([...CASHIER, "orders.confirm"], saleor.saleor);
+		expect(await recordSettlement(cashier, 41, settlement())).toMatchObject({
+			ok: false,
+			message: expect.stringMatching(/Livraison à chiffrer/),
+		});
+		expect((await fulfilOrder(cashier, 41, fulfil)).ok).toBe(false);
+		expect((await confirmOrder(cashier, 41)).ok).toBe(false);
+		expect(saleor.state.calls).not.toContain("StudioOrderConfirm");
+		expect(saleor.state.transactions).toHaveLength(0);
+	});
+
+	it("still holds a request Saleor detached from its method (area turned off, fee set)", async () => {
+		const pending = fakeSaleor({
+			status: "UNCONFIRMED",
+			delivery: request,
+			quote: { fee: 0, flag: "1", detached: true },
+		});
+		expect((await recordSettlement(sessionWith(CASHIER, pending.saleor), 41, settlement())).ok).toBe(false);
+		// A fee without Studio's record: set outside Studio → held too.
+		const outside = fakeSaleor({
+			status: "UNCONFIRMED",
+			delivery: request,
+			quote: { fee: 5000, detached: true, flag: "1" },
+		});
+		expect(await recordSettlement(sessionWith(CASHIER, outside.saleor), 41, settlement())).toMatchObject({
+			ok: false,
+			message: expect.stringMatching(/n'ont pas été fixés par Studio/),
+		});
+	});
+
+	it("allows settlement once the fee is confirmed (Studio record matches Saleor's fee)", async () => {
+		const saleor = fakeSaleor({
+			status: "UNFULFILLED",
+			total: 9000,
+			delivery: request,
+			quote: { fee: 5000, detached: true, flag: "1" },
+		});
+		const at = "2026-12-24T10:00:00Z";
+		saleor.state.privateMeta["murideen.delivery.quote"] = JSON.stringify({
+			v: 1,
+			areaId: "q",
+			op: null,
+			priced: { amount: 5000, by: "u", at },
+			history: [{ amount: 5000, by: "u", at }],
+			agreed: { amount: 5000, by: "u", at },
+			confirming: null,
+			confirmed: { amount: 5000, total: 14000, by: "u", at },
+			waived: null,
+		});
+		// The fake's order total is 9 000 (its money fields ignore the fee): the hold lets it through.
+		const result = await recordSettlement(
+			sessionWith(CASHIER, saleor.saleor),
+			41,
+			settlement({ amount: 9_000 }),
+		);
+		expect(result).toMatchObject({ ok: true });
+	});
+
+	it("leaves ordinary orders alone (fixed area, no flag)", async () => {
+		const saleor = fakeSaleor({ status: "UNFULFILLED" });
+		expect((await recordSettlement(sessionWith(CASHIER, saleor.saleor), 41, settlement())).ok).toBe(true);
+	});
+});
+
 describe("cancel and fulfil", () => {
 	it("labels the cancellation e-mail with what was paid, and nothing when unpaid", async () => {
 		const unpaid = fakeSaleor({ status: "UNFULFILLED" });
@@ -491,5 +704,174 @@ describe("financial data for preparation staff", () => {
 	it("does not find orders of another channel", async () => {
 		const saleor = fakeSaleor({ channelId: "C-OTHER" });
 		expect(await readOrder(sessionWith(CASHIER, saleor.saleor), 41)).toEqual({ status: "ok", data: null });
+	});
+});
+
+describe("customer notifications", () => {
+	const fulfil = (lines: Record<string, number>, notifyCustomer = true) => ({
+		lines,
+		trackingNumber: "",
+		notifyCustomer,
+		requestId: null,
+	});
+
+	it("sends one « Paiement reçu » per partial payment with Saleor's figures, none for the completing one", async () => {
+		const saleor = fakeSaleor({ status: "UNFULFILLED", email: "client@example.com" });
+		const session = sessionWith(CASHIER, saleor.saleor);
+		expect(
+			(await recordSettlement(session, 41, settlement({ amount: 10_000, reference: "WV-2001" }))).ok,
+		).toBe(true);
+		expect(
+			(await recordSettlement(session, 41, settlement({ amount: 12_000, reference: "WV-2002" }))).ok,
+		).toBe(true);
+		expect(saleor.state.notifications.map((n) => n.type)).toEqual([
+			"order_payment_confirmation",
+			"order_payment_confirmation",
+		]);
+		expect(saleor.state.notifications[1]!.extra).toMatchObject({ partial: "1" });
+		expect(saleor.state.notifications[1]!.extra.received_label).toMatch(/^22\s000\sF\sCFA$/);
+		expect(saleor.state.notifications[1]!.extra.balance_label).toMatch(/^10\s000\sF\sCFA$/);
+		expect(saleor.state.notifications[1]!.extra.payment_label).toMatch(/^12\s000\sF\sCFA$/);
+		// The completing payment: Saleor sends « Paiement confirmé » itself. Studio's claim is
+		// still written although two partial e-mails produced « e-mail sent » events.
+		expect(
+			(await recordSettlement(session, 41, settlement({ amount: 10_000, reference: "WV-2003" }))).ok,
+		).toBe(true);
+		expect(saleor.state.notifications).toHaveLength(2);
+		expect(saleor.state.privateMeta[PAYMENT_CONFIRMATION_CLAIM_KEY]).toBeTruthy();
+		// A replayed reference records nothing and e-mails nothing.
+		await recordSettlement(session, 41, settlement({ amount: 10_000, reference: "WV-2001" }));
+		expect(saleor.state.notifications).toHaveLength(2);
+	});
+
+	it("keeps the payment when the e-mail is refused, and does not count it as sent", async () => {
+		const saleor = fakeSaleor({ status: "UNFULFILLED", email: "client@example.com" });
+		saleor.state.refuseNotify = true;
+		const result = await recordSettlement(
+			sessionWith(CASHIER, saleor.saleor),
+			41,
+			settlement({ amount: 5_000, reference: "WV-2009" }),
+		);
+		expect(result).toMatchObject({ ok: true, message: expect.stringMatching(/n'a pas pu être envoyé/) });
+		expect(saleor.state.transactions[0]!.charged).toBe(5_000);
+		expect(JSON.parse(saleor.state.privateMeta["murideen.notifications.partial_payments"] ?? "[]")).toEqual(
+			[],
+		);
+	});
+
+	it("words each fulfilment: partial, then final", async () => {
+		const saleor = fakeSaleor({ status: "UNFULFILLED", email: "client@example.com" });
+		const session = sessionWith(CASHIER, saleor.saleor);
+		await recordSettlement(session, 41, settlement());
+		expect((await fulfilOrder(session, 41, fulfil({ L1: 1 }))).ok).toBe(true);
+		expect(saleor.state.publicMeta).toMatchObject({
+			murideen_fulfil_partial: "1",
+			murideen_fulfil_final: "",
+		});
+		expect((await fulfilOrder(session, 41, fulfil({ L1: 1 }))).ok).toBe(true);
+		expect(saleor.state.publicMeta).toMatchObject({
+			murideen_fulfil_partial: "",
+			murideen_fulfil_final: "1",
+		});
+	});
+
+	it("marks a paid pickup order ready without fulfilling it, once", async () => {
+		const saleor = fakeSaleor({ status: "UNFULFILLED", email: "client@example.com", pickup: true });
+		const cashier = sessionWith(CASHIER, saleor.saleor);
+		expect((await markOrderReadyForPickup(cashier, 41, null)).ok).toBe(false); // not paid yet
+		await recordSettlement(cashier, 41, settlement());
+		const preparer = sessionWith(["orders.view", "orders.fulfill"], saleor.saleor);
+		expect((await markOrderReadyForPickup(preparer, 41, null)).ok).toBe(true);
+		expect(saleor.state.calls).not.toContain("StudioOrderFulfill");
+		expect(saleor.state.status).toBe("UNFULFILLED");
+		expect(saleor.state.publicMeta.murideen_pickup_ready).toBe("1");
+		expect(JSON.parse(saleor.state.privateMeta["murideen.pickup.ready"]!)).toMatchObject({
+			by: "VXNlcjox",
+			email: "sent",
+		});
+		const ready = saleor.state.notifications.filter((n) => n.type === "order_fulfillment_update");
+		expect(ready).toHaveLength(1);
+		expect(ready[0]!.extra).toMatchObject({ pickup_ready: "1" });
+		// Repeating never sends a second e-mail.
+		expect(await markOrderReadyForPickup(preparer, 41, null)).toMatchObject({
+			ok: true,
+			message: expect.stringMatching(/Déjà/),
+		});
+		expect(saleor.state.notifications.filter((n) => n.type === "order_fulfillment_update")).toHaveLength(1);
+		// Staff who cannot prepare orders cannot do it.
+		expect((await markOrderReadyForPickup(sessionWith(["orders.view"], saleor.saleor), 41, null)).ok).toBe(
+			false,
+		);
+		// The real handover is Saleor's fulfilment, worded as a partial then complete pickup.
+		expect((await fulfilOrder(preparer, 41, fulfil({ L1: 1 }))).ok).toBe(true);
+		expect(saleor.state.status).toBe("PARTIALLY_FULFILLED");
+		expect(saleor.state.publicMeta.murideen_fulfil_partial).toBe("1");
+	});
+
+	it("refuses « Prête au retrait » for delivery orders", async () => {
+		const saleor = fakeSaleor({ status: "UNFULFILLED", email: "client@example.com" });
+		const session = sessionWith(CASHIER, saleor.saleor);
+		await recordSettlement(session, 41, settlement());
+		expect((await markOrderReadyForPickup(session, 41, null)).ok).toBe(false);
+		expect(saleor.state.notifications.filter((n) => n.type === "order_fulfillment_update")).toHaveLength(0);
+	});
+});
+
+describe("resend a customer e-mail", () => {
+	it("resends only the e-mail, with the stored figures, once per two minutes, for allowed staff", async () => {
+		const saleor = fakeSaleor({ status: "UNFULFILLED", email: "client@example.com" });
+		const cashier = sessionWith([...CASHIER, "orders.resendEmail"], saleor.saleor);
+		await recordSettlement(cashier, 41, settlement({ amount: 10_000, reference: "WV-3001" }));
+		const notices = JSON.parse(saleor.state.privateMeta["murideen.notifications.partial_payments"]!);
+		expect(notices[0]).toMatchObject({ outcome: "sent", extra: { partial: "1" } });
+		const before = { tx: JSON.stringify(saleor.state.transactions), status: saleor.state.status };
+		const calls = saleor.state.calls.length;
+
+		const ref = notices[0].ref as string;
+		const result = await resendOrderNotification(cashier, 41, { kind: "partial", ref, requestId: null });
+		expect(result.ok).toBe(true);
+		const resent = saleor.state.notifications.at(-1)!;
+		expect(resent.type).toBe("order_payment_confirmation");
+		expect(resent.extra).toEqual(notices[0].extra);
+		// Only reads, the claim, the trigger and its outcome: no payment, fulfilment or confirmation.
+		const made = saleor.state.calls.slice(calls);
+		expect(
+			made.filter(
+				(c) =>
+					![
+						"OrderDetail",
+						"DashboardChannel",
+						"StudioOrderPrivateMetadataUpdate",
+						"StudioOrderNotify",
+					].includes(c),
+			),
+		).toEqual([]);
+		expect({ tx: JSON.stringify(saleor.state.transactions), status: saleor.state.status }).toEqual(before);
+
+		expect(
+			await resendOrderNotification(cashier, 41, { kind: "partial", ref, requestId: null }),
+		).toMatchObject({
+			ok: false,
+			message: expect.stringMatching(/vient d'être renvoyé/),
+		});
+		// Preparation staff: no resend (except « Prête au retrait »); unknown kinds refused.
+		const preparer = sessionWith(["orders.view", "orders.fulfill"], saleor.saleor);
+		expect(
+			(await resendOrderNotification(preparer, 41, { kind: "received", ref: null, requestId: null })).ok,
+		).toBe(false);
+		expect(
+			(await resendOrderNotification(cashier, 41, { kind: "shipment", ref: null, requestId: null })).ok,
+		).toBe(false);
+		// A refused trigger is reported and nothing else changes.
+		saleor.state.refuseNotify = true;
+		const refused = await resendOrderNotification(cashier, 41, {
+			kind: "received",
+			ref: null,
+			requestId: null,
+		});
+		expect(refused).toMatchObject({ ok: false, message: expect.stringMatching(/refusé/) });
+		expect(JSON.parse(saleor.state.privateMeta["murideen.notifications.resends"]!).at(-1).outcome).toBe(
+			"refused",
+		);
 	});
 });

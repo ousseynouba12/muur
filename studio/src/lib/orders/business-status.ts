@@ -72,7 +72,13 @@ export type FulfilmentStatusKey =
 	| "annulee"
 	| "expiree"
 	| "retournee"
-	| "brouillon";
+	| "brouillon"
+	// Pickup (Saleor click & collect): readiness is Studio's own state, the handover is Saleor's
+	// fulfilment.
+	| "en-preparation"
+	| "prete-retrait"
+	| "partiellement-retiree"
+	| "retiree";
 
 export const FULFILMENT_STATUSES: Record<FulfilmentStatusKey, { label: string; tone: StatusTone }> = {
 	"non-preparee": { label: "Non préparée", tone: "neutral" },
@@ -84,6 +90,10 @@ export const FULFILMENT_STATUSES: Record<FulfilmentStatusKey, { label: string; t
 	expiree: { label: "Expirée", tone: "neutral" },
 	retournee: { label: "Retournée", tone: "neutral" },
 	brouillon: { label: "Brouillon", tone: "neutral" },
+	"en-preparation": { label: "En préparation", tone: "warning" },
+	"prete-retrait": { label: "Prête au retrait", tone: "info" },
+	"partiellement-retiree": { label: "Partiellement retirée", tone: "info" },
+	retiree: { label: "Retirée", tone: "success" },
 };
 
 const CLOSED = new Set(["CANCELED", "EXPIRED"]);
@@ -104,6 +114,11 @@ export type StatusInput = {
 	money?: MoneyState | null;
 	/** Amount-free signal for staff without finance access (computed on the server). */
 	refundedInFull?: boolean;
+	/** Delivery request whose fee is not confirmed yet (list display and views only). */
+	quotePending?: boolean;
+	/** Pickup order (Saleor click & collect), and whether Studio marked it « Prête au retrait ». */
+	pickup?: boolean;
+	pickupReady?: boolean;
 };
 
 /** Nothing held any more and something refunded (from Saleor's charged / refunded totals). */
@@ -144,6 +159,12 @@ export function paymentStatusKey(input: StatusInput): PaymentStatusKey | null {
 
 export function fulfilmentStatusKey(input: StatusInput): FulfilmentStatusKey | null {
 	const { status, chargeStatus } = input;
+	if (input.pickup) {
+		if (status === "FULFILLED") return "retiree";
+		if (status === "PARTIALLY_FULFILLED") return "partiellement-retiree";
+		if (status === "UNFULFILLED" && PAID.has(chargeStatus) && !isRefundedInFull(input))
+			return input.pickupReady ? "prete-retrait" : "en-preparation";
+	}
 	switch (status) {
 		case "CANCELED":
 			return "annulee";
@@ -249,5 +270,20 @@ export function fulfilmentCondition(key: FulfilmentStatusKey): Condition {
 			return { where: [{ status: { oneOf: ["RETURNED", "PARTIALLY_RETURNED"] } }], exact: true };
 		case "brouillon":
 			return { where: [{ status: { eq: "DRAFT" } }], exact: true };
+		case "en-preparation":
+			return { where: [{ status: { eq: "UNFULFILLED" } }, paid, { isClickAndCollect: true }], exact: false };
+		case "prete-retrait":
+			return {
+				where: [
+					{ status: { eq: "UNFULFILLED" } },
+					{ isClickAndCollect: true },
+					{ metadata: { key: "murideen_pickup_ready", value: { eq: "1" } } },
+				],
+				exact: false,
+			};
+		case "partiellement-retiree":
+			return { where: [{ status: { eq: "PARTIALLY_FULFILLED" } }, { isClickAndCollect: true }], exact: true };
+		case "retiree":
+			return { where: [{ status: { eq: "FULFILLED" } }, { isClickAndCollect: true }], exact: true };
 	}
 }

@@ -105,7 +105,13 @@ describe("filter plans", () => {
 	});
 
 	it("staff without finance access get no money views or refund filters", () => {
-		expect(visibleViews(false)).toEqual(["a-preparer", "expediees", "annulees"]);
+		expect(visibleViews(false)).toEqual([
+			"a-chiffrer",
+			"a-preparer",
+			"pret-retrait",
+			"expediees",
+			"annulees",
+		]);
 		const p = plan({ reglement: "a-rembourser", vue: "a-rembourser" }, false);
 		expect(p.keep).toBeUndefined();
 		expect(JSON.stringify(p.variables.where)).not.toMatch(/CANCELED|OVERCHARGED/);

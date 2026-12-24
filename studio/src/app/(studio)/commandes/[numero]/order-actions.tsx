@@ -17,6 +17,7 @@ import { FormField } from "@studio/ui/form-field";
 import { Input } from "@studio/ui/input";
 import { useToast } from "@studio/ui/toast";
 import {
+	acceptDeliveryAreaAction,
 	cancelOrderAction,
 	confirmOrderAction,
 	fulfilOrderAction,
@@ -486,7 +487,16 @@ export function RefundDialog({
 
 export type FulfilLineView = { id: string; name: string; variant: string | null; remaining: number };
 
-export function FulfilDialog({ orderNumber, lines }: { orderNumber: string; lines: FulfilLineView[] }) {
+export function FulfilDialog({
+	orderNumber,
+	lines,
+	pickup = false,
+}: {
+	orderNumber: string;
+	lines: FulfilLineView[];
+	/** Pickup order (Saleor click & collect): the items are handed over, not shipped. */
+	pickup?: boolean;
+}) {
 	const initial = () => Object.fromEntries(lines.map((line) => [line.id, String(line.remaining)]));
 	const [quantities, setQuantities] = useState<Record<string, string>>(initial);
 	const [tracking, setTracking] = useState("");
@@ -502,9 +512,21 @@ export function FulfilDialog({ orderNumber, lines }: { orderNumber: string; line
 					Préparer la commande
 				</Button>
 			}
-			title="Préparer et expédier"
-			description={`Commande n° ${orderNumber} · indiquez les quantités qui partent maintenant ; le reste restera à expédier.`}
-			submitLabel={total > 0 ? `Expédier ${total} article${total > 1 ? "s" : ""}` : "Expédier"}
+			title={pickup ? "Remettre la commande" : "Préparer et expédier"}
+			description={
+				pickup
+					? `Commande n° ${orderNumber} · indiquez les quantités remises à la cliente au point de retrait ; le reste restera à remettre.`
+					: `Commande n° ${orderNumber} · indiquez les quantités qui partent maintenant ; le reste restera à expédier.`
+			}
+			submitLabel={
+				pickup
+					? total > 0
+						? `Remettre ${total} article${total > 1 ? "s" : ""}`
+						: "Remettre"
+					: total > 0
+						? `Expédier ${total} article${total > 1 ? "s" : ""}`
+						: "Expédier"
+			}
 			submitDisabled={total === 0}
 			wide
 			onOpen={() => {
@@ -536,7 +558,9 @@ export function FulfilDialog({ orderNumber, lines }: { orderNumber: string; line
 									</span>
 								</span>
 								<label className="flex shrink-0 items-center gap-2 text-sm">
-									<span className="sr-only">Quantité à expédier pour {line.name}</span>
+									<span className="sr-only">
+										Quantité {pickup ? "remise" : "à expédier"} pour {line.name}
+									</span>
 									<Input
 										type="number"
 										inputMode="numeric"
@@ -554,21 +578,25 @@ export function FulfilDialog({ orderNumber, lines }: { orderNumber: string; line
 							</li>
 						))}
 					</ul>
-					<FormField
-						id="fulfil-tracking"
-						label="Numéro de suivi"
-						hint="Facultatif."
-						error={errors.trackingNumber}
-					>
-						<Input
-							autoComplete="off"
-							value={tracking}
-							maxLength={100}
-							onChange={(event) => setTracking(event.target.value)}
-						/>
-					</FormField>
+					{pickup ? null : (
+						<FormField
+							id="fulfil-tracking"
+							label="Numéro de suivi"
+							hint="Facultatif."
+							error={errors.trackingNumber}
+						>
+							<Input
+								autoComplete="off"
+								value={tracking}
+								maxLength={100}
+								onChange={(event) => setTracking(event.target.value)}
+							/>
+						</FormField>
+					)}
 					<Checkbox id="fulfil-notify" checked={notify} onChange={setNotify}>
-						Prévenir la cliente par e-mail (« Votre commande est en route »).
+						{pickup
+							? "Envoyer un e-mail de remerciement à la cliente (« Commande retirée »)."
+							: "Prévenir la cliente par e-mail (« Votre commande est en route »)."}
 					</Checkbox>
 				</>
 			)}
@@ -612,6 +640,24 @@ export function ConfirmOrderButton({
 			description="La cliente reçoit l'e-mail « Commande confirmée ». Le règlement n'est pas modifié."
 			confirmLabel="Confirmer la commande"
 			onConfirm={() => feedback(() => confirmOrderAction(orderNumber))}
+		/>
+	);
+}
+
+export function AcceptDeliveryButton({ orderNumber, area }: { orderNumber: string; area: string }) {
+	const feedback = useActionFeedback();
+	return (
+		<ConfirmDialog
+			trigger={
+				<Button size="sm" variant="outline-solid">
+					<Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+					Accepter la zone
+				</Button>
+			}
+			title={`Accepter la zone de livraison de la commande n° ${orderNumber} ?`}
+			description={`La commande reste avec « ${area} » et ses frais actuels : Studio ne modifie aucun montant. Ne l'acceptez qu'après avoir vérifié l'adresse avec la cliente (et réglé avec elle une éventuelle différence). Votre décision est enregistrée.`}
+			confirmLabel="Accepter la zone"
+			onConfirm={() => feedback(() => acceptDeliveryAreaAction(orderNumber))}
 		/>
 	);
 }

@@ -4,14 +4,23 @@ import { authorize } from "@studio/lib/auth/session";
 import type { Capability } from "@studio/lib/auth/permissions";
 import { parseAmountInput } from "@studio/lib/orders/money";
 import {
+	acceptDeliveryArea,
 	cancelOrder,
 	confirmOrder,
 	fulfilOrder,
+	markOrderReadyForPickup,
+	resendOrderNotification,
 	recordRefund,
 	recordSettlement,
 	type ActionResult,
 } from "@studio/lib/orders/operations";
 import { parseOrderNumber } from "@studio/lib/services/order";
+import {
+	confirmQuote,
+	recheckQuote,
+	setQuoteFee,
+	waiveQuoteFee,
+} from "@studio/lib/delivery/quote-operations";
 import type { StaffSession } from "@studio/lib/auth/session";
 
 /**
@@ -50,6 +59,10 @@ const text = (value: unknown, max = 200) => (typeof value === "string" ? value.s
 
 export async function confirmOrderAction(number: string): Promise<ActionResult> {
 	return guarded("orders.confirm", number, (session, n) => confirmOrder(session, n));
+}
+
+export async function acceptDeliveryAreaAction(number: string): Promise<ActionResult> {
+	return guarded("orders.deliveryReview", number, (session, n) => acceptDeliveryArea(session, n));
 }
 
 export async function cancelOrderAction(number: string): Promise<ActionResult> {
@@ -119,4 +132,64 @@ export async function recordRefundAction(
 			confirmed: input?.confirmed === true,
 		});
 	});
+}
+
+/* « Tarif sur devis »: the payments role sets, re-checks and confirms a delivery request's fee. */
+
+export async function setQuoteFeeAction(
+	number: string,
+	input: { amount: string; requestId: string },
+): Promise<ActionResult> {
+	return guarded("orders.deliveryQuote", number, (session, n) =>
+		setQuoteFee(session, n, text(input?.amount, 30), text(input?.requestId, 64) || null),
+	);
+}
+
+export async function recheckQuoteAction(number: string): Promise<ActionResult> {
+	return guarded("orders.deliveryQuote", number, (session, n) => recheckQuote(session, n));
+}
+
+export async function confirmQuoteAction(
+	number: string,
+	input: { agreed: boolean; requestId: string },
+): Promise<ActionResult> {
+	return guarded("orders.deliveryQuote", number, (session, n) =>
+		confirmQuote(session, n, {
+			agreed: input?.agreed === true,
+			requestId: text(input?.requestId, 64) || null,
+		}),
+	);
+}
+
+export async function waiveQuoteFeeAction(
+	number: string,
+	input: { confirm: boolean; reason: string },
+): Promise<ActionResult> {
+	return guarded("orders.deliveryQuote", number, (session, n) =>
+		waiveQuoteFee(session, n, { confirm: input?.confirm === true, reason: text(input?.reason, 300) }),
+	);
+}
+
+/* « Prête au retrait »: Studio state and one e-mail; the handover stays Saleor's fulfilment. */
+export async function markReadyForPickupAction(
+	number: string,
+	input: { requestId: string },
+): Promise<ActionResult> {
+	return guarded("orders.fulfill", number, (session, n) =>
+		markOrderReadyForPickup(session, n, text(input?.requestId, 64) || null),
+	);
+}
+
+/* « Notifications de la cliente »: resend one e-mail (nothing else is repeated). Rights checked per kind. */
+export async function resendNotificationAction(
+	number: string,
+	input: { kind: string; ref: string | null; requestId: string },
+): Promise<ActionResult> {
+	return guarded("orders.view", number, (session, n) =>
+		resendOrderNotification(session, n, {
+			kind: text(input?.kind, 20),
+			ref: input?.ref ? text(input.ref, 120) : null,
+			requestId: text(input?.requestId, 64) || null,
+		}),
+	);
 }

@@ -28,6 +28,7 @@ import { ErrorState } from "@studio/ui/error-state";
 import { PageHeader } from "@studio/ui/page-header";
 import { SearchFilterBar } from "@studio/ui/search-filter-bar";
 import { StatusBadge } from "@studio/ui/status-badge";
+import { waitingSince } from "@studio/lib/delivery/quote";
 import { PageSizeSelect } from "./page-size";
 
 export const metadata: Metadata = { title: "Commandes" };
@@ -93,6 +94,11 @@ export default async function OrdersPage({
 					<span className="block text-xs font-normal text-muted-foreground">
 						{formatDateTime(order.createdAt)}
 					</span>
+					{order.quotePending ? (
+						<span className="mt-1 block" data-testid="quote-badge">
+							<StatusBadge tone="warning">{`Livraison à chiffrer · depuis ${waitingSince(order.createdAt)}`}</StatusBadge>
+						</span>
+					) : null}
 				</span>
 			),
 		},
@@ -123,6 +129,7 @@ export default async function OrdersPage({
 			key: "reglement",
 			header: "Règlement",
 			cell: (order) => {
+				if (order.quotePending) return <StatusBadge tone="neutral">Frais à confirmer</StatusBadge>;
 				const status = paymentBadge(order);
 				return status ? <StatusBadge tone={status.tone}>{status.label}</StatusBadge> : order.chargeStatus;
 			},

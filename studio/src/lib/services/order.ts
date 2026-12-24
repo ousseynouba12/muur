@@ -37,6 +37,10 @@ export type OrderRow = {
 	money: MoneyState | null;
 	/** Refunded in full (no amounts): never preparable. Computed on the server for everyone. */
 	refundedInFull: boolean;
+	/** « Livraison à chiffrer » (storefront flag, display only): unconfirmed request without a confirmed fee. */
+	quotePending: boolean;
+	pickup: boolean;
+	pickupReady: boolean;
 };
 
 export type OrdersPage = {
@@ -68,6 +72,9 @@ function toRow(node: ListNode, withMoney: boolean): OrderRow {
 		createdAt: node.created,
 		status: node.status,
 		chargeStatus: node.chargeStatus,
+		quotePending: node.status === "UNCONFIRMED" && node.quoteFlag === "1" && node.quoteConfirmed !== "1",
+		pickup: Boolean(node.collectionPointName),
+		pickupReady: node.pickupReady === "1",
 		customerName: name || null,
 		email: node.userEmail ?? null,
 		total:
@@ -210,6 +217,8 @@ export type PreparationQueue = {
 	unconfirmed: number;
 	unfulfilled: number;
 	partiallyFulfilled: number;
+	/** Pickup orders marked « Prête au retrait », waiting for the customer (counted apart). */
+	readyForPickup: number;
 };
 
 /**
@@ -228,6 +237,14 @@ export async function readPreparationQueue(session: StaffSession): Promise<Servi
 	if (!all.ok) return unavailable(all.reason === "too_large" ? MESSAGES.tooLarge : MESSAGES.saleor);
 	const rows = all.nodes.map((node) => toRow(node, false)).filter((row) => plan.keep?.(row) ?? true);
 	const count = (status: string) => rows.filter((row) => row.status === status).length;
+	const ready = planOrdersQuery(
+		{ vue: "pret-retrait" },
+		{ channelId: channel.data.id, timeZone: getStudioEnv().timeZone, withMoney: false },
+	);
+	const readyResult = await session.saleor(OrdersListDocument, {
+		variables: { ...ready.variables, first: 1 },
+	});
+	if (!readyResult.ok) return unavailable(MESSAGES.saleor);
 	return {
 		status: "ok",
 		data: {
@@ -235,6 +252,7 @@ export async function readPreparationQueue(session: StaffSession): Promise<Servi
 			unconfirmed: count("UNCONFIRMED"),
 			unfulfilled: count("UNFULFILLED"),
 			partiallyFulfilled: count("PARTIALLY_FULFILLED"),
+			readyForPickup: readyResult.data.orders?.totalCount ?? 0,
 		},
 	};
 }

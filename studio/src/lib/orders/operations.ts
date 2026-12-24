@@ -19,6 +19,17 @@ import { getStudioEnv } from "@studio/lib/env";
 import { formatMoney } from "@studio/lib/format";
 import { readOrder, readRefundReasons, type LoadedOrder } from "@studio/lib/services/order";
 import { withOrderLock, onceForRequest } from "./lock";
+import { DELIVERY_REVIEW_KEY, reviewValue } from "@studio/lib/delivery/hold";
+import {
+	HELD_MESSAGE,
+	orderDeliveryCheck,
+	readChannelDeliverySettings,
+} from "@studio/lib/delivery/order-check";
+import { quoteHold } from "@studio/lib/delivery/quote-operations";
+import { parsePartialNotices } from "@/lib/order-notifications/payment-confirmation";
+import { fullPaymentEmailRecorded, parseResends } from "./notification-log";
+import { markPickupReady, notifyPartialPayment, resendNotification } from "./notifications";
+import { RESENDABLE, type NotificationKind } from "./notification-log";
 import { refundedInFullFrom } from "./business-status";
 import {
 	cancelEligibility,
@@ -44,6 +55,13 @@ export type ActionResult =
 	| { ok: true; message: string }
 	| { ok: false; message: string; fieldErrors?: Record<string, string> };
 
+/** Public-metadata wording of the fulfilment e-mail (written just before each orderFulfill). */
+export const FULFIL_PARTIAL_KEY = "murideen_fulfil_partial";
+export const FULFIL_FINAL_KEY = "murideen_fulfil_final";
+/** Public-metadata wording of the refund e-mail (written just before each refund). */
+export const REFUND_TOTAL_KEY = "murideen_refund_total_label";
+export const REFUND_FULL_KEY = "murideen_refund_full";
+
 /** Private-metadata key shared with the storefront's ORDER_FULLY_PAID webhook handler. */
 export const PAYMENT_CONFIRMATION_CLAIM_KEY = "murideen.notifications.payment_confirmation";
 /** Public-metadata labels read by the « Commande annulée » e-mail template. */
@@ -55,15 +73,29 @@ export const CANCEL_PAID_PARTIAL = "murideen_cancel_paid_partial";
  * (the payment failed or was lost). Left in place it would make the storefront skip the
  * « Paiement confirmé » e-mail if the order were later paid another way.
  */
+/** « Paiement confirmé » already sent (partial-payment e-mails and resends share its Saleor event). */
+const paymentEmailRecorded = (order: {
+	events: readonly { type?: string | null; emailType?: string | null }[];
+	partialNotices?: string | null;
+	notificationResends?: string | null;
+}) =>
+	fullPaymentEmailRecorded(
+		order.events,
+		parsePartialNotices(order.partialNotices),
+		parseResends(order.notificationResends),
+	);
+
 export function isStaleStudioClaim(order: {
 	paymentClaim?: string | null;
+	partialNotices?: string | null;
+	notificationResends?: string | null;
 	chargeStatus: string;
 	events: readonly { type?: string | null; emailType?: string | null }[];
 }): boolean {
 	if (!order.paymentClaim) return false;
 	if (order.chargeStatus === "FULL" || order.chargeStatus === "OVERCHARGED") return false;
-	if (order.events.some((e) => e.type === "EMAIL_SENT" && e.emailType === "PAYMENT_CONFIRMATION"))
-		return false;
+	// Partial-payment e-mails share the event: only one beyond them is the full-payment e-mail.
+	if (paymentEmailRecorded(order)) return false;
 	try {
 		return (JSON.parse(order.paymentClaim) as { via?: string }).via === "studio_settlement";
 	} catch {
@@ -73,11 +105,11 @@ export function isStaleStudioClaim(order: {
 
 const SALEOR_DOWN: ActionResult = {
 	ok: false,
-	message: "Saleor n'a pas pu répondre. Rien n'a été modifié ; réessayez.",
+	message: "Le service est momentanément indisponible. Rien n'a été modifié ; réessayez.",
 };
 const UNCERTAIN: ActionResult = {
 	ok: false,
-	message: "Saleor n'a pas confirmé l'opération. Rechargez la commande pour vérifier avant de réessayer.",
+	message: "L'opération n'a pas été confirmée. Rechargez la commande pour vérifier avant de réessayer.",
 };
 const NOT_FOUND: ActionResult = { ok: false, message: "Commande introuvable dans cette boutique." };
 
@@ -90,10 +122,10 @@ function firstError(errors: readonly MutationError[] | null | undefined): Mutati
 /** Saleor's error message is English and technical: map known codes, never echo raw text. */
 function saleorRefusal(error: MutationError, fallback: string): ActionResult {
 	const messages: Record<string, string> = {
-		CANNOT_FULFILL_UNPAID_ORDER: "Saleor refuse d'expédier une commande non réglée.",
+		CANNOT_FULFILL_UNPAID_ORDER: "Une commande non réglée ne peut pas être expédiée.",
 		INSUFFICIENT_STOCK: "Stock insuffisant dans l'entrepôt pour cette expédition.",
 		FULFILL_ORDER_LINE: "La quantité dépasse ce qui reste à expédier.",
-		CANNOT_CANCEL_ORDER: "Saleor refuse d'annuler cette commande dans son état actuel.",
+		CANNOT_CANCEL_ORDER: "Cette commande ne peut pas être annulée dans son état actuel.",
 		INCORRECT_DETAILS: "Cette référence a déjà été enregistrée avec un autre montant.",
 		AMOUNT_GREATER_THAN_AVAILABLE: "Le montant dépasse ce que ce règlement peut encore rembourser.",
 		INCORRECT_CURRENCY: "La devise ne correspond pas à celle de la commande.",
@@ -154,18 +186,69 @@ async function onFreshOrder(
 	});
 }
 
+/**
+ * « Zone de livraison à vérifier »: payment confirmation and shipment wait while an order's
+ * delivery area does not cover its address (src/lib/delivery/hold.ts). Unreadable → refused.
+ */
+async function deliveryHold(
+	session: StaffSession,
+	loaded: LoadedOrder,
+	action: string,
+): Promise<ActionResult | null> {
+	const settings = await readChannelDeliverySettings(session, loaded.order.channel.slug);
+	if (settings === undefined) return SALEOR_DOWN;
+	const check = orderDeliveryCheck(settings, loaded);
+	if (check.status === "held") {
+		audit("orders.delivery.held", { userId: session.identity.id, action, orderNumber: loaded.order.number });
+		return { ok: false, message: HELD_MESSAGE };
+	}
+	// « Tarif sur devis »: nothing is paid or shipped before the delivery fee is final.
+	return quoteHold(session, loaded.order.id, loaded.order.number, action);
+}
+
+/** The payments role accepts an order whose delivery area did not match (audited, private metadata). */
+export function acceptDeliveryArea(session: StaffSession, number: number): Promise<ActionResult> {
+	if (!session.can("orders.deliveryReview").allowed)
+		return Promise.resolve(
+			rejected(session, "delivery-review", number, "Votre compte ne peut pas prendre cette décision."),
+		);
+	return onFreshOrder(session, number, false, async (loaded) => {
+		const settings = await readChannelDeliverySettings(session, loaded.order.channel.slug);
+		if (settings === undefined) return SALEOR_DOWN;
+		if (orderDeliveryCheck(settings, loaded).status !== "held")
+			return { ok: true, message: "Rien à vérifier : la zone de livraison de cette commande est valide." };
+		const written = await session.saleor(StudioOrderPrivateMetadataUpdateDocument, {
+			variables: {
+				id: loaded.order.id,
+				input: [{ key: DELIVERY_REVIEW_KEY, value: reviewValue(session.identity.id) }],
+			},
+		});
+		if (!written.ok || (written.data.updatePrivateMetadata?.errors.length ?? 0) > 0) return SALEOR_DOWN;
+		audit("orders.delivery.accepted", { userId: session.identity.id, orderNumber: number });
+		return {
+			ok: true,
+			message: `Zone de livraison acceptée pour la commande n° ${loaded.order.number}. Les frais de la commande ne changent pas.`,
+		};
+	});
+}
+
 // ---------------------------------------------------------------------------
 // Confirm, cancel, fulfil
 // ---------------------------------------------------------------------------
 
 export function confirmOrder(session: StaffSession, number: number): Promise<ActionResult> {
-	return onFreshOrder(session, number, false, async ({ order }) => {
+	return onFreshOrder(session, number, false, async (loaded) => {
+		const { order } = loaded;
 		const eligibility = confirmEligibility(order);
 		if (!eligibility.ok) return rejected(session, "confirm", number, eligibility.reason);
+		// A delivery request is confirmed with its fee (« Confirmer les frais »), never this way:
+		// the « Commande confirmée » e-mail would go out without the final amount.
+		const quote = await quoteHold(session, order.id, order.number, "confirm");
+		if (quote) return quote;
 		const result = await session.saleor(StudioOrderConfirmDocument, { variables: { id: order.id } });
 		if (!result.ok) return UNCERTAIN;
 		const error = firstError(result.data.orderConfirm?.errors);
-		if (error) return saleorRefusal(error, "Saleor a refusé la confirmation.");
+		if (error) return saleorRefusal(error, "La confirmation a été refusée.");
 		audit("orders.confirmed", { userId: session.identity.id, orderNumber: number });
 		return {
 			ok: true,
@@ -198,7 +281,7 @@ export function cancelOrder(session: StaffSession, number: number): Promise<Acti
 			await session.saleor(StudioOrderMetadataUpdateDocument, {
 				variables: { id: order.id, input: labels(false) },
 			});
-			return saleorRefusal(error, "Saleor a refusé l'annulation.");
+			return saleorRefusal(error, "L'annulation a été refusée.");
 		}
 		audit("orders.canceled", { userId: session.identity.id, orderNumber: number });
 		return {
@@ -224,7 +307,10 @@ export function fulfilOrder(
 	input: FulfilInput,
 ): Promise<ActionResult> {
 	return onceForRequest(input.requestId, () =>
-		onFreshOrder(session, number, false, async ({ order, channel }) => {
+		onFreshOrder(session, number, false, async (loaded) => {
+			const { order, channel } = loaded;
+			const held = await deliveryHold(session, loaded, "fulfil");
+			if (held) return held;
 			// Re-read under the lock: a refund recorded since the page was opened blocks shipping.
 			const eligibility = fulfilmentEligibility({
 				status: order.status,
@@ -251,6 +337,26 @@ export function fulfilOrder(
 				new Set(channel.warehouses.map((warehouse) => warehouse.id)),
 			);
 			if (!plan.ok) return rejected(session, "fulfil", number, plan.message);
+			// Wording of the e-mail Saleor sends for this fulfilment (read by Saleor in the same
+			// orderFulfill call, under this order's lock): partial, final after an earlier one, or all.
+			if (input.notifyCustomer) {
+				const thisTime = plan.plan.reduce(
+					(sum, line) => sum + line.stocks.reduce((s, st) => s + st.quantity, 0),
+					0,
+				);
+				const remainingAfter = order.lines.reduce((sum, line) => sum + line.quantityToFulfill, 0) - thisTime;
+				const before = order.lines.reduce((sum, line) => sum + line.quantityFulfilled, 0);
+				const marked = await session.saleor(StudioOrderMetadataUpdateDocument, {
+					variables: {
+						id: order.id,
+						input: [
+							{ key: FULFIL_PARTIAL_KEY, value: remainingAfter > 0 ? "1" : "" },
+							{ key: FULFIL_FINAL_KEY, value: remainingAfter <= 0 && before > 0 ? "1" : "" },
+						],
+					},
+				});
+				if (!marked.ok || (marked.data.updateMetadata?.errors.length ?? 0) > 0) return SALEOR_DOWN;
+			}
 			const result = await session.saleor(StudioOrderFulfillDocument, {
 				variables: {
 					id: order.id,
@@ -264,7 +370,7 @@ export function fulfilOrder(
 			});
 			if (!result.ok) return UNCERTAIN;
 			const error = firstError(result.data.orderFulfill?.errors);
-			if (error) return saleorRefusal(error, "Saleor a refusé l'expédition.");
+			if (error) return saleorRefusal(error, "L'expédition a été refusée.");
 			const shipped = plan.plan.reduce(
 				(sum, line) => sum + line.stocks.reduce((s, stock) => s + stock.quantity, 0),
 				0,
@@ -348,6 +454,8 @@ export function recordSettlement(
 		const { order } = loaded;
 		const finance = financeInput(order);
 		if (!finance) return { ok: false, message: "Votre compte n'a pas accès aux montants de cette commande." };
+		const held = await deliveryHold(session, loaded, "settlement");
+		if (held) return held;
 		const checked = validateSettlement(input, finance, enabledMethods(loaded));
 		if (!checked.ok) {
 			if (checked.message)
@@ -403,7 +511,7 @@ export function recordSettlement(
 			if (error)
 				return saleorRefusal(
 					error,
-					"Saleor a refusé la confirmation de la commande ; le règlement n'a pas été enregistré.",
+					"La confirmation de la commande a été refusée ; le règlement n'a pas été enregistré.",
 				);
 			audit("orders.confirmed", { userId: session.identity.id, orderNumber: number, via: "settlement" });
 		}
@@ -414,9 +522,7 @@ export function recordSettlement(
 		// Full payment: Saleor sends "Paiement confirmé" itself (transaction flow) and also fires
 		// ORDER_FULLY_PAID. Claim the storefront's notification key first so its webhook does
 		// not send a second e-mail.
-		const alreadySent = order.events.some(
-			(e) => e.type === "EMAIL_SENT" && e.emailType === "PAYMENT_CONFIRMATION",
-		);
+		const alreadySent = paymentEmailRecorded(order);
 		// Recovery: a claim left by an earlier attempt whose payment never landed is removed
 		// before a partial payment (or replaced before a completing one).
 		const stale = isStaleStudioClaim(order);
@@ -470,7 +576,7 @@ export function recordSettlement(
 				await releaseClaim();
 				return {
 					ok: false,
-					message: "Le règlement n'a pas été enregistré : Saleor n'a pas répondu. Vous pouvez réessayer.",
+					message: "Le règlement n'a pas été enregistré : le service n'a pas répondu. Vous pouvez réessayer.",
 				};
 			}
 			audit("orders.settlement.recorded", {
@@ -481,16 +587,23 @@ export function recordSettlement(
 				completesPayment,
 				confirmedAfterTimeout: true,
 			});
+			const note = completesPayment
+				? ""
+				: await notifyPartialPayment(session, number, {
+						reference: key,
+						amount,
+						method: METHOD_LABELS[method],
+					});
 			return {
 				ok: true,
-				message: `${formatMoney(amount, finance.total.currency)} enregistré par ${METHOD_LABELS[method]}.`,
+				message: `${formatMoney(amount, finance.total.currency)} enregistré par ${METHOD_LABELS[method]}.${note}`,
 			};
 		}
 		const payload = report.data.transactionEventReport;
 		const error = firstError(payload?.errors);
 		if (error || !payload) {
 			await releaseClaim();
-			return error ? saleorRefusal(error, "Saleor a refusé l'enregistrement du règlement.") : SALEOR_DOWN;
+			return error ? saleorRefusal(error, "L'enregistrement du règlement a été refusé.") : SALEOR_DOWN;
 		}
 		if (payload.alreadyProcessed) {
 			audit("orders.settlement.duplicate", { userId: session.identity.id, orderNumber: number, method });
@@ -504,11 +617,20 @@ export function recordSettlement(
 			completesPayment,
 		});
 		const formatted = formatMoney(amount, finance.total.currency);
+		// Partial payment: one « Paiement reçu » e-mail, with Saleor's figures (the payment that
+		// completes the order gets Saleor's own « Paiement confirmé » instead — never both).
+		const note = completesPayment
+			? ""
+			: await notifyPartialPayment(session, number, {
+					reference: key,
+					amount,
+					method: METHOD_LABELS[method],
+				});
 		return {
 			ok: true,
 			message: completesPayment
 				? `${formatted} enregistré par ${METHOD_LABELS[method]}. La commande est entièrement réglée ; le client reçoit « Paiement confirmé ».`
-				: `${formatted} enregistré par ${METHOD_LABELS[method]}. Reste à régler : ${formatMoney(orderFinance(finance).outstanding - amount, finance.total.currency)}.`,
+				: `${formatted} enregistré par ${METHOD_LABELS[method]}. Reste à régler : ${formatMoney(orderFinance(finance).outstanding - amount, finance.total.currency)}. La cliente reçoit « Paiement reçu ».${note}`,
 		};
 	});
 }
@@ -578,7 +700,7 @@ export function recordRefund(
 			});
 			if (!grant.ok) return UNCERTAIN;
 			const error = firstError(grant.data.orderGrantRefundCreate?.errors);
-			if (error) return saleorRefusal(error, "Saleor a refusé le remboursement.");
+			if (error) return saleorRefusal(error, "Le remboursement a été refusé.");
 		}
 
 		// 2. Labels for the French e-mail Saleor sends when the refund is recorded.
@@ -588,6 +710,13 @@ export function recordRefund(
 				input: [
 					{ key: "murideen_refund_label", value: formatMoney(amount, finance.total.currency) },
 					{ key: "murideen_refund_method_label", value: METHOD_LABELS[method] },
+					// Cumulative after this refund, and « total » when nothing received remains held
+					// (Saleor's figures as read under this order's lock).
+					{
+						key: REFUND_TOTAL_KEY,
+						value: formatMoney(orderFinance(finance).refunded + amount, finance.total.currency),
+					},
+					{ key: REFUND_FULL_KEY, value: orderFinance(finance).held - amount <= 0.0005 ? "1" : "" },
 				],
 			},
 		});
@@ -605,7 +734,7 @@ export function recordRefund(
 		});
 		if (!report.ok) return UNCERTAIN;
 		const error = firstError(report.data.transactionEventReport?.errors);
-		if (error) return saleorRefusal(error, "Saleor a refusé l'enregistrement du remboursement.");
+		if (error) return saleorRefusal(error, "L'enregistrement du remboursement a été refusé.");
 		if (report.data.transactionEventReport?.alreadyProcessed) {
 			return { ok: true, message: "Ce remboursement était déjà enregistré : rien n'a été ajouté." };
 		}
@@ -615,4 +744,59 @@ export function recordRefund(
 			message: `Remboursement de ${formatMoney(amount, finance.total.currency)} enregistré. Aucun article n'a été remis en stock.`,
 		};
 	});
+}
+
+// ---------------------------------------------------------------------------
+// Pickup readiness (« Prête au retrait »): Studio state + one e-mail, no Saleor fulfilment
+// ---------------------------------------------------------------------------
+
+export function markOrderReadyForPickup(
+	session: StaffSession,
+	number: number,
+	requestId: string | null,
+): Promise<ActionResult> {
+	if (!session.can("orders.fulfill").allowed)
+		return Promise.resolve(
+			rejected(session, "pickup-ready", number, "Votre compte ne peut pas préparer les commandes."),
+		);
+	return onceForRequest(requestId, () =>
+		onFreshOrder(session, number, false, async (loaded) => {
+			const held = await deliveryHold(session, loaded, "pickup-ready");
+			if (held) return held;
+			const refundedInFull = refundedInFullFrom(
+				loaded.order.preparationCharged,
+				loaded.order.preparationRefunded,
+			);
+			const result = await markPickupReady(session, loaded, refundedInFull);
+			return result.ok
+				? { ok: true, message: result.message }
+				: rejected(session, "pickup-ready", number, result.message);
+		}),
+	);
+}
+
+// ---------------------------------------------------------------------------
+// Resend a customer e-mail (« Notifications de la cliente »): the e-mail only
+// ---------------------------------------------------------------------------
+
+export function resendOrderNotification(
+	session: StaffSession,
+	number: number,
+	input: { kind: string; ref: string | null; requestId: string | null },
+): Promise<ActionResult> {
+	const kind = input.kind as NotificationKind;
+	if (!RESENDABLE.includes(kind))
+		return Promise.resolve({ ok: false, message: "Cet e-mail ne peut pas être renvoyé." });
+	const allowed =
+		session.can("orders.resendEmail").allowed ||
+		(kind === "pickup_ready" && session.can("orders.fulfill").allowed);
+	if (!allowed)
+		return Promise.resolve(
+			rejected(session, "resend-email", number, "Votre compte ne peut pas renvoyer cet e-mail."),
+		);
+	return onceForRequest(input.requestId, () =>
+		onFreshOrder(session, number, false, async (loaded) =>
+			resendNotification(session, loaded, kind, input.ref),
+		),
+	);
 }

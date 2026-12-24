@@ -24,6 +24,8 @@ import { NAV_ICONS } from "@studio/ui/icons";
 import { PageHeader } from "@studio/ui/page-header";
 import { StatusBadge } from "@studio/ui/status-badge";
 import { SummaryCard } from "@studio/ui/summary-card";
+import { recoverPricingListings } from "@studio/lib/delivery/operations";
+import { PricingRecoveryNotice } from "./vitrine/livraison/pricing-recovery-notice";
 
 export const metadata: Metadata = { title: "Vue d'ensemble" };
 
@@ -42,13 +44,16 @@ export default async function OverviewPage() {
 	const can = (capability: Capability) => session.can(capability).allowed;
 
 	// Each read is independent and only runs when the staff member may see it.
-	const [collections, outstanding, refundsDue, toPrepare, recent, stock] = await Promise.all([
+	const [collections, outstanding, refundsDue, toPrepare, recent, stock, recovery] = await Promise.all([
 		can("finance.view") ? readMonthlyCollections(session) : null,
 		can("finance.view") ? readOutstanding(session) : null,
 		can("finance.view") && can("orders.view") ? readRefundsDue(session) : null,
 		can("orders.view") ? readToPrepare(session) : null,
 		can("orders.view") ? readRecentOrders(session) : null,
 		can("inventory.manage") ? readStockAlerts(session) : null,
+		// Leftover delivery-pricing listing (interrupted « Fixer les frais »): withdrawn for staff
+		// allowed to; requests needing « Vérifier à nouveau » are listed.
+		recoverPricingListings(session, "auto:home"),
 	]);
 
 	const shortcuts = filterNavigation(NAVIGATION, session.capabilities).filter(
@@ -63,6 +68,7 @@ export default async function OverviewPage() {
 				title="Vue d'ensemble"
 				description={`${firstName ? `Bonjour ${firstName}. ` : ""}L'essentiel de votre boutique.`}
 			/>
+			<PricingRecoveryNotice recovery={recovery} />
 
 			{cardCount > 0 ? (
 				<section aria-labelledby="indicateurs" className="mb-8">
@@ -156,6 +162,9 @@ export default async function OverviewPage() {
 														? `${toPrepare.data.partiallyFulfilled} partiellement expédiée${toPrepare.data.partiallyFulfilled > 1 ? "s" : ""}`
 														: null,
 													toPrepare.data.unconfirmed ? `${toPrepare.data.unconfirmed} à confirmer` : null,
+													toPrepare.data.readyForPickup
+														? `${toPrepare.data.readyForPickup} prête${toPrepare.data.readyForPickup > 1 ? "s" : ""} au retrait (à part)`
+														: null,
 												]
 													.filter(Boolean)
 													.join(" · ") || "Commandes réglées, pas encore expédiées."

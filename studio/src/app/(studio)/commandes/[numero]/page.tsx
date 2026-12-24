@@ -35,12 +35,23 @@ import {
 	type SettlementMethod,
 } from "@studio/lib/orders/settlement";
 import { parseOrderNumber, readOrder, readRefundReasons } from "@studio/lib/services/order";
+import { orderDeliveryCheck, readChannelDeliverySettings } from "@studio/lib/delivery/order-check";
 import { AccessDenied } from "@studio/ui/access-denied";
 import { CardSection } from "@studio/ui/card";
 import { ErrorState } from "@studio/ui/error-state";
 import { PageHeader } from "@studio/ui/page-header";
 import { StatusBadge } from "@studio/ui/status-badge";
+import { loadQuote } from "@studio/lib/delivery/quote-operations";
+import { recoverPricingListings } from "@studio/lib/delivery/operations";
+import { PricingRecoveryNotice } from "../../vitrine/livraison/pricing-recovery-notice";
+import { QUOTE_BLOCK_MESSAGES, quoteAllowsSettlement, waitingSince } from "@studio/lib/delivery/quote";
+import { notificationLogInput, parsePickupReady } from "@studio/lib/orders/notifications";
+import { buildNotificationLog } from "@studio/lib/orders/notification-log";
+import { NotificationsCard } from "./notifications-card";
+import { PickupReadyButton } from "./pickup-ready-button";
+import { ConfirmQuoteDialog, QuoteFeeDialog, RecheckQuoteButton, WaiveQuoteDialog } from "./quote-panel";
 import {
+	AcceptDeliveryButton,
 	CancelOrderButton,
 	ConfirmOrderButton,
 	FulfilDialog,
@@ -156,6 +167,24 @@ export default async function OrderPage({ params }: Params) {
 
 	const { order, channel, withMoney } = result.data;
 	const can = (capability: Parameters<typeof session.can>[0]) => session.can(capability).allowed;
+	// « Zone de livraison à vérifier »: the server refuses payment confirmation and shipment too.
+	const deliverySettings = await readChannelDeliverySettings(session, order.channel.slug);
+	const deliveryCheck = orderDeliveryCheck(deliverySettings, result.data);
+	const deliveryHeld = deliveryCheck.status === "held";
+	// « Tarif sur devis »: a delivery request is neither paid nor shipped before its fee is final.
+	// Not only while the order points at a method: Saleor detaches the pricing twin once its
+	// temporary listing is withdrawn (the fee stays on the order).
+	const quoteLoaded =
+		order.deliveryMethod?.__typename !== "Warehouse" ? await loadQuote(session, order.id) : null;
+	const quote = typeof quoteLoaded === "object" && quoteLoaded ? quoteLoaded : null;
+	const quoteStatus = quote?.state.status ?? (quoteLoaded === "error" ? "unreadable" : "none");
+	const quoteBlocked = !quoteAllowsSettlement(quoteStatus);
+	// « Notifications de la cliente »: expected e-mails and what Saleor reported for each.
+	const notificationRows = buildNotificationLog(notificationLogInput(order));
+	// A leftover delivery-pricing listing is withdrawn here too (authorized staff only).
+	const recovery = await recoverPricingListings(session, "auto:order");
+	const isPickup = order.deliveryMethod?.__typename === "Warehouse";
+	const pickupName = order.metadata.find((item) => item.key === "murideen_pickup_name")?.value || null;
 	const finance = withMoney ? financeOf(order) : null;
 	const money = finance ? orderFinance(finance) : null;
 	const currency = order.channel.currencyCode;
@@ -170,10 +199,14 @@ export default async function OrderPage({ params }: Params) {
 				? { held: money.held, refunded: money.refunded, balance: order.totalBalance.amount }
 				: null,
 	});
+	// Pickup orders: En préparation → Prête au retrait (Studio state) → Retirée (Saleor fulfilment).
+	const pickupReady = parsePickupReady(order.pickupReady);
 	const fulfilment = fulfilmentBadge({
 		status: order.status,
 		chargeStatus: order.chargeStatus,
 		refundedInFull,
+		pickup: order.deliveryMethod?.__typename === "Warehouse",
+		pickupReady: Boolean(pickupReady),
 	});
 	const env = getStudioEnv();
 
@@ -182,9 +215,10 @@ export default async function OrderPage({ params }: Params) {
 		channel.settlement.orangeMoney.enabled ? "orange_money" : null,
 	].filter((m): m is SettlementMethod => m !== null);
 
-	const showConfirm = can("orders.confirm") && confirmEligibility(order).ok;
+	const showConfirm = can("orders.confirm") && confirmEligibility(order).ok && !quoteBlocked;
 	const settleCheck = finance ? settlementEligibility(finance) : null;
-	const showSettle = can("orders.confirmPayment") && Boolean(settleCheck?.ok);
+	const showSettle =
+		can("orders.confirmPayment") && Boolean(settleCheck?.ok) && !deliveryHeld && !quoteBlocked;
 	const refundCheck = finance ? refundEligibility(finance) : null;
 	const mayRefund = can("orders.refund") && Boolean(refundCheck?.ok);
 	const showRefund = mayRefund && env.refundsEnabled;
@@ -193,7 +227,7 @@ export default async function OrderPage({ params }: Params) {
 		chargeStatus: order.chargeStatus,
 		refundedInFull,
 	});
-	const showFulfil = can("orders.fulfill") && fulfilCheck.ok;
+	const showFulfil = can("orders.fulfill") && fulfilCheck.ok && !deliveryHeld && !quoteBlocked;
 	const showCancel =
 		can("orders.cancel") && cancelEligibility({ status: order.status, fulfillments: order.fulfillments }).ok;
 	const refundReasons = showRefund ? await readRefundReasons(session) : null;
@@ -206,11 +240,28 @@ export default async function OrderPage({ params }: Params) {
 	const phoneRaw = order.shippingAddress?.phone || order.billingAddress?.phone || null;
 	const phone = normalizePhoneNumber(phoneRaw);
 	const whatsappText = encodeURIComponent(
-		`Bonjour${order.billingAddress?.firstName ? ` ${order.billingAddress.firstName}` : ""}, c'est MURIDEEN au sujet de votre commande n° ${order.number}.`,
+		quoteBlocked && quoteStatus !== "unreadable"
+			? `Bonjour${order.billingAddress?.firstName ? ` ${order.billingAddress.firstName}` : ""}, c'est MURIDEEN au sujet des frais de livraison de votre demande n° ${order.number}.`
+			: `Bonjour${order.billingAddress?.firstName ? ` ${order.billingAddress.firstName}` : ""}, c'est MURIDEEN au sujet de votre commande n° ${order.number}.`,
 	);
+	const quoteCurrency = quote?.order.total?.gross.currency ?? currency;
+	const quoteTotal = quote?.order.total?.gross.amount ?? null;
+	const quoteCharged = quote?.order.shippingPrice?.gross.amount ?? null;
+	const quoteItems =
+		quote?.order.total && quote.order.shippingPrice
+			? quote.order.total.gross.amount - quote.order.shippingPrice.gross.amount
+			: null;
+	const quoteDestination = [
+		order.shippingAddress?.city,
+		order.shippingAddress?.country?.code !== (deliverySettings?.home ?? null)
+			? order.shippingAddress?.country?.country
+			: null,
+	]
+		.filter(Boolean)
+		.join(", ");
 	const deliveryName =
 		order.deliveryMethod?.__typename === "Warehouse"
-			? `Retrait : ${order.deliveryMethod.name}`
+			? `Retrait : ${pickupName ?? order.deliveryMethod.name}`
 			: ((order.deliveryMethod?.__typename === "ShippingMethod" ? order.deliveryMethod.name : null) ??
 				order.shippingMethodName);
 
@@ -260,7 +311,11 @@ export default async function OrderPage({ params }: Params) {
 				</div>
 				<div className="flex flex-col items-start gap-2 sm:items-end">
 					<div className="flex flex-wrap gap-2" aria-label="États de la commande">
-						{payment ? <StatusBadge tone={payment.tone}>{payment.label}</StatusBadge> : null}
+						{quoteBlocked && quoteStatus !== "unreadable" ? (
+							<StatusBadge tone="neutral">Frais de livraison à confirmer</StatusBadge>
+						) : payment ? (
+							<StatusBadge tone={payment.tone}>{payment.label}</StatusBadge>
+						) : null}
 						{fulfilment ? <StatusBadge tone={fulfilment.tone}>{fulfilment.label}</StatusBadge> : null}
 					</div>
 					{showCancel ? (
@@ -269,12 +324,75 @@ export default async function OrderPage({ params }: Params) {
 				</div>
 			</div>
 
+			<PricingRecoveryNotice recovery={recovery} />
 			{cancelled ? (
 				<Notice tone="info">
 					<strong className="font-semibold">
 						Commande {order.status === "EXPIRED" ? "expirée" : "annulée"}.
 					</strong>{" "}
 					Aucun article ne sera expédié et aucun nouveau règlement ne peut être enregistré.
+				</Notice>
+			) : null}
+			{deliveryCheck.status === "held" ? (
+				<Notice tone="warning">
+					<strong className="font-semibold">Zone de livraison à vérifier.</strong> {deliveryCheck.reason} La
+					confirmation du paiement et l&apos;expédition attendent votre décision : vérifiez l&apos;adresse
+					avec la cliente, puis acceptez la zone ou annulez la commande. Studio ne modifie aucun montant.
+					{can("orders.deliveryReview") ? (
+						<span className="mt-2 block">
+							<AcceptDeliveryButton orderNumber={order.number} area={deliveryName ?? "?"} />
+						</span>
+					) : null}
+				</Notice>
+			) : deliveryCheck.status === "accepted" ? (
+				<Notice tone="info">
+					Zone de livraison acceptée{deliveryCheck.at ? ` le ${formatDateTime(deliveryCheck.at)}` : ""} malgré
+					une adresse hors zone.
+				</Notice>
+			) : null}
+			{quoteStatus !== "none" && quoteStatus !== "confirmed" ? (
+				<Notice tone={quoteStatus === "waived" ? "info" : "warning"}>
+					<div data-testid="quote-notice">
+						<strong className="font-semibold">
+							{quoteStatus === "pending"
+								? "Livraison à chiffrer."
+								: quoteStatus === "priced"
+									? "Frais de livraison à confirmer."
+									: quoteStatus === "waived"
+										? "Livraison sans frais de livraison (décision enregistrée)."
+										: "Frais de livraison à vérifier."}
+						</strong>{" "}
+						{quoteStatus === "pending"
+							? `Demande de livraison${quoteDestination ? ` vers ${quoteDestination}` : ""}, en attente depuis ${waitingSince(order.created)}. Contactez la cliente, convenez des frais, puis fixez-les ici. Aucun paiement n'est demandé avant leur confirmation.`
+							: quoteStatus === "priced" && quote?.state.amount != null
+								? `Frais fixés à ${formatMoney(quote.state.amount, quoteCurrency)}${quoteCharged !== null && quoteCharged !== quote.state.amount ? ` (${formatMoney(quoteCharged, quoteCurrency)} avec les taxes du pays de livraison)` : ""}${quoteTotal !== null ? ` · nouveau total de la commande : ${formatMoney(quoteTotal, quoteCurrency)}` : ""}. Une fois l'accord de la cliente obtenu, confirmez-les : elle recevra les instructions de règlement.`
+								: quoteStatus === "waived"
+									? ""
+									: QUOTE_BLOCK_MESSAGES[quoteStatus as keyof typeof QUOTE_BLOCK_MESSAGES]}
+						{can("orders.deliveryQuote") && quoteStatus !== "waived" ? (
+							<span className="mt-2 flex flex-wrap gap-2">
+								{quoteStatus === "pending" || quoteStatus === "priced" || quoteStatus === "mismatch" ? (
+									<QuoteFeeDialog
+										orderNumber={order.number}
+										itemsTotal={quoteItems}
+										currency={quoteCurrency}
+										current={quoteStatus === "priced" ? (quote?.state.amount ?? null) : null}
+									/>
+								) : null}
+								{(quoteStatus === "priced" || quoteStatus === "confirming") && quote?.state.amount != null ? (
+									<ConfirmQuoteDialog
+										orderNumber={order.number}
+										amount={quoteCharged ?? quote.state.amount}
+										total={quoteTotal}
+										currency={quoteCurrency}
+										resume={quoteStatus === "confirming"}
+									/>
+								) : null}
+								{quoteStatus === "interrupted" ? <RecheckQuoteButton orderNumber={order.number} /> : null}
+								{quoteStatus === "locked" ? <WaiveQuoteDialog orderNumber={order.number} /> : null}
+							</span>
+						) : null}
+					</div>
 				</Notice>
 			) : null}
 			{refundDue > 0 ? (
@@ -351,7 +469,14 @@ export default async function OrderPage({ params }: Params) {
 										value={`−${formatMoney(discount.amount.amount, currency)}`}
 									/>
 								))}
-								<Row label="Livraison" value={formatMoney(order.shippingPrice.gross.amount, currency)} />
+								<Row
+									label="Livraison"
+									value={
+										quoteStatus === "pending" || quoteStatus === "locked"
+											? "À chiffrer"
+											: formatMoney(order.shippingPrice.gross.amount, currency)
+									}
+								/>
 								<Row
 									label="Total de la commande"
 									value={formatMoney(order.total.gross.amount, currency)}
@@ -363,6 +488,12 @@ export default async function OrderPage({ params }: Params) {
 
 					{money ? (
 						<CardSection title="Règlement" icon={Wallet}>
+							{quoteBlocked ? (
+								<p className="mb-2 rounded-md bg-accent/50 px-3 py-2 text-sm text-foreground">
+									Aucun règlement n&apos;est demandé avant la confirmation des frais de livraison : le montant
+									ci-dessous n&apos;est pas encore définitif.
+								</p>
+							) : null}
 							<dl>
 								<Row label="Total de la commande" value={formatMoney(money.total, currency)} />
 								<Row label="Montant reçu" value={formatMoney(money.received, currency)} />
@@ -372,8 +503,8 @@ export default async function OrderPage({ params }: Params) {
 							    match once a refund is recorded, so only a gap between them is shown. */}
 							{money.granted - money.refunded > 0.0005 ? (
 								<p className="mt-1 text-xs text-muted-foreground">
-									Dont {formatMoney(money.granted - money.refunded, currency)} accordé dans Saleor mais pas
-									encore enregistré comme remboursé.
+									Dont {formatMoney(money.granted - money.refunded, currency)} accordé mais pas encore
+									enregistré comme remboursé.
 								</p>
 							) : null}
 							<div className="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-3">
@@ -508,10 +639,15 @@ export default async function OrderPage({ params }: Params) {
 								</p>
 							</>
 						) : (
-							<p className="mt-1 text-sm text-muted-foreground">
-								{phoneRaw
-									? "Numéro de téléphone invalide : contact WhatsApp impossible."
-									: "Aucun numéro de téléphone."}
+							<p className="mt-1 text-sm text-warning" data-testid="phone-missing">
+								{phoneRaw ? (
+									"Numéro de téléphone invalide : contact WhatsApp impossible."
+								) : (
+									<>
+										<strong className="font-semibold">Téléphone manquant.</strong> Commande passée sans numéro
+										(en dehors de la boutique) : contactez la cliente par e-mail.
+									</>
+								)}
 							</p>
 						)}
 						{order.customerNote ? (
@@ -521,7 +657,15 @@ export default async function OrderPage({ params }: Params) {
 						) : null}
 					</CardSection>
 
-					<CardSection title="Livraison" icon={Truck}>
+					<NotificationsCard
+						orderNumber={order.number}
+						rows={notificationRows}
+						canResend={(row) =>
+							can("orders.resendEmail") || (row.kind === "pickup_ready" && can("orders.fulfill"))
+						}
+					/>
+
+					<CardSection title={isPickup ? "Retrait" : "Livraison"} icon={Truck}>
 						<p className="mb-2 text-sm font-medium text-foreground">
 							{deliveryName ?? "Mode de livraison non renseigné"}
 						</p>
@@ -530,13 +674,18 @@ export default async function OrderPage({ params }: Params) {
 							Facturation
 						</h3>
 						{sameAddress(order.billingAddress, order.shippingAddress) ? (
-							<p className="text-sm text-muted-foreground">Identique à l&apos;adresse de livraison.</p>
+							<p className="text-sm text-muted-foreground">
+								Identique à l&apos;adresse {isPickup ? "du point de retrait" : "de livraison"}.
+							</p>
 						) : (
 							<AddressBlock address={order.billingAddress} />
 						)}
 					</CardSection>
 
-					<CardSection title="Préparation et expédition" icon={Package}>
+					<CardSection
+						title={isPickup ? "Préparation et retrait" : "Préparation et expédition"}
+						icon={Package}
+					>
 						{cancelled ? (
 							<p className="text-sm text-foreground">
 								Commande {order.status === "EXPIRED" ? "expirée" : "annulée"} : aucun article ne sera expédié.
@@ -550,20 +699,48 @@ export default async function OrderPage({ params }: Params) {
 								) : null}
 							</p>
 						) : remainingCount === 0 ? (
-							<p className="text-sm text-success">Tous les articles sont expédiés.</p>
+							<p className="text-sm text-success">
+								Tous les articles sont {isPickup ? "remis" : "expédiés"}.
+							</p>
 						) : (
 							<p className="text-sm text-foreground">
-								{remainingCount} article{remainingCount > 1 ? "s" : ""} à expédier.
+								{remainingCount} article{remainingCount > 1 ? "s" : ""} à {isPickup ? "remettre" : "expédier"}
+								.
+								{deliveryHeld ? (
+									<span className="block text-muted-foreground">
+										En attente de la vérification de la zone de livraison.
+									</span>
+								) : quoteBlocked ? (
+									<span className="block text-muted-foreground">
+										En attente de la confirmation des frais de livraison.
+									</span>
+								) : null}
 								{!fulfilCheck.ok ? (
 									<span className="block text-muted-foreground">{fulfilReason(fulfilCheck.reason)}</span>
 								) : null}
 							</p>
 						)}
 
+						{isPickup && pickupReady && !cancelled && remainingCount > 0 ? (
+							<p className="mt-2 text-sm text-foreground" data-testid="pickup-ready">
+								Prête au retrait depuis le {formatDateTime(pickupReady.at)}.{" "}
+								<span className="text-muted-foreground">
+									{pickupReady.email === "sent"
+										? "La cliente a été prévenue par e-mail."
+										: pickupReady.email === "unknown"
+											? "Envoi de l'e-mail non confirmé."
+											: "L'e-mail n'a pas été envoyé."}
+								</span>
+							</p>
+						) : null}
 						{!cancelled && remainingCount > 0 ? (
 							<div className="mt-4 space-y-2">
+								{isPickup && showFulfil && (!pickupReady || pickupReady.email !== "sent") ? (
+									<PickupReadyButton orderNumber={order.number} resend={Boolean(pickupReady)} />
+								) : null}
 								{showFulfil ? (
 									<FulfilDialog
+										pickup={isPickup}
 										orderNumber={order.number}
 										lines={remainingLines.map((line) => ({
 											id: line.id,
@@ -593,7 +770,7 @@ export default async function OrderPage({ params }: Params) {
 								{order.fulfillments.map((f) => (
 									<li key={f.id} className="px-3 py-2.5 text-sm">
 										<span className="flex flex-wrap items-center gap-2 font-medium text-foreground">
-											Expédition n° {f.fulfillmentOrder}
+											{isPickup ? "Remise" : "Expédition"} n° {f.fulfillmentOrder}
 											<StatusBadge
 												tone={
 													f.status === "CANCELED"
@@ -604,7 +781,9 @@ export default async function OrderPage({ params }: Params) {
 												}
 											>
 												{f.status === "FULFILLED"
-													? "Expédiée"
+													? isPickup
+														? "Remise"
+														: "Expédiée"
 													: f.status === "CANCELED"
 														? "Annulée"
 														: f.status === "RETURNED"

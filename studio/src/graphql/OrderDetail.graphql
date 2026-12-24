@@ -44,17 +44,30 @@ fragment StudioOrder on Order {
 	deliveryMethod {
 		__typename
 		... on ShippingMethod {
+			id
 			name
 		}
 		... on Warehouse {
+			id
 			name
 		}
 	}
+	collectionPointName
+	# « Livraison »: the merchant's decision when the delivery area did not match the address.
+	deliveryReview: privateMetafield(key: "murideen.delivery.review")
+	# « Tarif sur devis »: Studio's pricing record (fee set, customer agreement, confirmation).
+	deliveryQuote: privateMetafield(key: "murideen.delivery.quote")
 	metadata {
 		key
 		value
 	}
 	paymentClaim: privateMetafield(key: "murideen.notifications.payment_confirmation")
+	# Partial-payment e-mails Studio asked Saleor to send (one entry per recorded payment).
+	partialNotices: privateMetafield(key: "murideen.notifications.partial_payments")
+	# « Prête au retrait »: who marked it, when, whether the e-mail went out (Studio state only).
+	pickupReady: privateMetafield(key: "murideen.pickup.ready")
+	# E-mails resent from « Notifications de la cliente » (kind, when, by whom, Saleor's answer).
+	notificationResends: privateMetafield(key: "murideen.notifications.resends")
 	lines {
 		id
 		productName

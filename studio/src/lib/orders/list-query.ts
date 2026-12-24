@@ -28,7 +28,11 @@ export const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 /** Quick views: summary cards and chips. `label` on the card, `chip` on the chip row. */
 export const QUICK_VIEWS = {
 	attente: { label: "En attente de règlement", chip: "À régler", finance: true },
+	// « Tarif sur devis »: requests whose delivery fee is not confirmed yet (unconfirmed orders
+	// flagged by the storefront). The order page decides from Saleor's own fields.
+	"a-chiffrer": { label: "Livraison à chiffrer", chip: "À chiffrer", finance: false },
 	"a-preparer": { label: "À préparer", chip: "À préparer", finance: false },
+	"pret-retrait": { label: "Prêtes au retrait", chip: "Prêtes au retrait", finance: false },
 	expediees: { label: "Expédiées", chip: "Expédiées", finance: false },
 	annulees: { label: "Annulées", chip: "Annulées", finance: false },
 	"a-rembourser": { label: "À rembourser", chip: "À rembourser", finance: true },
@@ -57,7 +61,17 @@ export function quickViewPlan(view: QuickView, withMoney: boolean): Plan {
 					},
 					{ chargeStatus: { oneOf: ["NONE", "PARTIAL"] } },
 				],
-				keep: withMoney ? (row) => ["attente", "partiel"].includes(paymentStatusKey(row) ?? "") : undefined,
+				// A delivery request whose fee is not confirmed is not « awaiting payment » yet.
+				keep: withMoney
+					? (row) => !row.quotePending && ["attente", "partiel"].includes(paymentStatusKey(row) ?? "")
+					: undefined,
+			};
+		case "a-chiffrer":
+			return {
+				where: [
+					{ status: { eq: "UNCONFIRMED" } },
+					{ metadata: { key: "murideen_delivery_quote", value: { eq: "1" } } },
+				],
 			};
 		case "a-preparer":
 			return {
@@ -65,8 +79,18 @@ export function quickViewPlan(view: QuickView, withMoney: boolean): Plan {
 					{ chargeStatus: { oneOf: ["FULL", "OVERCHARGED"] } },
 					{ status: { oneOf: ["UNCONFIRMED", "UNFULFILLED", "PARTIALLY_FULFILLED"] } },
 				],
-				// Saleor may read an order refunded in full as FULL: never « à préparer ».
-				keep: (row) => !isRefundedInFull(row),
+				// Saleor may read an order refunded in full as FULL: never « à préparer ». A pickup order
+				// already marked « Prête au retrait » is prepared (its own view).
+				keep: (row) =>
+					!isRefundedInFull(row) && !(row.pickup && row.pickupReady && row.status === "UNFULFILLED"),
+			};
+		case "pret-retrait":
+			return {
+				where: [
+					{ status: { oneOf: ["UNFULFILLED", "PARTIALLY_FULFILLED"] } },
+					{ isClickAndCollect: true },
+					{ metadata: { key: "murideen_pickup_ready", value: { eq: "1" } } },
+				],
 			};
 		case "expediees":
 			return { where: [{ status: { eq: "FULFILLED" } }] };

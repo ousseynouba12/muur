@@ -146,3 +146,21 @@ mutation StudioOrderPrivateMetadataDelete($id: ID!, $keys: [String!]!) {
 		}
 	}
 }
+
+# Customer e-mails Saleor's own « User emails » plugin sends from an existing template, with
+# per-operation details in `extraPayload` (never shared order markers): partial payments
+# (`order_payment_confirmation`) and « Prête au retrait » (`order_fulfillment_update`).
+# Deprecated in Saleor's schema but working in 3.23 (docs/murideen/EMAILS.md).
+mutation StudioOrderNotify($channel: String!, $orderId: ID!, $type: String!, $extra: JSONString) {
+	externalNotificationTrigger(
+		channel: $channel
+		pluginId: "mirumee.notifications.user_email"
+		input: { ids: [$orderId], externalEventType: $type, extraPayload: $extra }
+	) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
