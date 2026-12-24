@@ -1,0 +1,28 @@
+<!-- « Prête au retrait ». Saleor's fulfillment-update template (order_fulfillment_update),
+     which MURIDEEN does not otherwise use. MURIDEEN Studio sends it through
+     externalNotificationTrigger with extra_payload.pickup_ready and the pickup point's texts: the
+     order is NOT fulfilled yet (items reserved, stock untouched). A tracking-number update made
+     from the Saleor Dashboard (no extra_payload) gets the neutral wording at the end. -->
+{{#if extra_payload.pickup_ready}}
+<tr><td class="px" style="background-color:#FFFAF8;padding:32px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
+<p style="margin:0 0 6px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Commande n° {{order.number}}</p>
+<h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">Votre commande est prête.</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6;">{{#if order.billing_address.first_name}}Bonjour {{order.billing_address.first_name}},{{else}}Bonjour,{{/if}}</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Votre commande n° {{order.number}} vous attend au point de retrait. Présentez votre numéro de commande lors de votre visite.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;background-color:#F6E8EC;border-radius:16px;"><tr><td style="padding:18px 20px;font-size:14px;line-height:1.6;color:#48152E;">
+<p style="margin:0 0 8px;"><strong>{{extra_payload.pickup_name}}</strong><br>{{extra_payload.street1}}{{#if extra_payload.street2}}<br>{{extra_payload.street2}}{{/if}}<br>{{extra_payload.city}}</p>
+{{#if extra_payload.hours}}<p style="margin:0 0 8px;"><strong>Horaires</strong><br><span style="white-space:pre-line;">{{extra_payload.hours}}</span></p>{{/if}}
+{{#if extra_payload.instructions}}<p style="margin:0;"><strong>À savoir</strong><br><span style="white-space:pre-line;">{{extra_payload.instructions}}</span></p>{{/if}}
+</td></tr></table>
+</td></tr>
+<!--INCLUDE:order-lines-->
+<!--INCLUDE:order-link-->
+{{else}}
+<tr><td class="px" style="background-color:#FFFAF8;padding:32px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
+<p style="margin:0 0 6px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Commande n° {{order.number}}</p>
+<h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">Suivi de votre commande.</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6;">{{#if order.billing_address.first_name}}Bonjour {{order.billing_address.first_name}},{{else}}Bonjour,{{/if}}</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Le suivi de votre commande n° {{order.number}} a été mis à jour.{{#if fulfillment.tracking_number}} Numéro de suivi : <strong>{{fulfillment.tracking_number}}</strong>.{{/if}}</p>
+</td></tr>
+<!--INCLUDE:order-link-->
+{{/if}}

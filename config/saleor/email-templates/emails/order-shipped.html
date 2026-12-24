@@ -1,10 +1,16 @@
-<!-- Order shipped. Saleor's fulfillment-confirmation template (orderFulfill with
-     notifyCustomer: true). Lines come from the fulfillment, not the whole order. -->
+<!-- Order shipped / handed over. Saleor's fulfillment-confirmation template (orderFulfill with
+     notifyCustomer: true). Lines come from the fulfillment, not the whole order. Wording:
+     murideen_fulfil_partial (items remain) / murideen_fulfil_final (last items after an earlier
+     fulfilment), written by Studio right before that orderFulfill, under the order's lock; Saleor
+     builds this e-mail's payload in that same call. Neither: everything at once. -->
 <tr><td class="px" style="background-color:#FFFAF8;padding:32px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
 <p style="margin:0 0 6px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Commande n° {{order.number}}</p>
-<h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">Votre commande est en route.</h1>
+<h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">{{#if order.collection_point_name}}Merci pour votre visite.{{else}}{{#if order.metadata.murideen_fulfil_partial}}Une partie de votre commande est en route.{{else}}{{#if order.metadata.murideen_fulfil_final}}La suite de votre commande est en route.{{else}}Votre commande est en route.{{/if}}{{/if}}{{/if}}</h1>
 <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">{{#if order.billing_address.first_name}}Bonjour {{order.billing_address.first_name}},{{else}}Bonjour,{{/if}}</p>
-<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Bonne nouvelle : les articles ci-dessous de votre commande n° {{order.number}} ont été expédiés.</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">{{#if order.metadata.murideen_fulfil_final}}Les derniers articles de votre commande n° {{order.number}}, ci-dessous, {{#if order.collection_point_name}}vous ont été remis : votre commande est entièrement retirée.{{else}}ont été expédiés : votre commande est complète.{{/if}}{{else}}Bonne nouvelle : les articles ci-dessous de votre commande n° {{order.number}} {{#if order.collection_point_name}}vous ont été remis.{{else}}ont été expédiés.{{/if}}{{/if}}</p>
+{{#if order.metadata.murideen_fulfil_partial}}
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">{{#if order.collection_point_name}}Les autres articles de votre commande restent à retirer : nous vous préviendrons dès qu'ils seront prêts.{{else}}Les autres articles de votre commande suivront dans un prochain envoi.{{/if}}</p>
+{{/if}}
 {{#if fulfillment.tracking_number}}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;background-color:#F6E8EC;border-radius:12px;"><tr><td style="padding:12px 14px;font-size:14px;line-height:1.5;">
 Numéro de suivi : {{#if fulfillment.is_tracking_number_url}}<a href="{{fulfillment.tracking_number}}" style="color:#982653;font-weight:bold;">suivre mon colis</a>{{else}}<strong>{{fulfillment.tracking_number}}</strong>{{/if}}
@@ -13,7 +19,7 @@ Numéro de suivi : {{#if fulfillment.is_tracking_number_url}}<a href="{{fulfillm
 </td></tr>
 <tr><td class="px" style="background-color:#FFFAF8;padding:16px 28px 0;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
-<tr><th align="left" style="padding:0 0 8px;font-size:12px;font-weight:normal;color:#6E4A5A;border-bottom:1px solid #EBD3DC;">Article expédié</th><th align="right" style="padding:0 0 8px;font-size:12px;font-weight:normal;color:#6E4A5A;border-bottom:1px solid #EBD3DC;">Quantité</th></tr>
+<tr><th align="left" style="padding:0 0 8px;font-size:12px;font-weight:normal;color:#6E4A5A;border-bottom:1px solid #EBD3DC;">{{#if order.collection_point_name}}Article remis{{else}}Article expédié{{/if}}</th><th align="right" style="padding:0 0 8px;font-size:12px;font-weight:normal;color:#6E4A5A;border-bottom:1px solid #EBD3DC;">Quantité</th></tr>
 {{#each physical_lines}}
 <tr>
 <td style="padding:12px 8px 12px 0;font-size:14px;line-height:1.4;border-bottom:1px solid #EBD3DC;">{{#if order_line.translated_product_name}}{{order_line.translated_product_name}}{{else}}{{order_line.product_name}}{{/if}}{{#if order_line.metadata.murideen_variant_label}}<br><span style="font-size:12px;color:#6E4A5A;">{{order_line.metadata.murideen_variant_label}}</span>{{/if}}</td>

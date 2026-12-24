@@ -14,6 +14,44 @@ export const PAYMENT_CONFIRMATION_CLAIM_KEY = "murideen.notifications.payment_co
 /** Saleor `externalEventType` routed by the User emails plugin to its payment template. */
 export const PAYMENT_CONFIRMATION_EVENT_TYPE = "order_payment_confirmation";
 
+/**
+ * Order private-metadata key where MURIDEEN Studio lists the partial-payment e-mails it asked
+ * Saleor to send (JSON array, one entry per recorded payment). They use the same Saleor template
+ * and are recorded as the same « e-mail sent: payment confirmation » event as the full-payment
+ * e-mail, so only events beyond this count mean the full-payment e-mail went out.
+ */
+export const PARTIAL_PAYMENT_NOTICES_KEY = "murideen.notifications.partial_payments";
+
+export type PartialPaymentNotice = { ref: string; at: string; amount: number };
+
+export function parsePartialNotices(raw: string | null | undefined): PartialPaymentNotice[] {
+	if (!raw) return [];
+	try {
+		const value = JSON.parse(raw) as unknown;
+		return Array.isArray(value)
+			? value.filter(
+					(entry): entry is PartialPaymentNotice =>
+						typeof entry === "object" &&
+						entry !== null &&
+						typeof (entry as PartialPaymentNotice).ref === "string",
+				)
+			: [];
+	} catch {
+		return [];
+	}
+}
+
+/** Was the full-payment e-mail already sent (« e-mail sent » events beyond the partial ones)? */
+export function fullPaymentEmailSent(
+	events: readonly ({ type?: string | null; emailType?: string | null } | null)[] | null | undefined,
+	partialNotices: string | null | undefined,
+): boolean {
+	const sent = (events ?? []).filter(
+		(event) => event?.type === "EMAIL_SENT" && event.emailType === "PAYMENT_CONFIRMATION",
+	).length;
+	return sent > parsePartialNotices(partialNotices).length;
+}
+
 export type PaymentNotificationOrderState = {
 	id: string;
 	chargeStatus: string;
@@ -39,7 +77,10 @@ export function decidePaymentConfirmation(
 	// Saleor is the source of truth: a forged or stale event never sends a "paid" e-mail.
 	if (!FULLY_PAID.has(order.chargeStatus)) return { send: false, reason: "not_fully_paid" };
 	if (!order.userEmail?.trim()) return { send: false, reason: "no_recipient" };
-	// Sent before (natively by a payment gateway, or by an earlier trigger that completed).
+	// Sent before (natively by a payment gateway, or by an earlier trigger that completed). Any
+	// payment e-mail counts, Studio's partial-payment ones included: after a recorded payment
+	// Saleor refuses orderMarkAsPaid, so the full payment is a transaction and Saleor sends
+	// « Paiement confirmé » itself — this fallback must not send a second one.
 	const alreadySent = (order.events ?? []).some(
 		(event) => event?.type === "EMAIL_SENT" && event.emailType === "PAYMENT_CONFIRMATION",
 	);

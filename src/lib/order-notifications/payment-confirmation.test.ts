@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	decidePaymentConfirmation,
+	fullPaymentEmailSent,
 	extractOrderIdFromWebhookPayload,
 	type PaymentNotificationOrderState,
 } from "./payment-confirmation";
@@ -35,6 +36,30 @@ describe("decidePaymentConfirmation", () => {
 				events: [{ type: "EMAIL_SENT", emailType: "PAYMENT_CONFIRMATION" }],
 			}),
 		).toEqual({ send: false, reason: "already_sent" });
+		// Studio's partial-payment e-mails (same template, same event) also stop this fallback: the
+		// full payment that follows is a transaction, for which Saleor sends its own e-mail.
+		expect(
+			decidePaymentConfirmation({
+				...paid,
+				events: [{ type: "EMAIL_SENT", emailType: "PAYMENT_CONFIRMATION" }],
+			}),
+		).toEqual({ send: false, reason: "already_sent" });
+		// Studio's own count (claims): only events beyond the partial ones mean the full e-mail.
+		expect(
+			fullPaymentEmailSent(
+				[{ type: "EMAIL_SENT", emailType: "PAYMENT_CONFIRMATION" }],
+				JSON.stringify([{ ref: "a", at: "2026-12-24T10:00:00Z", amount: 4000 }]),
+			),
+		).toBe(false);
+		expect(
+			fullPaymentEmailSent(
+				[
+					{ type: "EMAIL_SENT", emailType: "PAYMENT_CONFIRMATION" },
+					{ type: "EMAIL_SENT", emailType: "PAYMENT_CONFIRMATION" },
+				],
+				JSON.stringify([{ ref: "a", at: "2026-12-24T10:00:00Z", amount: 4000 }]),
+			),
+		).toBe(true);
 		expect(decidePaymentConfirmation({ ...paid, claim: '{"at":"2026-12-02T00:00:00Z"}' })).toEqual({
 			send: false,
 			reason: "already_triggered",

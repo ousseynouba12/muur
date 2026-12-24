@@ -6,15 +6,15 @@
 {{#if order.billing_address}}{{order.billing_address.first_name}} {{order.billing_address.last_name}}<br>{{/if}}
 <a href="mailto:{{order.email}}" style="color:#48152E;text-decoration:none;">{{order.email}}</a>{{#if order.billing_address.phone}}<br><a href="tel:{{order.billing_address.phone}}" style="color:#48152E;text-decoration:none;">{{order.billing_address.phone}}</a>{{/if}}
 </td>
-{{#if order.shipping_address}}
-<td class="stack" valign="top" width="50%" style="padding:0 0 12px;font-size:14px;line-height:1.6;">
-<p style="margin:0 0 4px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Livraison</p>
-{{format_address order.shipping_address include_phone=false}}{{#if order.shipping_method_name}}<br><span style="color:#6E4A5A;">{{order.shipping_method_name}}</span>{{/if}}
-</td>
-{{else}}{{#if order.collection_point_name}}
+{{#if order.collection_point_name}}
 <td class="stack" valign="top" width="50%" style="padding:0 0 12px;font-size:14px;line-height:1.6;">
 <p style="margin:0 0 4px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Retrait</p>
-{{order.collection_point_name}}
+{{#if order.metadata.murideen_pickup_name}}{{order.metadata.murideen_pickup_name}}{{else}}{{order.collection_point_name}}{{/if}}{{#if order.shipping_address}}<br>{{format_address order.shipping_address include_phone=false}}{{/if}}{{#if order.metadata.murideen_pickup_hours}}<br><span style="color:#6E4A5A;">{{order.metadata.murideen_pickup_hours}}</span>{{/if}}{{#if order.metadata.murideen_pickup_instructions}}<br><span style="color:#6E4A5A;">{{order.metadata.murideen_pickup_instructions}}</span>{{/if}}
+</td>
+{{else}}{{#if order.shipping_address}}
+<td class="stack" valign="top" width="50%" style="padding:0 0 12px;font-size:14px;line-height:1.6;">
+<p style="margin:0 0 4px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Livraison</p>
+{{format_address order.shipping_address include_phone=false}}{{#if order.shipping_method_name}}<br><span style="color:#6E4A5A;">{{order.shipping_method_name}}{{#if order.metadata.murideen_delivery_delay}} · {{order.metadata.murideen_delivery_delay}}{{/if}}</span>{{/if}}
 </td>
 {{/if}}{{/if}}
 </tr></table>

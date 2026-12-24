@@ -7,3 +7,6 @@ config/saleor/storefront-content.snapshot.json
 # Machine-written by the skills CLI (`pnpm skills:update`). Left as the CLI writes it, so the
 # diff of a re-pin shows only the pins that moved.
 skills-lock.json
+# Handlebars (pybars) e-mail templates, hand-formatted for mail clients: Prettier's HTML parser
+# rejects Handlebars blocks that span tags, and rewriting whitespace would change sent e-mails.
+config/saleor/email-templates/**/*.html

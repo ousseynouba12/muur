@@ -33,47 +33,73 @@ export const EMAILS = [
 		label: "Commande reçue",
 		templateField: "order_confirmation",
 		subjectField: "order_confirmation_subject",
-		subject: "Commande n° {{ order.number }} reçue — MURIDEEN",
-		preheader: "Votre commande n° {{order.number}} a bien été enregistrée.",
+		// Delivery request (fee to be confirmed): « demande », no payment yet.
+		subject:
+			"{{#if order.metadata.murideen_delivery_quote}}Demande de livraison n° {{ order.number }} reçue — MURIDEEN{{else}}Commande n° {{ order.number }} reçue — MURIDEEN{{/if}}",
+		preheader:
+			"{{#if order.metadata.murideen_delivery_quote}}Votre demande n° {{order.number}} est enregistrée : les frais de livraison vous seront confirmés.{{else}}Votre commande n° {{order.number}} a bien été enregistrée.{{/if}}",
 	},
 	{
 		name: "order-confirmed",
 		label: "Commande confirmée",
 		templateField: "order_confirmed",
 		subjectField: "order_confirmed_subject",
-		subject: "Commande n° {{ order.number }} confirmée — MURIDEEN",
-		preheader: "MURIDEEN a confirmé votre commande n° {{order.number}}.",
+		subject:
+			"{{#if order.metadata.murideen_delivery_quote_confirmed}}Frais de livraison confirmés — commande n° {{ order.number }}{{else}}Commande n° {{ order.number }} confirmée — MURIDEEN{{/if}}",
+		preheader:
+			"{{#if order.metadata.murideen_delivery_quote_confirmed}}Le montant final de votre commande n° {{order.number}} et comment la régler.{{else}}MURIDEEN a confirmé votre commande n° {{order.number}}.{{/if}}",
 	},
 	{
 		name: "payment-confirmation",
 		label: "Paiement confirmé",
 		templateField: "order_payment_confirmation",
 		subjectField: "order_payment_confirmation_subject",
-		subject: "Paiement confirmé — commande n° {{ order.number }}",
-		preheader: "Le règlement de votre commande n° {{order.number}} a été vérifié.",
+		// Partial payment (MURIDEEN Studio, extra_payload.partial): « Paiement reçu » with the balance.
+		subject:
+			"{{#if extra_payload.partial}}Paiement reçu — commande n° {{ order.number }} (reste {{ extra_payload.balance_label }}){{else}}Paiement confirmé — commande n° {{ order.number }}{{/if}}",
+		preheader:
+			"{{#if extra_payload.partial}}Nous avons reçu {{extra_payload.payment_label}} pour votre commande n° {{order.number}}.{{else}}Le règlement de votre commande n° {{order.number}} a été vérifié.{{/if}}",
 	},
 	{
 		name: "order-shipped",
 		label: "Commande expédiée",
 		templateField: "order_fulfillment_confirmation",
 		subjectField: "order_fulfillment_confirmation_subject",
-		subject: "Votre commande n° {{ order.number }} est en route",
-		preheader: "Les articles de votre commande n° {{order.number}} ont été expédiés.",
+		// Pickup orders (Saleor click & collect) are handed over, not shipped.
+		// Partial / final fulfilment: Studio's murideen_fulfil_partial / murideen_fulfil_final.
+		subject:
+			"{{#if order.collection_point_name}}{{#if order.metadata.murideen_fulfil_partial}}Commande n° {{ order.number }} : retrait partiel — merci{{else}}Commande n° {{ order.number }} retirée — merci{{/if}}{{else}}{{#if order.metadata.murideen_fulfil_partial}}Une partie de votre commande n° {{ order.number }} est en route{{else}}{{#if order.metadata.murideen_fulfil_final}}La suite de votre commande n° {{ order.number }} est en route{{else}}Votre commande n° {{ order.number }} est en route{{/if}}{{/if}}{{/if}}",
+		preheader:
+			"{{#if order.collection_point_name}}Les articles de votre commande n° {{order.number}} vous ont été remis.{{else}}Les articles de votre commande n° {{order.number}} ont été expédiés.{{/if}}",
+	},
+	{
+		name: "order-pickup-ready",
+		label: "Prête au retrait",
+		templateField: "order_fulfillment_update",
+		subjectField: "order_fulfillment_update_subject",
+		// Sent by MURIDEEN Studio (extra_payload.pickup_ready); a Dashboard tracking update otherwise.
+		subject:
+			"{{#if extra_payload.pickup_ready}}Commande n° {{ order.number }} prête au retrait{{else}}Suivi de votre commande n° {{ order.number }}{{/if}}",
+		preheader:
+			"{{#if extra_payload.pickup_ready}}Votre commande n° {{order.number}} vous attend au point de retrait.{{else}}Le suivi de votre commande n° {{order.number}} a été mis à jour.{{/if}}",
 	},
 	{
 		name: "order-canceled",
 		label: "Commande annulée",
 		templateField: "order_canceled",
 		subjectField: "order_canceled_subject",
-		subject: "Commande n° {{ order.number }} annulée",
-		preheader: "Votre commande n° {{order.number}} a été annulée.",
+		subject:
+			"{{#if order.metadata.murideen_delivery_quote}}{{#if order.metadata.murideen_delivery_quote_confirmed}}Commande n° {{ order.number }} annulée{{else}}Demande de livraison n° {{ order.number }} annulée{{/if}}{{else}}Commande n° {{ order.number }} annulée{{/if}}",
+		preheader:
+			"{{#if order.metadata.murideen_delivery_quote}}{{#if order.metadata.murideen_delivery_quote_confirmed}}Votre commande n° {{order.number}} a été annulée.{{else}}Votre demande de livraison n° {{order.number}} a été annulée.{{/if}}{{else}}Votre commande n° {{order.number}} a été annulée.{{/if}}",
 	},
 	{
 		name: "order-refunded",
 		label: "Remboursement enregistré",
 		templateField: "order_refund_confirmation",
 		subjectField: "order_refund_confirmation_subject",
-		subject: "Remboursement — commande n° {{ order.number }}",
+		subject:
+			"{{#if order.metadata.murideen_refund_full}}Remboursement — commande n° {{ order.number }}{{else}}Remboursement partiel — commande n° {{ order.number }}{{/if}}",
 		preheader: "Le remboursement de votre commande n° {{order.number}} a été enregistré.",
 	},
 	{

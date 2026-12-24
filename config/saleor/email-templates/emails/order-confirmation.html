@@ -1,19 +1,32 @@
-<!-- Order received. Sent by Saleor on checkoutComplete (order creation), paid or not. -->
+<!-- Order received. Sent by Saleor on checkoutComplete (order creation), paid or not.
+     Delivery request (order.metadata.murideen_delivery_quote, « Tarif sur devis »): the delivery
+     fee is not known yet — no payment instructions here; they are sent with « Commande
+     confirmée » once MURIDEEN has confirmed the fee. -->
 <tr><td class="px" style="background-color:#FFFAF8;padding:32px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
 <p style="margin:0 0 6px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Commande n° {{order.number}}</p>
-<h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">Merci pour votre commande.</h1>
+<h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">{{#if order.metadata.murideen_delivery_quote}}Merci pour votre demande.{{else}}Merci pour votre commande.{{/if}}</h1>
 <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">{{#if order.billing_address.first_name}}Bonjour {{order.billing_address.first_name}},{{else}}Bonjour,{{/if}}</p>
+{{#if order.metadata.murideen_delivery_quote}}
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6;">Votre demande de livraison n° {{order.number}} a bien été enregistrée. Les frais de livraison restent à confirmer : MURIDEEN vous les communiquera sur WhatsApp, avec le montant final à régler.</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;"><strong>Ne réglez rien pour l'instant.</strong> Les instructions de règlement vous seront envoyées par e-mail une fois les frais de livraison confirmés.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;"><tr>
+<td style="background-color:#F6E8EC;border:1px solid #D7A1B6;border-radius:999px;padding:6px 14px;font-size:13px;color:#982653;font-weight:bold;">Frais de livraison à confirmer</td>
+</tr></table>
+{{else}}
 <p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Votre commande a bien été enregistrée. Vous trouverez son récapitulatif ci-dessous.</p>
 {{#if order.metadata.murideen_settlement}}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;"><tr>
 <td style="background-color:#F6E8EC;border:1px solid #D7A1B6;border-radius:999px;padding:6px 14px;font-size:13px;color:#982653;font-weight:bold;">Statut du paiement : en attente de paiement</td>
 </tr></table>
 {{/if}}
+{{/if}}
 </td></tr>
 <!--INCLUDE:customer-->
 <!--INCLUDE:order-lines-->
 <!--INCLUDE:order-totals-->
+{{#unless order.metadata.murideen_delivery_quote}}
 {{#if order.metadata.murideen_settlement}}
 <!--INCLUDE:settlement-->
 {{/if}}
+{{/unless}}
 <!--INCLUDE:order-link-->

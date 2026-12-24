@@ -3,7 +3,9 @@
      merchant confirms the money was already returned by Wave or Orange Money. It never
      says the shop or Studio "transferred" anything: it confirms what the merchant did.
      Amount: French label written by Studio just before recording (order.metadata
-     .murideen_refund_label); Saleor's `price` helper as fallback. -->
+     .murideen_refund_label); Saleor's `price` helper as fallback. Also written by Studio for that
+     refund, under the order's lock, read by Saleor in the same call: murideen_refund_total_label
+     (refunded so far, this one included) and murideen_refund_full (nothing received remains). -->
 <tr>
 	<td
 		class="px"
@@ -30,7 +32,8 @@
 				color: #48152e;
 			"
 		>
-			Votre remboursement est enregistré.
+			{{#if order.metadata.murideen_refund_full}}Votre remboursement est enregistré.{{else}}Votre remboursement
+			partiel est enregistré.{{/if}}
 		</h1>
 		<p style="margin: 0 0 12px; font-size: 15px; line-height: 1.6">
 			{{#if order.billing_address.first_name}}Bonjour
@@ -43,6 +46,14 @@
 			>{{/if}} pour votre commande n° {{order.number}}{{#if order.metadata.murideen_refund_method_label}}, par
 			{{order.metadata.murideen_refund_method_label}}{{/if}}.
 		</p>
+		{{#if order.metadata.murideen_refund_total_label}}
+		<p style="margin: 0 0 12px; font-size: 15px; line-height: 1.6">
+			{{#if order.metadata.murideen_refund_full}}Votre commande est intégralement remboursée : au total,
+			<strong>{{order.metadata.murideen_refund_total_label}}</strong>.{{else}}Remboursement partiel : au total,
+			<strong>{{order.metadata.murideen_refund_total_label}}</strong> vous ont été remboursés pour cette
+			commande.{{/if}}
+		</p>
+		{{/if}}
 		<p style="margin: 0 0 16px; font-size: 15px; line-height: 1.6">
 			Le montant a été envoyé sur le compte utilisé pour votre règlement. Selon votre opérateur, il peut
 			apparaître après quelques instants. {{#if order.metadata.murideen_whatsapp}}Si vous ne le voyez pas,

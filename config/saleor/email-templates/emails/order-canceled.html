@@ -3,7 +3,9 @@
      (amount received, French format; empty when nothing was received) and
      murideen_cancel_paid_partial ("true" for a partial payment): the e-mail then says the amount
      has NOT been refunded yet and that a confirmation follows the actual refund. Without those
-     keys (cancellation from the Dashboard, expiry) the neutral wording below applies. -->
+     keys (cancellation from the Dashboard, expiry) the neutral wording below applies.
+     Delivery request cancelled before its fee was confirmed (murideen_delivery_quote without
+     murideen_delivery_quote_confirmed): « demande de livraison annulée », nothing was asked. -->
 <tr>
 	<td
 		class="px"
@@ -30,14 +32,18 @@
 				color: #48152e;
 			"
 		>
-			Votre commande a été annulée.
+			{{#if order.metadata.murideen_delivery_quote}}{{#if order.metadata.murideen_delivery_quote_confirmed}}Votre
+			commande a été annulée.{{else}}Votre demande de livraison a été annulée.{{/if}}{{else}}Votre commande a été annulée.{{/if}}
 		</h1>
 		<p style="margin: 0 0 12px; font-size: 15px; line-height: 1.6">
 			{{#if order.billing_address.first_name}}Bonjour
 			{{order.billing_address.first_name}},{{else}}Bonjour,{{/if}}
 		</p>
 		<p style="margin: 0 0 12px; font-size: 15px; line-height: 1.6">
-			Votre commande n° {{order.number}} a été annulée. Les articles ne vous seront pas expédiés.
+			{{#if order.metadata.murideen_delivery_quote}}{{#if order.metadata.murideen_delivery_quote_confirmed}}Votre commande n°
+			{{order.number}} a été annulée. Les articles ne vous seront pas expédiés.{{else}}Nous ne pouvons pas donner suite à votre demande de
+			livraison n° {{order.number}}. Aucun paiement ne vous avait été demandé.{{/if}}{{else}}Votre commande
+			n° {{order.number}} a été annulée. Les articles ne vous seront pas expédiés.{{/if}}
 		</p>
 		{{#if order.metadata.murideen_cancel_paid_label}}
 		<p style="margin: 0 0 12px; font-size: 15px; line-height: 1.6">
