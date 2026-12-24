@@ -25,6 +25,7 @@ import type { StaffSession } from "@studio/lib/auth/session";
 import { audit } from "@studio/lib/audit";
 import { onceForRequest, withLock } from "@studio/lib/orders/lock";
 import { readStoreChannel, type StoreChannel } from "@studio/lib/services/channel";
+import { homepageProductReferences, readHomepageSettings } from "@studio/lib/services/catalogue-references";
 import {
 	readProduct,
 	readProductTypes,
@@ -681,11 +682,18 @@ export async function setPublication(
 			userId: session.identity.id,
 			productNumber: number,
 		});
+		// Unpublishing stays allowed; the merchant is told when the homepage loses a pick.
+		const onHomepage =
+			!publish &&
+			homepageProductReferences(product.id, (await readHomepageSettings(session)) ?? { revision: null })
+				.length > 0;
 		return {
 			ok: true,
 			message: publish
 				? "Produit publié : il est visible sur la boutique."
-				: "Produit repassé en brouillon : il n'est plus visible sur la boutique.",
+				: onHomepage
+					? "Produit repassé en brouillon. Il était choisi dans « À découvrir » (Ma vitrine) : il n'y apparaît plus, sans être remplacé."
+					: "Produit repassé en brouillon : il n'est plus visible sur la boutique.",
 		};
 	});
 }
@@ -891,6 +899,16 @@ export async function deleteProduct(session: StaffSession, number: number): Prom
 	return withLock(productIdFromNumber(number), async () => {
 		const product = await loadProduct(session, number);
 		if (isResult(product)) return product;
+		// Read just before deleting (never trust a disabled button): « Ma vitrine » references.
+		const homepage = await readHomepageSettings(session);
+		if (!homepage) return SALEOR_DOWN;
+		if (homepageProductReferences(product.id, homepage).length > 0)
+			return rejected(
+				session,
+				"delete",
+				number,
+				"Ce produit est mis en avant sur la page d'accueil (« À découvrir »). Retirez-le d'abord dans Ma vitrine → À découvrir, puis supprimez-le.",
+			);
 		const variants = await allocationsOf(session, product.id);
 		if (!variants) return SALEOR_DOWN;
 		const skus = variants.flatMap((variant) => (variant.sku ? [variant.sku] : []));

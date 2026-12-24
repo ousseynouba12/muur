@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Trash2 } from "lucide-react";
 import { Button } from "@studio/ui/button";
@@ -20,6 +21,7 @@ export function CollectionActions({
 	productCount,
 	otherChannels,
 	blockers,
+	homepageUses = [],
 }: {
 	number: number;
 	name: string;
@@ -27,6 +29,8 @@ export function CollectionActions({
 	productCount: number;
 	otherChannels: number;
 	blockers: string[];
+	/** « Ma vitrine » sections that name this collection (links to their editors). */
+	homepageUses?: { label: string; href: string }[];
 }) {
 	const router = useRouter();
 	const toast = useToast();
@@ -65,7 +69,17 @@ export function CollectionActions({
 						</Button>
 					}
 					title="Retirer cette collection de la boutique ?"
-					description={`« ${name} » repassera en brouillon : sa page ne sera plus visible. Ses produits restent en vente.${others}`}
+					description={
+						<span className="block space-y-2">
+							<span className="block">{`« ${name} » repassera en brouillon : sa page ne sera plus visible. Ses produits restent en vente.${others}`}</span>
+							{homepageUses.length > 0 ? (
+								<span className="block font-medium text-foreground">
+									Elle est utilisée sur la page d&apos;accueil (
+									{homepageUses.map((use) => `« ${use.label} »`).join(", ")}) : elle n&apos;y apparaîtra plus.
+								</span>
+							) : null}
+						</span>
+					}
 					confirmLabel="Dépublier"
 					onConfirm={() => publish(false)}
 				/>
@@ -108,6 +122,15 @@ export function CollectionActions({
 								<span key={reason} className="block">
 									• {reason}
 								</span>
+							))}
+							{homepageUses.map((use) => (
+								<Link
+									key={use.href}
+									href={use.href}
+									className="block font-medium text-hibiscus underline-offset-2 hover:underline"
+								>
+									Ouvrir Ma vitrine → {use.label}
+								</Link>
 							))}
 						</span>
 					) : (

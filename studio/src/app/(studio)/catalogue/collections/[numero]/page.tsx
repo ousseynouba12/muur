@@ -81,6 +81,15 @@ export default async function CollectionPage({ params }: { params: Promise<{ num
 						productCount={collection.products.length}
 						otherChannels={collection.otherChannels}
 						blockers={blockers}
+						homepageUses={
+							references.status === "ok"
+								? references.data.flatMap((reference) =>
+										reference.kind === "homepage" && reference.href
+											? [{ label: reference.label, href: reference.href }]
+											: [],
+									)
+								: []
+						}
 					/>
 				}
 			/>

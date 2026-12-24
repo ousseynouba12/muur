@@ -4,8 +4,15 @@ import {
 	CatalogueMenuReferencesDocument,
 	CataloguePageReferencesDocument,
 	CatalogueReferenceModelsDocument,
+	VitrineSettingsDocument,
 } from "@studio/gql/graphql";
+import { getStudioEnv } from "@studio/lib/env";
 import { defaultStorefrontContent } from "@/lib/content/defaults";
+import {
+	STOREFRONT_SETTINGS_KEY_LIST,
+	parseStorefrontSettings,
+	type StorefrontSettings,
+} from "@/lib/merchant-settings/storefront";
 import type { StaffSession } from "@studio/lib/auth/session";
 import type { ProtectedReference } from "@studio/lib/categories/rules";
 import { collectPages } from "@studio/lib/metrics/pagination";
@@ -20,23 +27,52 @@ type MenuItem = {
 };
 
 /**
- * The storefront's homepage settings that name collections by slug: the main banner and the
- * featured collections. Today they come from the storefront's content configuration (code
- * defaults, overlaid later by « Ma vitrine »); this is the same object the homepage renders.
+ * The homepage settings that name a collection: « Ma vitrine » (saved in the Studio channel's
+ * metadata, by id) and, when a section was never saved there, the storefront's own content
+ * configuration (code defaults, by slug) — the same precedence the homepage renders with.
  */
 export function homepageCollectionReferences(
-	slug: string,
+	target: { id: string; slug: string } | string,
 	homepage: {
 		hero: { collectionSlug: string };
 		featuredCollections: { collectionSlugs: readonly string[] };
 	} = defaultStorefrontContent.surfaces.homepage,
+	settings: StorefrontSettings = { revision: null },
 ): ProtectedReference[] {
+	const { id, slug } = typeof target === "string" ? { id: "", slug: target } : target;
 	const references: ProtectedReference[] = [];
-	if (homepage.hero.collectionSlug.trim() === slug)
-		references.push({ kind: "homepage", label: "Bannière principale" });
-	if (homepage.featuredCollections.collectionSlugs.some((entry) => entry.trim() === slug))
-		references.push({ kind: "homepage", label: "Collections à la une" });
+	const hero = settings.hero
+		? settings.hero.destination.type === "collection" && settings.hero.destination.collectionId === id
+		: homepage.hero.collectionSlug.trim() === slug;
+	if (hero) references.push({ kind: "homepage", label: "Bannière principale", href: "/vitrine/banniere" });
+	const featured = settings.featuredCollections
+		? settings.featuredCollections.collectionIds.includes(id)
+		: homepage.featuredCollections.collectionSlugs.some((entry) => entry.trim() === slug);
+	if (featured)
+		references.push({ kind: "homepage", label: "Collections à la une", href: "/vitrine/collections" });
 	return references;
+}
+
+/** A product chosen in « À découvrir » (kept while automatic mode is on, so still protected). */
+export function homepageProductReferences(
+	productId: string,
+	settings: StorefrontSettings,
+): ProtectedReference[] {
+	return settings.featuredProducts?.productIds.includes(productId)
+		? [{ kind: "homepage", label: "À découvrir", href: "/vitrine/a-decouvrir" }]
+		: [];
+}
+
+/**
+ * The saved « Ma vitrine » settings, read from Saleor just before a deletion (channel public
+ * metadata: readable by any staff account). An unreadable answer is a refusal, never "none".
+ */
+export async function readHomepageSettings(session: StaffSession): Promise<StorefrontSettings | null> {
+	const result = await session.saleor(VitrineSettingsDocument, {
+		variables: { slug: getStudioEnv().channel, keys: [...STOREFRONT_SETTINGS_KEY_LIST] },
+	});
+	if (!result.ok || !result.data.channel) return null;
+	return parseStorefrontSettings(result.data.channel.metafields as Record<string, string> | null);
 }
 
 /**
@@ -53,7 +89,7 @@ export async function readProtectedReferences(
 ): Promise<ServiceResult<ProtectedReference[]>> {
 	if (!session.can("catalogue.manage").allowed) return { status: "forbidden" };
 	const readsDrafts = session.identity.permissions?.has("MANAGE_PAGES") ?? false;
-	const [menus, models, pages] = await Promise.all([
+	const [menus, models, pages, settings] = await Promise.all([
 		session.saleor(CatalogueMenuReferencesDocument, {}),
 		session.saleor(CatalogueReferenceModelsDocument, {}),
 		collectPages(async (after) => {
@@ -66,11 +102,12 @@ export async function readProtectedReferences(
 				endCursor: connection?.pageInfo.endCursor ?? null,
 			};
 		}, 10),
+		target.kind === "collection" ? readHomepageSettings(session) : Promise.resolve({ revision: null }),
 	]);
 	if (!menus.ok)
 		return menus.error.kind === "forbidden" ? { status: "forbidden" } : unavailable(MESSAGES.saleor);
 	// Any doubt is a refusal: an unreadable list never counts as "no reference".
-	if (!models.ok || !pages.ok) return unavailable(MESSAGES.saleor);
+	if (!models.ok || !pages.ok || !settings) return unavailable(MESSAGES.saleor);
 
 	const references: ProtectedReference[] = [];
 	const links = (item: MenuItem) =>
@@ -104,6 +141,9 @@ export async function readProtectedReferences(
 			});
 	}
 
-	if (target.kind === "collection") references.push(...homepageCollectionReferences(target.slug));
+	if (target.kind === "collection")
+		references.push(
+			...homepageCollectionReferences(target, defaultStorefrontContent.surfaces.homepage, settings),
+		);
 	return { status: "ok", data: references };
 }

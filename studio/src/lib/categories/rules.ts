@@ -149,6 +149,8 @@ export type ProtectedReference = {
 	 */
 	kind: "menu" | "page" | "homepage" | "unverified";
 	label: string;
+	/** Where to change it (« Ma vitrine » editor), when Studio has one. */
+	href?: string;
 };
 
 /**
@@ -184,7 +186,7 @@ function referenceReason(reference: ProtectedReference): string {
 		case "page":
 			return `Elle est utilisée par la page de contenu « ${reference.label} » : changez ce réglage d'abord.`;
 		case "homepage":
-			return `Elle est choisie pour la page d'accueil (« ${reference.label} ») : changez ce réglage d'abord.`;
+			return `Elle est choisie pour la page d'accueil (« ${reference.label} ») : changez ce réglage d'abord dans Ma vitrine.`;
 		case "unverified":
 			return `Des pages de contenu peuvent y faire référence (« ${reference.label} ») et les pages non publiées ne sont lisibles qu'avec la permission Saleor « Pages », que ce compte n'a pas. Par sécurité, la suppression est réservée à un compte qui l'a.`;
 	}

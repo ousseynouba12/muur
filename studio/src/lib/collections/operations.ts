@@ -20,7 +20,12 @@ import { categoryDeletionBlockers } from "@studio/lib/categories/rules";
 import { onceForRequest, withLock } from "@studio/lib/orders/lock";
 import { textToRichText } from "@studio/lib/products/rules";
 import { readStoreChannel } from "@studio/lib/services/channel";
-import { readProtectedReferences } from "@studio/lib/services/catalogue-references";
+import {
+	homepageCollectionReferences,
+	readHomepageSettings,
+	readProtectedReferences,
+} from "@studio/lib/services/catalogue-references";
+import { defaultStorefrontContent } from "@/lib/content/defaults";
 import {
 	readCollectionDetail,
 	readCollectionOrder,
@@ -294,7 +299,21 @@ export async function setCollectionPublication(
 			collectionNumber: number,
 		});
 		const synced = await notifyStorefront(session, collection.id, number);
-		return withSync(publish ? "Collection publiée." : "Collection repassée en brouillon.", synced);
+		const onHomepage = publish
+			? []
+			: homepageCollectionReferences(
+					collection,
+					defaultStorefrontContent.surfaces.homepage,
+					(await readHomepageSettings(session)) ?? { revision: null },
+				);
+		return withSync(
+			publish
+				? "Collection publiée."
+				: onHomepage.length > 0
+					? `Collection repassée en brouillon. Elle était choisie sur la page d'accueil (${onHomepage.map((reference) => `« ${reference.label} »`).join(", ")}) : elle n'y apparaît plus.`
+					: "Collection repassée en brouillon.",
+			synced,
+		);
 	});
 }
 

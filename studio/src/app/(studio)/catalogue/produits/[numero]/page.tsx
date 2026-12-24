@@ -14,6 +14,7 @@ import {
 } from "@studio/lib/products/rules";
 import { STOCK_STATUSES, stockStatus } from "@studio/lib/inventory/rules";
 import { readProduct } from "@studio/lib/services/products";
+import { homepageProductReferences, readHomepageSettings } from "@studio/lib/services/catalogue-references";
 import { AccessDenied } from "@studio/ui/access-denied";
 import { Card } from "@studio/ui/card";
 import { ErrorState } from "@studio/ui/error-state";
@@ -46,7 +47,11 @@ export default async function ProductPage({
 	const number = parseProductNumber((await params).numero);
 	if (number === null) notFound();
 	const query = await searchParams;
-	const [result, reference] = await Promise.all([readProduct(session, number), readEditorReference(session)]);
+	const [result, reference, homepage] = await Promise.all([
+		readProduct(session, number),
+		readEditorReference(session),
+		readHomepageSettings(session),
+	]);
 
 	if (result.status !== "ok" || reference.status !== "ok") {
 		const forbidden = result.status === "forbidden" || reference.status === "forbidden";
@@ -98,6 +103,8 @@ export default async function ProductPage({
 	const range = prices.length > 0 ? { min: Math.min(...prices), max: Math.max(...prices) } : null;
 	const { descriptionRaw: _raw, ...editorProduct } = product;
 	const photosFailed = Number(query.photos);
+	// Unknown (Saleor unreadable) counts as used: the server re-checks before deleting anyway.
+	const onHomepage = homepage ? homepageProductReferences(product.id, homepage).length > 0 : true;
 
 	return (
 		<>
@@ -113,12 +120,27 @@ export default async function ProductPage({
 						deleteBlocker={
 							product.listingPublished
 								? "Dépubliez d'abord le produit : un produit en ligne ne peut pas être supprimé."
-								: null
+								: onHomepage
+									? "Ce produit est mis en avant sur la page d'accueil (« À découvrir ») : retirez-le d'abord dans Ma vitrine → À découvrir."
+									: null
 						}
 					/>
 				}
 			/>
 
+			{homepage && onHomepage ? (
+				<p className="mb-5 flex flex-wrap items-start gap-x-2 gap-y-1 rounded-md border border-border bg-accent/40 p-3 text-sm text-foreground">
+					<TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-hibiscus" aria-hidden="true" />
+					Mis en avant sur la page d&apos;accueil (« À découvrir »). S&apos;il est dépublié, il n&apos;y
+					apparaîtra plus.
+					<Link
+						href="/vitrine/a-decouvrir"
+						className="font-medium text-hibiscus underline-offset-2 hover:underline"
+					>
+						Ouvrir Ma vitrine → À découvrir
+					</Link>
+				</p>
+			) : null}
 			{query.cree === "1" ? (
 				<p
 					role="status"
