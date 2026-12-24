@@ -1,5 +1,5 @@
-import { revalidatePath } from "next/cache";
-import { NextRequest } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { after, NextRequest } from "next/server";
 import { DefaultChannelSlug } from "@/app/config";
 import { getStorefrontChannelSlugs } from "@/lib/channel-slugs";
 import {
@@ -21,6 +21,13 @@ import {
 } from "@/lib/saleor";
 import { extractBearerToken, verifySecret, verifyWebhookSignature } from "@/lib/api-auth";
 import { listingTagsForDelivery } from "@/lib/listing/invalidate";
+import {
+	channelContentPaths,
+	channelWarmUrls,
+	channelContentTagEntries,
+	warm,
+	extractChannelSlugFromWebhookPayload,
+} from "@/lib/custom/channel-content-revalidation";
 
 /**
  * Webhook endpoint for cache invalidation.
@@ -304,11 +311,26 @@ export async function POST(request: NextRequest) {
 
 		if (type === "channel") {
 			const profile = CACHE_PROFILES.channels;
-			const revalidatedTags = await revalidateTags([
+			// MURIDEEN: channel metadata holds the payment instructions (settlement) and « Ma vitrine »
+			// content. Expire immediately instead of stale-while-revalidate, so no customer is ever
+			// shown — and no order snapshots — a number the merchant has just replaced. The edited
+			// channel's storefront content only; other channels keep their cache.
+			const channelSlug = extractChannelSlugFromWebhookPayload(payload);
+			const entries = [
 				{ tag: buildTag(profile), profile: profile.cacheProfile },
-			]);
-			console.log("[Revalidate] Success:", { type, tags: revalidatedTags });
-			return Response.json({ paths: [], tags: revalidatedTags, success: true });
+				...(channelSlug ? channelContentTagEntries(channelSlug) : []),
+			];
+			entries.forEach(({ tag }) => revalidateTag(tag, { expire: 0 }));
+			const revalidatedTags = entries.map(({ tag }) => tag);
+			const paths = channelSlug ? channelContentPaths(channelSlug) : [];
+			paths.forEach((path) => revalidatePath(path, "layout"));
+			// After responding: regenerate the homepage and About page now, not for a customer.
+			if (channelSlug) {
+				const urls = channelWarmUrls(channelSlug, process.env.NEXT_PUBLIC_STOREFRONT_URL);
+				after(() => warm(urls));
+			}
+			console.log("[Revalidate] Success:", { type, tags: revalidatedTags, paths });
+			return Response.json({ paths, tags: revalidatedTags, success: true });
 		}
 
 		const targetChannel = channel || DefaultChannelSlug;
@@ -357,6 +379,13 @@ export async function POST(request: NextRequest) {
 		}
 
 		const revalidatedTags = await revalidateTags(tagEntries);
+		// MURIDEEN: the homepage rails (« Nos collections », « À découvrir ») are served stale once
+		// after an invalidation; re-render the channel's homepage now so no customer sees an
+		// unpublished collection or creation there.
+		if (type === "collection" || (type === "product" && (eventScope?.affectsListing ?? true))) {
+			const urls = channelWarmUrls(targetChannel, process.env.NEXT_PUBLIC_STOREFRONT_URL, { homeOnly: true });
+			after(() => warm(urls));
+		}
 
 		const sanitizedSlug = slug?.replace(/[\r\n]/g, "") ?? "";
 		const sanitizedPaths = revalidatedPaths.map((s) => s.replace(/[\r\n]/g, ""));
