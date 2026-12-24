@@ -35,6 +35,23 @@ describe("sanitizeOrderForClient", () => {
 		expect(publicOrder.number).toBe("1042");
 	});
 
+	it("keeps only the « fee to be confirmed » flags of the delivery snapshot on the public view", () => {
+		const request = {
+			...order,
+			deliveryInfo: {
+				murideen_delivery_quote: "1",
+				murideen_pickup_name: "Atelier",
+				murideen_delivery_delay: "3 à 5 jours",
+			},
+		};
+		expect(sanitizeOrderForClient(request, "public").deliveryInfo).toEqual({ murideen_delivery_quote: "1" });
+		expect(
+			sanitizeOrderForClient({ ...order, deliveryInfo: { murideen_pickup_name: "x" } }, "public")
+				.deliveryInfo,
+		).toBeNull();
+		expect(sanitizeOrderForClient(request, "verified").deliveryInfo).toEqual(request.deliveryInfo);
+	});
+
 	it("keeps addresses when verified but drops the voucher code", () => {
 		const verified = sanitizeOrderForClient(order, "verified");
 		expect(verified.userEmail).toBe("ada@shop.example");

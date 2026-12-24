@@ -205,10 +205,12 @@ export const getOrderedAddressFields = (addressFields: AddressField[] = []): Add
 	);
 };
 
+// The phone is required at checkout: the shop coordinates deliveries and pickups by phone.
 export const getRequiredAddressFields = (requiredFields: AddressField[] = []): AddressField[] => [
 	...requiredFields,
 	"firstName",
 	"lastName",
+	"phone",
 ];
 
 // api doesn't approve of "name" so we replace it with "firstName"

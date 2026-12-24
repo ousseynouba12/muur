@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/ui/components/ui/button";
 import { type AddressFragment, type CheckoutFragment } from "@/checkout/graphql";
 import { BillingAddressSection, PaymentError, type BillingAddressData } from "@/checkout/components/payment";
+import { useIsQuoteDelivery } from "@/checkout/providers/checkout-delivery";
 import { useAvailableShippingCountries } from "@/checkout/hooks/use-available-shipping-countries";
 import { useCheckoutPayment } from "@/checkout/hooks/use-checkout-payment";
 import { useCheckoutStepNumber } from "@/checkout/hooks/use-checkout-steps";
@@ -59,8 +60,14 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 
 	const isShippingRequired = checkout.isShippingRequired;
 	const confirmationStep = useCheckoutStepNumber("PAYMENT", isShippingRequired);
-	const shippingAddress = checkout.shippingAddress;
+	// Pickup: Saleor's shipping address is the pickup point — the customer's own details are
+	// asked as the billing address (« Vos coordonnées »), never copied from the pickup point.
+	const isPickup = checkout.deliveryMethod?.__typename === "Warehouse";
+	const shippingAddress = isPickup ? null : checkout.shippingAddress;
 	const hasShippingAddress = !!shippingAddress;
+	const tDelivery = useTranslations("checkout.delivery");
+	// Delivery request: the fee is confirmed later by the shop, then the payment instructions.
+	const isQuote = useIsQuoteDelivery(checkout.delivery?.shippingMethod?.id);
 	const { resolveBlankCountry } = useAvailableShippingCountries();
 	const defaultBillingCountry = resolveBlankCountry(
 		checkout.billingAddress?.country?.code ?? checkout.shippingAddress?.country?.code,
@@ -136,7 +143,11 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 	const shippingSelected = Boolean(checkout.delivery?.shippingMethod);
 	const shippingAmount = checkout.shippingPrice?.gross;
 	const discount = checkout.discount?.amount ? checkout.discount : null;
-	const buttonText = isLoading ? tActions("confirmingOrder") : tActions("confirmOrder");
+	const buttonText = isLoading
+		? tActions("confirmingOrder")
+		: isQuote
+			? tDelivery("quoteSubmit")
+			: tActions("confirmOrder");
 
 	return (
 		<form className="space-y-8" onSubmit={submit} noValidate>
@@ -214,7 +225,9 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 				</ul>
 				<dl className="mt-3 space-y-1.5 border-t border-border pt-3 text-sm tabular-nums">
 					<div className="flex justify-between">
-						<dt className="text-muted-foreground">{tSummary("subtotal")}</dt>
+						<dt className="text-muted-foreground">
+							{isQuote ? tSummary("itemsSubtotal") : tSummary("subtotal")}
+						</dt>
 						<dd>{formatMoneyWithFallback(checkout.subtotalPrice?.gross)}</dd>
 					</div>
 					{discount ? (
@@ -227,65 +240,91 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 						<div className="flex justify-between">
 							<dt className="text-muted-foreground">{tSummary("shipping")}</dt>
 							<dd>
-								{shippingSelected
-									? shippingAmount?.amount === 0
-										? tCommon("free")
-										: formatMoneyWithFallback(shippingAmount)
-									: tSummary("shippingPending")}
+								{isQuote
+									? tSummary("shippingQuote")
+									: shippingSelected
+										? shippingAmount?.amount === 0
+											? tCommon("free")
+											: formatMoneyWithFallback(shippingAmount)
+										: tSummary("shippingPending")}
 							</dd>
 						</div>
 					) : null}
 					<div className="flex items-baseline justify-between border-t border-border pt-3">
-						<dt className="text-base font-semibold text-foreground">{tSummary("total")}</dt>
+						<dt className="text-base font-semibold text-foreground">
+							{isQuote ? tSummary("itemsTotal") : tSummary("total")}
+						</dt>
 						<dd className="text-lg font-semibold text-foreground">{totalStr}</dd>
 					</div>
+					{isQuote ? <p className="text-sm text-muted-foreground">{tSummary("finalAmountPending")}</p> : null}
 				</dl>
 			</section>
 
-			<section
-				aria-labelledby="settlement-title"
-				className="rounded-card border border-petal/60 bg-rose-mist/60 p-5"
-			>
-				<div className="flex items-start gap-3">
-					<span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card text-hibiscus">
-						<Smartphone className="h-4 w-4" aria-hidden="true" />
-					</span>
-					<div className="min-w-0 space-y-2">
-						<h2 id="settlement-title" className="font-semibold text-foreground">
-							{t("title")}
-						</h2>
-						<p className="text-sm text-foreground/80">{t("noChargeNotice")}</p>
-						{settlement.methods.length > 0 ? (
-							<div>
-								<p className="tracking-eyebrow text-xs font-medium uppercase text-muted-foreground">
-									{t("methodsLabel")}
-								</p>
-								<ul className="mt-2 flex flex-wrap gap-2">
-									{settlement.methods.map((method) => (
-										<li
-											key={method.id}
-											className="inline-flex items-center gap-2 rounded-full bg-card px-3 py-1.5 text-sm font-medium text-foreground"
-										>
-											<PaymentBrandLogo brand={method.id} className="h-5 rounded" />
-											{method.label}
-										</li>
-									))}
-								</ul>
-							</div>
-						) : null}
-						{settlement.whatsappNumber ? (
-							<p className="flex items-center gap-2 text-sm text-foreground/80">
-								<PaymentBrandLogo brand="whatsapp" className="h-4" />
-								{t("receiptViaWhatsApp")}
-							</p>
-						) : null}
-						<p className="text-sm text-muted-foreground">{t("afterConfirmation")}</p>
-						{settlement.infoMessage ? (
-							<p className="text-sm text-muted-foreground">{settlement.infoMessage}</p>
-						) : null}
+			{isQuote ? (
+				<section
+					aria-labelledby="quote-title"
+					data-testid="quote-notice"
+					className="rounded-card border border-petal/60 bg-rose-mist/60 p-5"
+				>
+					<div className="flex items-start gap-3">
+						<span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card text-hibiscus">
+							<Smartphone className="h-4 w-4" aria-hidden="true" />
+						</span>
+						<div className="min-w-0 space-y-2">
+							<h2 id="quote-title" className="font-semibold text-foreground">
+								{tDelivery("quoteTitle")}
+							</h2>
+							<p className="text-sm text-foreground/80">{tDelivery("quoteBody")}</p>
+							<p className="text-sm text-muted-foreground">{tDelivery("quoteNoPayment")}</p>
+						</div>
 					</div>
-				</div>
-			</section>
+				</section>
+			) : (
+				<section
+					aria-labelledby="settlement-title"
+					className="rounded-card border border-petal/60 bg-rose-mist/60 p-5"
+				>
+					<div className="flex items-start gap-3">
+						<span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card text-hibiscus">
+							<Smartphone className="h-4 w-4" aria-hidden="true" />
+						</span>
+						<div className="min-w-0 space-y-2">
+							<h2 id="settlement-title" className="font-semibold text-foreground">
+								{t("title")}
+							</h2>
+							<p className="text-sm text-foreground/80">{t("noChargeNotice")}</p>
+							{settlement.methods.length > 0 ? (
+								<div>
+									<p className="tracking-eyebrow text-xs font-medium uppercase text-muted-foreground">
+										{t("methodsLabel")}
+									</p>
+									<ul className="mt-2 flex flex-wrap gap-2">
+										{settlement.methods.map((method) => (
+											<li
+												key={method.id}
+												className="inline-flex items-center gap-2 rounded-full bg-card px-3 py-1.5 text-sm font-medium text-foreground"
+											>
+												<PaymentBrandLogo brand={method.id} className="h-5 rounded" />
+												{method.label}
+											</li>
+										))}
+									</ul>
+								</div>
+							) : null}
+							{settlement.whatsappNumber ? (
+								<p className="flex items-center gap-2 text-sm text-foreground/80">
+									<PaymentBrandLogo brand="whatsapp" className="h-4" />
+									{t("receiptViaWhatsApp")}
+								</p>
+							) : null}
+							<p className="text-sm text-muted-foreground">{t("afterConfirmation")}</p>
+							{settlement.infoMessage ? (
+								<p className="text-sm text-muted-foreground">{settlement.infoMessage}</p>
+							) : null}
+						</div>
+					</div>
+				</section>
+			)}
 
 			<BillingAddressSection
 				billingAddress={checkout.billingAddress}
@@ -299,6 +338,7 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 				onSameAsShippingChange={setSameAsBilling}
 				initialSameAsShipping={sameAsBilling}
 				disabled={isLoading}
+				title={isPickup ? tDelivery("billingForPickup") : undefined}
 			/>
 
 			<PaymentError message={errors.payment || undefined} />
@@ -338,7 +378,7 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 				onAction={submit}
 				isLoading={isLoading}
 				disabled={isDisabled}
-				label={tActions("confirmOrder")}
+				label={isQuote ? tDelivery("quoteSubmit") : tActions("confirmOrder")}
 				loadingText={tActions("confirmingOrder")}
 			/>
 		</form>

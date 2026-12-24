@@ -7,6 +7,7 @@ import { resolveBrowseLocaleForCheckout } from "@/lib/browse-locale-server";
 import { getStorefrontContent } from "@/lib/content/server";
 import { toManualSettlementView } from "@/lib/manual-settlement";
 import { getMerchantSettlementSettings } from "@/lib/custom/merchant-settlement";
+import { getCheckoutDeliveryView } from "@/lib/custom/delivery-settings";
 import { loadCheckoutMessages } from "@/i18n/load-messages";
 import type {
 	ChannelDefaultCountryCode,
@@ -101,10 +102,11 @@ export async function CheckoutSessionLoader({
 
 	const browseChannel = channelSlug ?? (await Checkout.getChannelSlugFromCartCookies());
 	const contentChannel = browseChannel ?? DefaultChannelSlug ?? "default-channel";
-	const [content, merchant, messages] = await Promise.all([
+	const [content, merchant, messages, delivery] = await Promise.all([
 		getStorefrontContent(contentChannel, browseLocale),
 		getMerchantSettlementSettings(contentChannel),
 		loadCheckoutMessages(browseLocale),
+		getCheckoutDeliveryView(contentChannel),
 	]);
 	const checkoutContent = content.surfaces.checkout;
 	const settlement = toManualSettlementView(content, merchant);
@@ -116,9 +118,15 @@ export async function CheckoutSessionLoader({
 			initialCheckout={initialCheckout}
 			initialUser={initialUser}
 			shippingCountries={shippingCountries}
-			channelDefaultCountryCode={channelDefaultCountryCode}
+			// Saleor's channel default country needs an app token; without one, the shop's own
+			// country recorded with its delivery areas (public metadata) keeps the address form on it
+			// once delivery areas add foreign countries to the channel.
+			channelDefaultCountryCode={
+				channelDefaultCountryCode ?? (delivery.home as ChannelDefaultCountryCode) ?? null
+			}
 			checkoutContent={checkoutContent}
 			settlement={settlement}
+			delivery={delivery}
 			storefrontLocale={browseLocale}
 			messages={messages}
 		/>

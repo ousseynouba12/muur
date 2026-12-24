@@ -39,7 +39,7 @@ const BASE_FIELD_KEYS: Record<AddressFieldLabel, string> = {
 	companyName: "companyOptional",
 	streetAddress1: "streetAddress",
 	streetAddress2: "streetAddress2Optional",
-	phone: "phoneOptional",
+	phone: "phone",
 };
 
 const LOCALIZED_FIELD_KEYS: Record<LocalizedAddressFieldLabel, string> = {

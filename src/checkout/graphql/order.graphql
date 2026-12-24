@@ -90,8 +90,24 @@ fragment OrderFragment on Order {
 		...AddressFragment
 	}
 	deliveryMethod {
+		__typename
 		...ShippingFragment
+		... on Warehouse {
+			id
+		}
 	}
+	# MURIDEEN « Livraison » snapshot written just before the order was created (public texts only).
+	deliveryInfo: metafields(
+		keys: [
+			"murideen_delivery_mode"
+			"murideen_delivery_delay"
+			"murideen_pickup_name"
+			"murideen_pickup_hours"
+			"murideen_pickup_instructions"
+			"murideen_delivery_quote"
+			"murideen_delivery_quote_confirmed"
+		]
+	)
 	total {
 		gross {
 			...Money

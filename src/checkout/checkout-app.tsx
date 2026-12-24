@@ -14,6 +14,8 @@ import { setCheckoutTransport } from "@/checkout/lib/checkout-transport";
 import { CheckoutContentProvider, type CheckoutContent } from "@/lib/content";
 import { ManualSettlementProvider, type ManualSettlementView } from "@/lib/manual-settlement";
 import { CheckoutDataProvider, type CheckoutLoadState } from "@/checkout/providers/checkout-data";
+import { CheckoutDeliveryProvider } from "@/checkout/providers/checkout-delivery";
+import { NO_DELIVERY_VIEW, type CheckoutDeliveryView } from "@/lib/merchant-settings/delivery";
 import { CheckoutUserProvider } from "@/checkout/providers/checkout-user";
 import { CheckoutBrowseProvider } from "@/checkout/providers/checkout-browse";
 import { CheckoutSessionProvider } from "@/checkout/providers/checkout-session";
@@ -46,6 +48,8 @@ type CheckoutAppProps = {
 	checkoutContent: CheckoutContent;
 	/** Manual settlement settings (server-built, public). */
 	settlement: ManualSettlementView;
+	/** « Livraison »: destination list and pickup texts (server-built, public; never prices). */
+	delivery?: CheckoutDeliveryView;
 	storefrontLocale: LocaleSlug;
 	messages: CheckoutMessages;
 };
@@ -63,43 +67,46 @@ export function CheckoutApp({
 	channelDefaultCountryCode,
 	checkoutContent,
 	settlement,
+	delivery = NO_DELIVERY_VIEW,
 	storefrontLocale,
 	messages,
 }: CheckoutAppProps) {
 	return (
 		<CheckoutIntlProvider locale={storefrontLocale} messages={messages}>
 			<ManualSettlementProvider value={settlement}>
-				<CheckoutBrowseProvider locale={storefrontLocale}>
-					<CheckoutSessionProvider checkoutId={checkoutId} orderId={null}>
-						<CheckoutSessionCleanup />
-						<CheckoutStepUrlGuard />
-						<CheckoutPaymentHistoryGuard />
-						<CheckoutUserProvider initialUser={initialUser}>
-							<CheckoutDataProvider
-								key={checkoutId ?? "none"}
-								checkoutId={checkoutId}
-								loadState={loadState}
-								initialCheckout={initialCheckout}
-								shippingCountries={shippingCountries}
-								channelDefaultCountryCode={channelDefaultCountryCode}
-							>
-								<CheckoutContentProvider content={checkoutContent}>
-									<CheckoutCommerceEvents />
-									<CheckoutPaymentReturnErrorProvider>
-										<Suspense fallback={null}>
-											<StripeCheckoutCompletionHost />
-										</Suspense>
-										<ErrorBoundary FallbackComponent={CheckoutCrashFallback}>
-											<Suspense fallback={<CheckoutLoadingFallback />}>
-												<RootViews />
+				<CheckoutDeliveryProvider value={delivery}>
+					<CheckoutBrowseProvider locale={storefrontLocale}>
+						<CheckoutSessionProvider checkoutId={checkoutId} orderId={null}>
+							<CheckoutSessionCleanup />
+							<CheckoutStepUrlGuard />
+							<CheckoutPaymentHistoryGuard />
+							<CheckoutUserProvider initialUser={initialUser}>
+								<CheckoutDataProvider
+									key={checkoutId ?? "none"}
+									checkoutId={checkoutId}
+									loadState={loadState}
+									initialCheckout={initialCheckout}
+									shippingCountries={shippingCountries}
+									channelDefaultCountryCode={channelDefaultCountryCode}
+								>
+									<CheckoutContentProvider content={checkoutContent}>
+										<CheckoutCommerceEvents />
+										<CheckoutPaymentReturnErrorProvider>
+											<Suspense fallback={null}>
+												<StripeCheckoutCompletionHost />
 											</Suspense>
-										</ErrorBoundary>
-									</CheckoutPaymentReturnErrorProvider>
-								</CheckoutContentProvider>
-							</CheckoutDataProvider>
-						</CheckoutUserProvider>
-					</CheckoutSessionProvider>
-				</CheckoutBrowseProvider>
+											<ErrorBoundary FallbackComponent={CheckoutCrashFallback}>
+												<Suspense fallback={<CheckoutLoadingFallback />}>
+													<RootViews />
+												</Suspense>
+											</ErrorBoundary>
+										</CheckoutPaymentReturnErrorProvider>
+									</CheckoutContentProvider>
+								</CheckoutDataProvider>
+							</CheckoutUserProvider>
+						</CheckoutSessionProvider>
+					</CheckoutBrowseProvider>
+				</CheckoutDeliveryProvider>
 			</ManualSettlementProvider>
 		</CheckoutIntlProvider>
 	);

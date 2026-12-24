@@ -71,6 +71,14 @@ fragment CheckoutFragment on Checkout {
 		shippingMethod {
 			id
 			name
+			active
+		}
+	}
+	# MURIDEEN pickup: Saleor's click & collect point (its address becomes the shipping address).
+	deliveryMethod {
+		__typename
+		... on Warehouse {
+			id
 		}
 	}
 	problems {
@@ -363,6 +371,31 @@ mutation checkoutDeliveryMethodUpdate(
 	$languageCode: LanguageCodeEnum!
 ) {
 	checkoutDeliveryMethodUpdate(id: $checkoutId, deliveryMethodId: $deliveryMethodId) {
+		errors {
+			...CheckoutErrorFragment
+		}
+		checkout {
+			...CheckoutFragment
+		}
+	}
+}
+
+# MURIDEEN pickup: the checkout's eligible click & collect points (stock checked by Saleor).
+query checkoutCollectionPoints($id: ID!) {
+	checkout(id: $id) {
+		id
+		availableCollectionPoints {
+			id
+			address {
+				...AddressFragment
+			}
+		}
+	}
+}
+
+# MURIDEEN pickup → delivery: Saleor forbids an address change while a pickup point is set.
+mutation checkoutDeliveryMethodClear($checkoutId: ID!, $languageCode: LanguageCodeEnum!) {
+	checkoutDeliveryMethodUpdate(id: $checkoutId) {
 		errors {
 			...CheckoutErrorFragment
 		}

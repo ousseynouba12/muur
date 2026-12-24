@@ -15,6 +15,7 @@ import { getLocaleDefinition } from "@/config/locale";
 import { localeConfig } from "@/config/locale";
 import { contactFieldAttributes } from "@/checkout/lib/consts/input-attributes";
 import { pickTranslatedName } from "@/lib/saleor-translations";
+import { useIsQuoteDelivery } from "@/checkout/providers/checkout-delivery";
 
 // ============================================================================
 // Types
@@ -52,6 +53,8 @@ interface OrderSummaryProps {
 	unavailableLineIds?: readonly string[];
 	onRemoveUnavailableLine?: (lineId: string) => void | Promise<void>;
 	isRemovingUnavailableLine?: boolean;
+	/** Orders: the delivery fee of this request is still to be confirmed (Saleor lists it at 0 — never « free »). */
+	quotePending?: boolean;
 }
 
 // ============================================================================
@@ -184,8 +187,10 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 	unavailableLineIds = [],
 	onRemoveUnavailableLine,
 	isRemovingUnavailableLine,
+	quotePending: orderQuotePending,
 }) => {
 	const t = useTranslations("checkout.summary");
+	const checkoutQuote = useIsQuoteDelivery(checkout?.delivery?.shippingMethod?.id);
 	const tCommon = useTranslations("account.common");
 	const localeSlug = useCheckoutBrowseLocale();
 	const localeBcp47 = getLocaleDefinition(localeSlug)?.bcp47 ?? localeConfig.default;
@@ -208,6 +213,10 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 	}
 
 	const { lines, currency, subtotal, shipping, shippingPending, tax, discount, total } = data;
+	const quotePending = checkout ? checkoutQuote : Boolean(orderQuotePending);
+	// While the fee is not confirmed, show the merchandise only (an order Studio is pricing may
+	// already carry a fee in Saleor; it is not final until confirmed).
+	const itemsTotal = total - shipping;
 	const isEditable = editable ?? data.editable;
 	const itemCount = lines.reduce((acc, line) => acc + line.quantity, 0);
 
@@ -282,7 +291,9 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 							</div>
 						)}
 					</div>
-					<span className="text-base font-semibold tabular-nums">{formatMoney(total)}</span>
+					<span className="text-base font-semibold tabular-nums">
+						{quotePending ? t("totalPlusDelivery", { amount: formatMoney(itemsTotal) }) : formatMoney(total)}
+					</span>
 				</div>
 				{unavailableLineIds.length > 0 ? (
 					<p className="text-xs text-destructive">
@@ -369,17 +380,19 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 					<section className="border-t border-border px-5 py-4">
 						<dl className="space-y-2 text-sm tabular-nums">
 							<div className="flex justify-between">
-								<dt className="text-muted-foreground">{t("subtotal")}</dt>
+								<dt className="text-muted-foreground">{quotePending ? t("itemsSubtotal") : t("subtotal")}</dt>
 								<dd>{formatMoney(subtotal)}</dd>
 							</div>
 							<div className="flex justify-between">
 								<dt className="text-muted-foreground">{t("shipping")}</dt>
-								<dd className={cn(!shippingPending && shipping === 0 && "text-hibiscus")}>
-									{shippingPending
-										? t("shippingPending")
-										: shipping === 0
-											? tCommon("free")
-											: formatMoney(shipping)}
+								<dd className={cn(!shippingPending && !quotePending && shipping === 0 && "text-hibiscus")}>
+									{quotePending
+										? t("shippingQuote")
+										: shippingPending
+											? t("shippingPending")
+											: shipping === 0
+												? tCommon("free")
+												: formatMoney(shipping)}
 								</dd>
 							</div>
 							{tax > 0 && (
@@ -397,15 +410,27 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 						</dl>
 
 						{/* Total */}
-						<div className="mt-4 flex items-baseline justify-between border-t border-border/50 pt-4">
-							<div className="flex flex-col">
-								<span className="text-base font-semibold">{t("total")}</span>
-								{tax > 0 && <span className="text-xs text-muted-foreground">{t("includingVat")}</span>}
+						{quotePending ? (
+							<div className="mt-4 space-y-1 border-t border-border/50 pt-4" data-testid="quote-total">
+								<div className="flex items-baseline justify-between">
+									<span className="text-base font-semibold">{t("itemsTotal")}</span>
+									<data value={itemsTotal} className="text-xl font-semibold tabular-nums">
+										{formatMoney(itemsTotal)}
+									</data>
+								</div>
+								<p className="text-sm text-muted-foreground">{t("finalAmountPending")}</p>
 							</div>
-							<data value={total} className="text-xl font-semibold tabular-nums">
-								{formatMoney(total)}
-							</data>
-						</div>
+						) : (
+							<div className="mt-4 flex items-baseline justify-between border-t border-border/50 pt-4">
+								<div className="flex flex-col">
+									<span className="text-base font-semibold">{t("total")}</span>
+									{tax > 0 && <span className="text-xs text-muted-foreground">{t("includingVat")}</span>}
+								</div>
+								<data value={total} className="text-xl font-semibold tabular-nums">
+									{formatMoney(total)}
+								</data>
+							</div>
+						)}
 					</section>
 				</div>
 			</div>

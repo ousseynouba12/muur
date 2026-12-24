@@ -161,6 +161,18 @@ interface AddressFieldsProps {
 	idPrefix?: string;
 	/** Scopes autofill tokens for shipping vs billing address sections */
 	autocompleteSection?: AddressAutocompleteSection;
+	/**
+	 * MURIDEEN « Livraison »: the city becomes a choice among the merchant's destinations (plus
+	 * « not in the list »), so the address names exactly one delivery area.
+	 */
+	cityChoices?: {
+		label: string;
+		placeholder: string;
+		options: string[];
+		other: { value: string; label: string };
+	};
+	/** Shown under the city field (e.g. « we do not deliver there yet »). */
+	cityNote?: ReactNode;
 }
 
 export const AddressFields: FC<AddressFieldsProps> = ({
@@ -173,6 +185,8 @@ export const AddressFields: FC<AddressFieldsProps> = ({
 	countryAreaChoices,
 	idPrefix = "",
 	autocompleteSection = "shipping",
+	cityChoices,
+	cityNote,
 }) => {
 	const tOptional = useTranslations("checkout.addresses");
 	const renderField = (field: AddressField): ReactNode => {
@@ -217,6 +231,34 @@ export const AddressFields: FC<AddressFieldsProps> = ({
 						}))}
 					/>
 					<FieldError error={error} />
+				</div>
+			);
+		}
+
+		// Delivery destinations (city)
+		if (field === "city" && cityChoices) {
+			const known =
+				formData.city === cityChoices.other.value || cityChoices.options.includes(formData.city || "");
+			return (
+				<div key={field} className="space-y-1.5">
+					<Label htmlFor={fieldId} className="text-sm font-medium">
+						{cityChoices.label}
+					</Label>
+					<FormSelect
+						id={fieldId}
+						name={field}
+						value={known ? formData.city || "" : ""}
+						onChange={(value) => onFieldChange(field, value)}
+						error={error}
+						placeholder={cityChoices.placeholder}
+						autoComplete={autoComplete}
+						options={[
+							...cityChoices.options.map((option) => ({ value: option, label: option })),
+							cityChoices.other,
+						]}
+					/>
+					<FieldError error={error} />
+					{cityNote}
 				</div>
 			);
 		}

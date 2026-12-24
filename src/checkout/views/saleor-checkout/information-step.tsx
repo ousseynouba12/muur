@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, type FC } from "react";
+import { Input } from "@/ui/components/ui/input";
 import { useRouter, useSearchParams } from "next/navigation";
 import { syncAuthSurfacesAfterSignIn } from "@/lib/auth";
 import { buildAccountConfirmationRedirectUrl } from "@/lib/auth/account-confirmation-url";
@@ -12,7 +13,14 @@ import {
 	updateCheckoutMarketingConsent,
 	updateCheckoutShippingAddress,
 	registerCheckoutAccount,
+	selectCheckoutPickup,
+	clearCheckoutPickup,
 } from "@/app/(checkout)/actions";
+import { useCheckoutDelivery } from "@/checkout/providers/checkout-delivery";
+import { OTHER_DESTINATION } from "@/checkout/lib/delivery-delay";
+import { canonicalDestination } from "@/lib/merchant-settings/delivery";
+import { DeliveryModeChoice, type DeliveryMode } from "@/checkout/components/delivery/delivery-mode-choice";
+import { PickupPoint } from "@/checkout/components/delivery/pickup-point";
 import { type CheckoutFragment, type CountryCode } from "@/checkout/graphql";
 import type { CheckoutUser, ServerCheckout } from "@/checkout/lib/checkout-types";
 import { checkoutLinesSignature } from "@/checkout/lib/checkout-sync";
@@ -127,7 +135,17 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 	} = useOrphanedCheckoutRecovery(checkout);
 	const contactLoading = userLoading || isAuthTransitionLoading;
 	const { availableShippingCountries, resolveBlankCountry } = useAvailableShippingCountries();
-	const shippingAddress = checkout.shippingAddress;
+	// « Livraison »: with a pickup point chosen, Saleor's shipping address is the pickup point's
+	// address — never prefill the customer's delivery form with it.
+	const delivery = useCheckoutDelivery();
+	const tDelivery = useTranslations("checkout.delivery");
+	const whatsappNumber = useManualSettlement().whatsappNumber;
+	const checkoutIsPickup = checkout.deliveryMethod?.__typename === "Warehouse";
+	const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>(
+		checkoutIsPickup && delivery.pickup.enabled ? "pickup" : "delivery",
+	);
+	const pickupMode = delivery.pickup.enabled && deliveryMode === "pickup";
+	const shippingAddress = checkoutIsPickup ? null : checkout.shippingAddress;
 	const defaultCountry = resolveBlankCountry(shippingAddress?.country?.code);
 
 	// View state - what sub-view are we showing?
@@ -149,18 +167,33 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 	const [countryCode, setCountryCode] = useState<CountryCode>(defaultCountry);
 	const countryInList = availableShippingCountries.some((country) => country.code === countryCode);
 	const effectiveCountryCode = countryInList ? countryCode : defaultCountry;
+	// The destination list is for the shop's own country; foreign addresses keep a free city field.
+	const homeCountry = delivery.home ?? "SN";
+	const usesDestinations = delivery.destinations.length > 0 && effectiveCountryCode === homeCountry;
+	// A locality outside the list, accepted as a delivery request (« autres destinations »).
+	const initialOther =
+		delivery.acceptsOthers &&
+		!!shippingAddress?.city &&
+		canonicalDestination(delivery.destinations, shippingAddress.city) === null &&
+		shippingAddress.country?.code === (delivery.home ?? "SN")
+			? shippingAddress.city
+			: "";
+	const [otherCity, setOtherCity] = useState(initialOther);
 	const [formData, setFormData] = useState<Record<string, string>>(() => ({
 		firstName: shippingAddress?.firstName || "",
 		lastName: shippingAddress?.lastName || "",
 		streetAddress1: shippingAddress?.streetAddress1 || "",
 		streetAddress2: shippingAddress?.streetAddress2 || "",
 		companyName: shippingAddress?.companyName || "",
-		city: shippingAddress?.city || "",
+		city: initialOther
+			? OTHER_DESTINATION
+			: (canonicalDestination(delivery.destinations, shippingAddress?.city) ?? (shippingAddress?.city || "")),
 		postalCode: shippingAddress?.postalCode || "",
 		countryArea: shippingAddress?.countryArea || "",
 		cityArea: shippingAddress?.cityArea || "",
 		phone: shippingAddress?.phone || "",
 	}));
+	const otherAccepted = usesDestinations && delivery.acceptsOthers && formData.city === OTHER_DESTINATION;
 
 	// ----- Address selection state (for logged-in users) -----
 	// Check if checkout's shipping address matches any saved address
@@ -262,7 +295,8 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 					streetAddress1: shippingAddress.streetAddress1 || "",
 					streetAddress2: shippingAddress.streetAddress2 || "",
 					companyName: shippingAddress.companyName || "",
-					city: shippingAddress.city || "",
+					city:
+						canonicalDestination(delivery.destinations, shippingAddress.city) ?? (shippingAddress.city || ""),
 					postalCode: shippingAddress.postalCode || "",
 					countryArea: shippingAddress.countryArea || "",
 					cityArea: shippingAddress.cityArea || "",
@@ -295,8 +329,8 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 				}
 			}
 
-			// Validate shipping address (if required)
-			if (checkout.isShippingRequired) {
+			// Validate shipping address (if required; not for pickup)
+			if (checkout.isShippingRequired && !pickupMode) {
 				const usingSavedAddress = isUsingSavedShippingAddress({
 					isAuthenticated: authenticated,
 					savedAddressCount: user?.addresses?.length ?? 0,
@@ -312,9 +346,18 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 				} else {
 					orderedAddressFields.forEach((field) => {
 						if (isRequiredField(field) && !formData[field]) {
-							newErrors[field] = `${getFieldLabel(field)} is required`;
+							newErrors[field] =
+								field === "phone" ? tErrors("phoneRequired") : `${getFieldLabel(field)} is required`;
 						}
 					});
+					if (otherAccepted) {
+						if (!otherCity.trim()) newErrors.otherCity = tDelivery("otherLocalityRequired");
+					} else if (usesDestinations && !delivery.destinations.includes(formData.city || "")) {
+						newErrors.city =
+							formData.city === OTHER_DESTINATION
+								? tDelivery("destinationNotServed")
+								: tDelivery("destinationRequired");
+					}
 				}
 			}
 
@@ -386,7 +429,23 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 					}
 				}
 
-				if (checkout.isShippingRequired) {
+				if (checkout.isShippingRequired && pickupMode) {
+					const pickupResult = await selectCheckoutPickup(updatedCheckout.id);
+					if (!pickupResult.ok) {
+						setErrors({ form: pickupResult.error ?? tErrors("crashMessage") });
+						return;
+					}
+					updatedCheckout = pickupResult.checkout;
+				} else if (checkout.isShippingRequired) {
+					// Leaving pickup: Saleor refuses an address change while a pickup point is set.
+					if (updatedCheckout.deliveryMethod?.__typename === "Warehouse") {
+						const cleared = await clearCheckoutPickup(updatedCheckout.id);
+						if (!cleared.ok) {
+							setErrors({ form: cleared.error ?? tErrors("updateAddressFailed") });
+							return;
+						}
+						updatedCheckout = cleared.checkout;
+					}
 					let addressInput;
 					const usingSavedAddress = isUsingSavedShippingAddress({
 						isAuthenticated: authenticated,
@@ -406,7 +465,12 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 							addressInput = getAddressInputDataFromAddress(selectedAddress);
 						}
 					} else {
-						addressInput = getAddressInputData({ ...formData, countryCode: effectiveCountryCode });
+						// « Autres destinations »: the locality typed by the customer (the merchant's
+						// spelling when it is in fact one of the listed destinations).
+						const city = otherAccepted
+							? (canonicalDestination(delivery.destinations, otherCity) ?? otherCity.trim())
+							: formData.city;
+						addressInput = getAddressInputData({ ...formData, city, countryCode: effectiveCountryCode });
 					}
 
 					if (addressInput) {
@@ -429,12 +493,13 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 									setAvailabilityIssue(issue);
 								}
 								if (address.length) {
-									setErrors(
-										mapAddressFieldErrors(address, "streetAddress1", tErrors("invalidValue"), {
-											INVALID: tErrors("invalidAddressValue"),
-											REQUIRED: tErrors("requiredAddressValue"),
-										}),
-									);
+									const mapped = mapAddressFieldErrors(address, "streetAddress1", tErrors("invalidValue"), {
+										INVALID: tErrors("invalidAddressValue"),
+										REQUIRED: tErrors("requiredAddressValue"),
+									});
+									// The phone check explains itself (required, or the expected format).
+									const phoneError = address.find((error) => error.field === "phone")?.message;
+									setErrors(phoneError ? { ...mapped, phone: phoneError } : mapped);
 								}
 							} else {
 								setErrors({
@@ -466,6 +531,12 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 			checkout,
 			isSubmitting,
 			authenticated,
+			pickupMode,
+			usesDestinations,
+			delivery.destinations,
+			tDelivery,
+			otherAccepted,
+			otherCity,
 			isOrphaned,
 			email,
 			createAccount,
@@ -531,11 +602,13 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 	// ----- Render: Main Form -----
 	const buttonText = isSubmitting
 		? t("saving")
-		: checkout.isShippingRequired
-			? t("continueToShipping")
-			: manualSettlement
-				? t("continueToConfirmation")
-				: t("continueToPayment");
+		: checkout.isShippingRequired && pickupMode
+			? tDelivery("pickupContinue")
+			: checkout.isShippingRequired
+				? t("continueToShipping")
+				: manualSettlement
+					? t("continueToConfirmation")
+					: t("continueToPayment");
 
 	return (
 		<form className="space-y-8" method="post" action="#" onSubmit={handleSubmit} noValidate>
@@ -587,7 +660,23 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 				onSubscribeChange={setSubscribeNews}
 			/>
 
-			{checkout.isShippingRequired && (
+			{checkout.isShippingRequired && delivery.pickup.enabled ? (
+				<DeliveryModeChoice value={deliveryMode} onChange={setDeliveryMode} />
+			) : null}
+
+			{checkout.isShippingRequired && pickupMode ? (
+				<section className="space-y-4">
+					<h2 className="text-xl font-semibold">{tDelivery("pickupTitle")}</h2>
+					<PickupPoint
+						name={delivery.pickup.name}
+						hours={delivery.pickup.hours}
+						instructions={delivery.pickup.instructions}
+						note={tDelivery("pickupNoAddress")}
+					/>
+				</section>
+			) : null}
+
+			{checkout.isShippingRequired && !pickupMode && (
 				<ShippingAddressSection
 					isLoading={isAuthTransitionLoading}
 					isAuthenticated={authenticated}
@@ -607,6 +696,54 @@ const InformationStepForm: FC<InformationStepFormProps> = ({
 					getFieldLabel={getFieldLabel}
 					isRequiredField={isRequiredField}
 					countryAreaChoices={countryAreaChoices}
+					cityChoices={
+						usesDestinations
+							? {
+									label: tDelivery("destinationLabel"),
+									placeholder: tDelivery("destinationPlaceholder"),
+									options: delivery.destinations,
+									other: { value: OTHER_DESTINATION, label: tDelivery("destinationOther") },
+								}
+							: undefined
+					}
+					cityNote={
+						otherAccepted ? (
+							<div className="space-y-1.5" data-testid="other-locality">
+								<label htmlFor="otherCity" className="text-sm font-medium">
+									{tDelivery("otherLocalityLabel")}
+								</label>
+								<Input
+									id="otherCity"
+									name="otherCity"
+									value={otherCity}
+									autoComplete="address-level2"
+									maxLength={60}
+									aria-invalid={Boolean(errors.otherCity)}
+									onChange={(event) => {
+										setOtherCity(event.target.value);
+										if (errors.otherCity) setErrors((prev) => ({ ...prev, otherCity: "" }));
+									}}
+								/>
+								{errors.otherCity ? <p className="text-sm text-destructive">{errors.otherCity}</p> : null}
+								<p className="text-sm text-muted-foreground">{tDelivery("otherLocalityNote")}</p>
+							</div>
+						) : usesDestinations && formData.city === OTHER_DESTINATION ? (
+							<p className="text-sm text-muted-foreground" data-testid="destination-not-served">
+								{tDelivery("destinationNotServed")}{" "}
+								{delivery.pickup.enabled ? `${tDelivery("destinationTryPickup")} ` : null}
+								{whatsappNumber ? (
+									<a
+										href={`https://wa.me/${whatsappNumber}`}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="font-medium text-foreground underline underline-offset-2"
+									>
+										{tDelivery("destinationContact")}
+									</a>
+								) : null}
+							</p>
+						) : null
+					}
 				/>
 			)}
 

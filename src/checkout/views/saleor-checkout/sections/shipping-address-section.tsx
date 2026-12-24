@@ -1,6 +1,6 @@
 "use client";
 
-import { type FC } from "react";
+import { type FC, type ComponentProps } from "react";
 import { useTranslations } from "next-intl";
 import { Label } from "@/ui/components/ui/label";
 import { FormSelect, FieldError, AddressFields } from "../address-form-fields";
@@ -41,6 +41,9 @@ interface ShippingAddressSectionProps {
 	getFieldLabel: (field: AddressField) => string;
 	isRequiredField: (field: AddressField) => boolean;
 	countryAreaChoices?: Array<{ raw?: unknown; verbose?: unknown }>;
+	/** MURIDEEN « Livraison »: destination list for the city field. */
+	cityChoices?: ComponentProps<typeof AddressFields>["cityChoices"];
+	cityNote?: ComponentProps<typeof AddressFields>["cityNote"];
 }
 
 // =============================================================================
@@ -66,6 +69,8 @@ export const ShippingAddressSection: FC<ShippingAddressSectionProps> = ({
 	getFieldLabel,
 	isRequiredField,
 	countryAreaChoices,
+	cityChoices,
+	cityNote,
 }) => {
 	const t = useTranslations("checkout.shipping");
 	const hasAddresses = userAddresses.length > 0;
@@ -141,6 +146,8 @@ export const ShippingAddressSection: FC<ShippingAddressSectionProps> = ({
 						errors={errors}
 						onFieldChange={onFieldChange}
 						countryAreaChoices={countryAreaChoices}
+						cityChoices={cityChoices}
+						cityNote={cityNote}
 					/>
 				</>
 			)}

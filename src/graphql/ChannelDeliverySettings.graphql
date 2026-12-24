@@ -1,0 +1,8 @@
+# MURIDEEN « Livraison » — live read of the channel's delivery map (public metadata), used by
+# the checkout's server-side checks (never a cached copy). Key: src/lib/merchant-settings/delivery.ts.
+query ChannelDeliverySettingsLive($channel: String!) {
+	channel(slug: $channel) {
+		id
+		metafield(key: "murideen.delivery")
+	}
+}

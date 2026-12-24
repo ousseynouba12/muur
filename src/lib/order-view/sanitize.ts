@@ -5,6 +5,7 @@ type OrderViewSanitizable = {
 	shippingAddress?: unknown;
 	billingAddress?: unknown;
 	deliveryMethod?: unknown;
+	deliveryInfo?: unknown;
 	voucher?: { code?: string | null } | null;
 	fulfillments?: unknown;
 	isPaid?: unknown;
@@ -13,6 +14,16 @@ type OrderViewSanitizable = {
 	totalBalance?: unknown;
 	totalCaptured?: unknown;
 };
+
+const QUOTE_FLAG_KEYS = ["murideen_delivery_quote", "murideen_delivery_quote_confirmed"] as const;
+
+function quoteFlagsOnly(info: unknown): Record<string, string> | null {
+	if (typeof info !== "object" || info === null) return null;
+	const source = info as Record<string, unknown>;
+	const kept: Record<string, string> = {};
+	for (const key of QUOTE_FLAG_KEYS) if (typeof source[key] === "string") kept[key] = source[key] as string;
+	return Object.keys(kept).length > 0 ? kept : null;
+}
 
 /**
  * Strip PII before the order crosses to the client. Public = shop window
@@ -26,6 +37,9 @@ export function sanitizeOrderForClient<T extends OrderViewSanitizable>(order: T,
 			shippingAddress: null,
 			billingAddress: null,
 			deliveryMethod: null,
+			// Only the « fee to be confirmed » flags (no personal data): the public summary must never
+			// show an unconfirmed delivery fee as free.
+			deliveryInfo: quoteFlagsOnly(order.deliveryInfo),
 			voucher: null,
 			fulfillments: [],
 			isPaid: null,

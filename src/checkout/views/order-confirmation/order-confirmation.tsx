@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { CreditCard, Mail, MapPin, Package, Truck } from "lucide-react";
+import { Clock, CreditCard, Info, Mail, MapPin, Package, Store, Truck } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { clearPaymentCompleting } from "@/checkout/lib/payment/checkout-payment-completion";
@@ -127,9 +127,23 @@ export const OrderConfirmation = () => {
 	const shippingAddress = order.shippingAddress;
 	const billingLabel = billingCityCountry(order.billingAddress ?? null);
 	const email = order.userEmail || "";
-	const statusLabel = getCustomerOrderStatusLabel(tStatus, order.status, order.statusDisplay);
+	// Pickup orders are handed over, not shipped: « Retirée » rather than « Expédiée ».
+	const statusLabel =
+		order.deliveryMethod?.__typename === "Warehouse" && order.status === "FULFILLED"
+			? t("pickedUp")
+			: order.deliveryMethod?.__typename === "Warehouse" && order.status === "PARTIALLY_FULFILLED"
+				? t("partiallyPickedUp")
+				: getCustomerOrderStatusLabel(tStatus, order.status, order.statusDisplay);
 	const method = order.deliveryMethod && "name" in order.deliveryMethod ? order.deliveryMethod : null;
 	const days = deliveryWindow(method);
+	// « Livraison » snapshot (texts as they were when the customer ordered).
+	const deliveryInfo = (order.deliveryInfo ?? {}) as Record<string, string | undefined>;
+	const isPickup = order.deliveryMethod?.__typename === "Warehouse";
+	const delayText = deliveryInfo.murideen_delivery_delay || "";
+	// Delivery request whose fee the shop has not confirmed yet: no payment instructions, and the
+	// delivery fee is « à confirmer » (never free). Display only — Studio holds payment and shipment.
+	const quotePending =
+		deliveryInfo.murideen_delivery_quote === "1" && deliveryInfo.murideen_delivery_quote_confirmed !== "1";
 	const trackingNumbers =
 		order.fulfillments
 			?.map((fulfillment) => fulfillment.trackingNumber)
@@ -139,7 +153,7 @@ export const OrderConfirmation = () => {
 	// (unverified) view, so payment details and instructions only show once verified.
 	const paymentState = verified ? getOrderPaymentState(order) : "unknown";
 	const paymentLabelKey = PAYMENT_LABEL_KEYS[paymentState];
-	const showSettlement = verified && settlement.enabled && needsSettlement(paymentState);
+	const showSettlement = verified && settlement.enabled && needsSettlement(paymentState) && !quotePending;
 
 	const bcp47 = getLocaleDefinition(storefrontLocale)?.bcp47 ?? "fr-FR";
 	const amountDue =
@@ -184,7 +198,11 @@ export const OrderConfirmation = () => {
 							<h1 id="order-title" className="mt-2 text-balance font-display text-h1 text-foreground">
 								{verified ? t("thankYou") : t("publicTitle")}
 							</h1>
-							{verified ? <p className="mt-3 text-foreground/80">{t("registered")}</p> : null}
+							{verified ? (
+								<p className="mt-3 text-foreground/80">
+									{quotePending ? t("quoteRegistered") : t("registered")}
+								</p>
+							) : null}
 							<dl className="mt-6 flex flex-wrap items-center justify-center gap-2 text-sm">
 								<div className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5">
 									<dt className="text-muted-foreground">{t("orderStatusLabel")}</dt>
@@ -211,6 +229,35 @@ export const OrderConfirmation = () => {
 							</dl>
 						</section>
 
+						{verified && quotePending ? (
+							<section
+								className="rounded-card bg-card p-6 md:p-8"
+								aria-labelledby="quote-title"
+								data-testid="order-quote-pending"
+							>
+								<h2 id="quote-title" className="font-display text-h3 text-foreground">
+									{t("quoteTitle")}
+								</h2>
+								<p className="mt-3 text-sm text-foreground/80">{t("quoteBody")}</p>
+								<p className="mt-2 text-sm text-muted-foreground">{t("quoteNoPayment")}</p>
+								{settlement.whatsappNumber ? (
+									<a
+										href={
+											buildWhatsAppLink(
+												settlement.whatsappNumber,
+												t("quoteWhatsappMessage", { number: order.number }),
+											) ?? undefined
+										}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-foreground underline underline-offset-2"
+									>
+										<PaymentBrandLogo brand="whatsapp" className="h-4" />
+										{t("quoteWhatsapp")}
+									</a>
+								) : null}
+							</section>
+						) : null}
 						{showSettlement ? (
 							<section className="rounded-card bg-card p-6 md:p-8" aria-labelledby="settlement-how-title">
 								<h2 id="settlement-how-title" className="font-display text-h3 text-foreground">
@@ -309,7 +356,30 @@ export const OrderConfirmation = () => {
 												{email}
 											</DetailRow>
 										) : null}
-										{shippingAddress ? (
+										{isPickup ? (
+											<>
+												<DetailRow icon={Store} label={t("pickupPoint")}>
+													{[
+														deliveryInfo.murideen_pickup_name,
+														shippingAddress ? formatAddress(shippingAddress) : null,
+													]
+														.filter(Boolean)
+														.join(" · ")}
+												</DetailRow>
+												{deliveryInfo.murideen_pickup_hours ? (
+													<DetailRow icon={Clock} label={t("pickupHours")}>
+														<span className="whitespace-pre-line">{deliveryInfo.murideen_pickup_hours}</span>
+													</DetailRow>
+												) : null}
+												{deliveryInfo.murideen_pickup_instructions ? (
+													<DetailRow icon={Info} label={t("pickupInstructions")}>
+														<span className="whitespace-pre-line">
+															{deliveryInfo.murideen_pickup_instructions}
+														</span>
+													</DetailRow>
+												) : null}
+											</>
+										) : shippingAddress ? (
 											<DetailRow icon={MapPin} label={t("shippingAddress")}>
 												{formatAddress(shippingAddress)}
 											</DetailRow>
@@ -322,7 +392,13 @@ export const OrderConfirmation = () => {
 										{method?.name ? (
 											<DetailRow icon={Package} label={t("shippingMethod")}>
 												{method.name}
-												{days ? ` · ${t("deliveryDays", { days })}` : ""}
+												{quotePending
+													? ` · ${t("quoteFee")}`
+													: delayText
+														? ` · ${delayText}`
+														: days
+															? ` · ${t("deliveryDays", { days })}`
+															: ""}
 											</DetailRow>
 										) : null}
 										{trackingNumbers.length > 0 ? (
@@ -378,7 +454,7 @@ export const OrderConfirmation = () => {
 
 					<div className="order-1 md:order-2 md:shrink-0 md:basis-[34%]">
 						<div className="overflow-hidden rounded-card bg-card md:sticky md:top-8">
-							<OrderSummary order={order} editable={false} />
+							<OrderSummary order={order} editable={false} quotePending={quotePending} />
 						</div>
 					</div>
 				</div>

@@ -22,6 +22,10 @@ import { MobileStickyAction } from "./mobile-sticky-action";
 import { useCheckoutStepNumber } from "@/checkout/hooks/use-checkout-steps";
 import { useTranslations } from "next-intl";
 import { useManualSettlement } from "@/lib/manual-settlement";
+import { useCheckoutDelivery } from "@/checkout/providers/checkout-delivery";
+import { deliveryDelayText } from "@/checkout/lib/delivery-delay";
+import { canonicalDestination, shippingMethodKey } from "@/lib/merchant-settings/delivery";
+import { PickupPoint } from "@/checkout/components/delivery/pickup-point";
 
 interface ShippingStepProps {
 	checkout: CheckoutFragment;
@@ -42,6 +46,9 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 	const tActions = useTranslations("checkout.actions");
 	const tCommon = useTranslations("account.common");
 	const manualSettlement = useManualSettlement().enabled;
+	const tDelivery = useTranslations("checkout.delivery");
+	const delivery = useCheckoutDelivery();
+	const isPickup = checkout.deliveryMethod?.__typename === "Warehouse";
 	const shippingStep = useCheckoutStepNumber("SHIPPING", true);
 	const summaryLabels = useCheckoutSummaryLabels();
 	const summaryRows = useMemo(
@@ -66,7 +73,7 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 			event?.preventDefault();
 			if (isSubmitting) return;
 
-			if (!selectedMethod) {
+			if (!selectedMethod && !isPickup) {
 				setError(t("errors.selectShippingMethod"));
 				(document.querySelector('input[name="shipping"]') as HTMLElement | null)?.focus();
 				return;
@@ -78,7 +85,7 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 
 			try {
 				let nextCheckout = checkout;
-				if (selectedMethod !== savedDeliveryId) {
+				if (!isPickup && selectedMethod && selectedMethod !== savedDeliveryId) {
 					const result = await updateCheckoutDeliveryMethod(checkout.id, selectedMethod);
 					if (!result.ok) {
 						const issue = result.fieldErrors?.length
@@ -117,12 +124,19 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 				setIsSubmitting(false);
 			}
 		},
-		[selectedMethod, savedDeliveryId, onComplete, checkout, isSubmitting, setAvailabilityIssue, t],
+		[selectedMethod, savedDeliveryId, onComplete, checkout, isSubmitting, setAvailabilityIssue, t, isPickup],
 	);
 
-	const showSpinner = isLoadingDeliveries && !isSubmitting && deliveries.length === 0;
-	const canContinue =
-		!isSubmitting && deliveries.length > 0 && !!selectedMethod && !showSpinner && !availabilityIssue;
+	const showSpinner = !isPickup && isLoadingDeliveries && !isSubmitting && deliveries.length === 0;
+	const canContinue = isPickup
+		? !isSubmitting && !availabilityIssue
+		: !isSubmitting && deliveries.length > 0 && !!selectedMethod && !showSpinner && !availabilityIssue;
+	const city = checkout.shippingAddress?.city ?? "";
+	const cityNotListed =
+		delivery.destinations.length > 0 &&
+		!delivery.acceptsOthers &&
+		!!city &&
+		canonicalDestination(delivery.destinations, city) === null;
 	const buttonText = isSubmitting
 		? tActions("saving")
 		: showSpinner
@@ -138,18 +152,25 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 			{showInvalidWarning ? (
 				<div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
 					<AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-					<p className="text-sm text-amber-800">
-						Your previously selected shipping method is no longer available. Please select a new one.
-					</p>
+					<p className="text-sm text-amber-800">{tDelivery("previousUnavailable")}</p>
 				</div>
 			) : null}
 
 			<section className="space-y-4">
-				<h2 className="text-lg font-semibold">{t("shipping.methodTitle")}</h2>
+				<h2 className="text-lg font-semibold">
+					{isPickup ? tDelivery("pickupTitle") : t("shipping.methodTitle")}
+				</h2>
 
 				{error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-				{showSpinner ? (
+				{isPickup ? (
+					<PickupPoint
+						name={delivery.pickup.name}
+						hours={delivery.pickup.hours}
+						instructions={delivery.pickup.instructions}
+						address={checkout.shippingAddress}
+					/>
+				) : showSpinner ? (
 					<div className="flex items-center gap-3 rounded-lg border border-border p-4">
 						<div className="h-5 w-5 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
 						<p className="text-sm text-muted-foreground">{t("shipping.loadingMethods")}</p>
@@ -159,25 +180,29 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 						<p className="text-sm text-amber-800">
 							{!hasShippingAddress
 								? t("shipping.noAddressYet")
-								: `No shipping methods available for ${
-										checkout.shippingAddress?.country?.country || "your address"
-									}. Please check your address or contact support.`}
+								: cityNotListed
+									? tDelivery("noOptionsForCity", { city })
+									: tDelivery("noOptions")}
 						</p>
 					</div>
 				) : (
 					<div className={cn("space-y-3", isSubmitting && "pointer-events-none opacity-60")}>
-						{deliveries.map((delivery) => {
-							const method = delivery.shippingMethod;
+						{deliveries.map((option) => {
+							const method = option.shippingMethod;
 							if (!method) return null;
 
-							const isSelected = selectedMethod === delivery.id;
+							const isSelected = selectedMethod === option.id;
 							const name = method.name.toLowerCase();
 							const Icon = name.includes("express") || name.includes("fast") ? Clock : Truck;
-							const isFree = method.price?.amount === 0;
+							// A delivery request is listed at 0 in Saleor: it means « fee to be confirmed »,
+							// never free delivery.
+							const isQuote = delivery.quoteMethods.includes(shippingMethodKey(method.id) ?? "");
+							const isFree = !isQuote && method.price?.amount === 0;
 
 							return (
 								<label
-									key={delivery.id}
+									key={option.id}
+									data-quote={isQuote ? "true" : undefined}
 									className={cn(
 										"flex cursor-pointer items-center gap-4 rounded-lg border p-4 transition-colors",
 										"focus-within:ring-2 focus-within:ring-foreground focus-within:ring-offset-2",
@@ -189,10 +214,10 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 									<input
 										type="radio"
 										name="shipping"
-										value={delivery.id}
+										value={option.id}
 										checked={isSelected}
 										onChange={() => {
-											setUserSelectedMethod(delivery.id);
+											setUserSelectedMethod(option.id);
 											setError(null);
 										}}
 										className="sr-only"
@@ -210,17 +235,17 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 										<div className="flex items-center gap-2">
 											<span className="font-medium">{method.name}</span>
 										</div>
-										{method.minimumDeliveryDays && method.maximumDeliveryDays ? (
+										{deliveryDelayText(tDelivery, method.minimumDeliveryDays, method.maximumDeliveryDays) ? (
 											<p className="text-sm text-muted-foreground">
-												{t("shipping.businessDays", {
-													min: method.minimumDeliveryDays,
-													max: method.maximumDeliveryDays,
-												})}
+												{deliveryDelayText(tDelivery, method.minimumDeliveryDays, method.maximumDeliveryDays)}
 											</p>
 										) : null}
+										{isQuote ? (
+											<p className="text-sm text-muted-foreground">{tDelivery("quoteExplain")}</p>
+										) : null}
 									</div>
-									<span className={cn("font-medium", isFree && "text-hibiscus")}>
-										{formatShippingPrice(method.price, tCommon("free"))}
+									<span className={cn("text-right font-medium", isFree && "text-hibiscus")}>
+										{isQuote ? tDelivery("quotePrice") : formatShippingPrice(method.price, tCommon("free"))}
 									</span>
 								</label>
 							);

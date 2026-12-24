@@ -49,6 +49,12 @@ export const dataExtensions: {
 		StorefrontCategories: { access: "cached", auth: "none", scope: "channel-locale" },
 		// Merchant settlement settings — channel public metadata (src/lib/merchant-settings/).
 		ChannelMerchantSettings: { access: "cached", auth: "none", scope: "channel-locale" },
+		// « Livraison » checks in checkout server actions: live, never cached (src/lib/custom/delivery-settings.ts).
+		ChannelDeliverySettingsLive: { access: "live", auth: "none" },
+		// « Retrait » (Saleor click & collect): the checkout's pickup points, and leaving pickup
+		// (Saleor refuses an address change while a pickup point is set). Checkout id = credential.
+		checkoutCollectionPoints: { access: "live", auth: "none" },
+		checkoutDeliveryMethodClear: { access: "mutate", auth: "none" },
 		// Studio write path (src/lib/custom/merchant-settlement-admin.ts). Authenticated with an
 		// explicit Authorization header carrying SALEOR_SETTINGS_APP_TOKEN (least privilege:
 		// MANAGE_CHANNELS only), not the general SALEOR_APP_TOKEN.

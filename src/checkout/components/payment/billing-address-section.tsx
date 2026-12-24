@@ -43,6 +43,8 @@ export interface BillingAddressSectionProps {
 	initialSameAsShipping?: boolean;
 	/** Disable edits while payment is in progress */
 	disabled?: boolean;
+	/** Section title override (pickup: « Vos coordonnées »). */
+	title?: string;
 }
 
 /**
@@ -81,6 +83,7 @@ export const BillingAddressSection: FC<BillingAddressSectionProps> = ({
 	onSameAsShippingChange,
 	initialSameAsShipping,
 	disabled = false,
+	title,
 }) => {
 	const t = useTranslations("checkout.billing");
 	const tShipping = useTranslations("checkout.shipping");
@@ -205,7 +208,7 @@ export const BillingAddressSection: FC<BillingAddressSectionProps> = ({
 			className={cn("space-y-4", disabled && "pointer-events-none opacity-60")}
 			aria-disabled={disabled || undefined}
 		>
-			<h2 className="text-lg font-semibold">{t("title")}</h2>
+			<h2 className="text-lg font-semibold">{title ?? t("title")}</h2>
 
 			{sectionError ? <p className="text-sm text-destructive">{sectionError}</p> : null}
 

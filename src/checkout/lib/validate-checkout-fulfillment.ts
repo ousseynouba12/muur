@@ -15,6 +15,8 @@ type FulfillmentCheckout = {
 	shippingAddress?: Parameters<typeof getAddressInputDataFromAddress>[0] | null;
 	problems?: ReadonlyArray<CheckoutProblemLike> | null;
 	lines: ReadonlyArray<AvailabilityLine>;
+	/** Pickup (Saleor click & collect): the address is the pickup point's and cannot be re-sent. */
+	deliveryMethod?: { __typename?: string } | null;
 };
 
 export type CheckoutFulfillmentResult =
@@ -54,7 +56,11 @@ export async function validateCheckoutFulfillment(
 	checkout: FulfillmentCheckout,
 	fallbackError: string,
 ): Promise<CheckoutFulfillmentResult> {
-	if (!checkout.isShippingRequired || !checkout.shippingAddress) {
+	if (
+		!checkout.isShippingRequired ||
+		!checkout.shippingAddress ||
+		checkout.deliveryMethod?.__typename === "Warehouse"
+	) {
 		const issue = availabilityIssueFromProblems(checkout.problems);
 		return issue ? { ok: false, reason: "availability", issue } : { ok: true };
 	}

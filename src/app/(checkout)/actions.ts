@@ -8,6 +8,8 @@ import {
 	CheckoutCompleteDocument,
 	CheckoutCreateDocument,
 	CheckoutCustomerAttachDocument,
+	CheckoutCollectionPointsDocument,
+	CheckoutDeliveryMethodClearDocument,
 	CheckoutDeliveryMethodUpdateDocument,
 	CheckoutEmailUpdateDocument,
 	CheckoutMetadataUpdateDocument,
@@ -33,6 +35,10 @@ import {
 	type CheckoutCreateMutationVariables,
 	type CheckoutCustomerAttachMutation,
 	type CheckoutCustomerAttachMutationVariables,
+	type CheckoutCollectionPointsQuery,
+	type CheckoutCollectionPointsQueryVariables,
+	type CheckoutDeliveryMethodClearMutation,
+	type CheckoutDeliveryMethodClearMutationVariables,
 	type CheckoutDeliveryMethodUpdateMutation,
 	type CheckoutDeliveryMethodUpdateMutationVariables,
 	type CheckoutEmailUpdateMutation,
@@ -86,6 +92,7 @@ import { enrichCheckoutCommerceContext } from "@/checkout/lib/server/enrich-comm
 import { fetchCheckoutOnServer } from "@/checkout/lib/server/fetch-checkout";
 import { getCheckoutServerTranslations } from "@/checkout/lib/server/get-checkout-server-translations";
 import { toCheckoutActionResult } from "@/checkout/lib/server/mutation-result";
+import { customerFieldErrors, logRefusal, logRequestFailure } from "@/checkout/lib/server/customer-errors";
 import { toTypedDocument } from "@/checkout/lib/server/to-typed-document";
 import { checkoutGraphqlLanguageCode, resolveCheckoutLocaleSlug } from "@/lib/checkout-locale";
 import { emitCommerceEvent } from "@/lib/analytics/emit.server";
@@ -103,9 +110,21 @@ import {
 	type ManualSettlementView,
 } from "@/lib/manual-settlement";
 import {
+	SETTLEMENT_EMAIL_METADATA_KEYS,
 	buildSettlementEmailSnapshot,
 	type SettlementEmailTotals,
 } from "@/lib/manual-settlement/email-snapshot";
+import { getLiveDeliverySettings } from "@/lib/custom/delivery-settings";
+import {
+	DELIVERY_SNAPSHOT_KEYS,
+	areaOfMethod,
+	decideShippingMethod,
+	formatDeliveryDelayFr,
+	isQuoteMethod,
+	managesAreas,
+	type DeliveryAddress,
+} from "@/lib/merchant-settings/delivery";
+import { checkCustomerPhone } from "@/checkout/lib/customer-phone";
 import {
 	LINE_VARIANT_LABEL_KEY,
 	variantLabelForEmail,
@@ -238,6 +257,201 @@ const deliveryOptionsCalculateDocument = toTypedDocument<
 	DeliveryOptionsCalculateMutationVariables
 >(DeliveryOptionsCalculateDocument);
 
+const checkoutCollectionPointsDocument = toTypedDocument<
+	CheckoutCollectionPointsQuery,
+	CheckoutCollectionPointsQueryVariables
+>(CheckoutCollectionPointsDocument);
+
+const checkoutDeliveryMethodClearDocument = toTypedDocument<
+	CheckoutDeliveryMethodClearMutation,
+	CheckoutDeliveryMethodClearMutationVariables
+>(CheckoutDeliveryMethodClearDocument);
+
+/* ------------------------------------------------------------------ MURIDEEN « Livraison » */
+// Saleor enforces delivery areas through the CHECKOUT_FILTER_SHIPPING_METHODS webhook
+// (src/lib/custom/delivery-filter.ts). These server checks repeat the rule with the live
+// settings, refresh Saleor's stored options before an order is placed (Saleor does not apply
+// a refresh made inside checkoutComplete), and never trust a price from the browser.
+
+type LiveCheckout = NonNullable<Extract<CheckoutFetchResult, { ok: true }>["checkout"]>;
+
+const isPickup = (checkout: LiveCheckout) => checkout.deliveryMethod?.__typename === "Warehouse";
+
+/** The pickup warehouse id when the checkout uses Saleor click & collect. */
+const pickupWarehouseId = (checkout: LiveCheckout) =>
+	checkout.deliveryMethod?.__typename === "Warehouse" ? checkout.deliveryMethod.id : null;
+
+async function refreshDeliveryOptions(checkoutId: string) {
+	const result = await mutate(deliveryOptionsCalculateDocument, {
+		variables: { id: checkoutId },
+		maxRetries: 0,
+	});
+	if (
+		!result.ok ||
+		!result.data.deliveryOptionsCalculate ||
+		result.data.deliveryOptionsCalculate.errors?.length
+	)
+		return null;
+	return result.data.deliveryOptionsCalculate.deliveries ?? [];
+}
+
+type DeliveryGuard =
+	| { ok: true; snapshot: { key: string; value: string }[]; quote: boolean }
+	| { ok: false; error: string };
+
+/** The shop's wording for checkout mutation results (see `customer-errors.ts`). */
+async function checkoutResult(payload: Parameters<typeof toCheckoutActionResult>[0]) {
+	return toCheckoutActionResult(payload, await checkoutResultCopy());
+}
+
+async function checkoutResultCopy() {
+	const { server: t } = await getCheckoutServerTranslations();
+	return {
+		noResponse: t("noSaleorResponse"),
+		fields: {
+			fieldRequired: t("fieldRequired"),
+			fieldInvalid: t("fieldInvalid"),
+			emailInvalid: t("emailInvalid"),
+			phoneInvalid: t("phoneInvalid"),
+			postalCodeInvalid: t("postalCodeInvalid"),
+			promoCodeInvalid: t("promoCodeInvalid"),
+			deliveryUnavailable: t("deliveryUnavailable"),
+		},
+	};
+}
+
+/** A backend request that failed (network, HTTP, query): logged, the customer reads the shop's words. */
+async function requestFailed(error: { type: string; message: string }): Promise<string> {
+	logRequestFailure("action", error);
+	const { server: t } = await getCheckoutServerTranslations();
+	return t("serviceUnavailable");
+}
+
+/** A refusal from the backend: logged, the customer reads the step's own message. */
+function refused(
+	errors: ReadonlyArray<{ field?: string | null; code?: string | null; message?: string | null }>,
+	message: string,
+): string {
+	logRefusal("action", errors);
+	return message;
+}
+
+const deliveryAddressOf = (
+	address: { city?: string | null; country?: { code?: string | null } | null } | null | undefined,
+): DeliveryAddress => ({ city: address?.city ?? null, country: address?.country?.code ?? null });
+
+/**
+ * The customer's phone is required for delivery and pickup orders. Checked (and the Senegalese
+ * national form normalized) before an address reaches Saleor; Saleor validates and stores E.164.
+ */
+async function checkAddressPhone(address: AddressInput) {
+	const checked = checkCustomerPhone(address.phone, address.country ?? null);
+	if (checked.ok) return { ok: true as const, address: { ...address, phone: checked.value } };
+	const { server: t } = await getCheckoutServerTranslations();
+	const message = checked.reason === "required" ? t("phoneRequired") : t("phoneInvalid");
+	return {
+		ok: false as const,
+		result: {
+			ok: false as const,
+			error: message,
+			fieldErrors: [
+				{ field: "phone", message, code: checked.reason === "required" ? "REQUIRED" : "INVALID" },
+			],
+		} satisfies CheckoutActionResult,
+	};
+}
+
+/** Saleor's own phone refusal, in the shop's words. */
+async function withPhoneMessage(result: CheckoutActionResult): Promise<CheckoutActionResult> {
+	if (result.ok || !result.fieldErrors?.some((error) => error.field === "phone")) return result;
+	const { server: t } = await getCheckoutServerTranslations();
+	return {
+		...result,
+		fieldErrors: result.fieldErrors.map((error) =>
+			error.field === "phone" ? { ...error, message: t("phoneInvalid") } : error,
+		),
+	};
+}
+
+/**
+ * Before an order is created: refresh Saleor's delivery options, then check the result with the
+ * live settings. Refused when the area no longer covers the address, was turned off, its fee
+ * changed since the shopper last saw the total, or pickup is no longer offered.
+ */
+async function guardDeliveryBeforeCompletion(checkoutId: string): Promise<DeliveryGuard> {
+	const { server: t } = await getCheckoutServerTranslations();
+	const before = await fetchCheckoutOnServer(checkoutId);
+	if (!before.ok || !before.checkout) return { ok: false, error: t("deliveryCheckFailed") };
+	const checkout = before.checkout;
+	// The merchant needs a phone number to coordinate the delivery or announce the pickup.
+	const phone = isPickup(checkout)
+		? checkout.billingAddress?.phone
+		: (checkout.shippingAddress?.phone ?? checkout.billingAddress?.phone);
+	if (!phone?.trim()) return { ok: false, error: t("phoneRequired") };
+	if (!checkout.isShippingRequired) return { ok: true, snapshot: [], quote: false };
+	const settings = await getLiveDeliverySettings(checkout.channel.slug);
+
+	const warehouseId = pickupWarehouseId(checkout);
+	if (warehouseId) {
+		if (!settings) return { ok: false, error: t("deliveryCheckFailed") };
+		if (!settings.pickup.enabled || settings.pickup.warehouseId !== warehouseId)
+			return { ok: false, error: t("pickupUnavailable") };
+		return {
+			ok: true,
+			quote: false,
+			snapshot: [
+				{ key: DELIVERY_SNAPSHOT_KEYS.mode, value: "pickup" },
+				{ key: DELIVERY_SNAPSHOT_KEYS.pickupName, value: settings.pickup.name },
+				{ key: DELIVERY_SNAPSHOT_KEYS.pickupHours, value: settings.pickup.hours },
+				{ key: DELIVERY_SNAPSHOT_KEYS.pickupInstructions, value: settings.pickup.instructions },
+			],
+		};
+	}
+
+	// Channels without delivery areas keep Saleor's own behaviour (default-channel unchanged).
+	if (settings && !managesAreas(settings)) return { ok: true, snapshot: [], quote: false };
+	const deliveries = await refreshDeliveryOptions(checkoutId);
+	const after = deliveries ? await fetchCheckoutOnServer(checkoutId) : null;
+	if (!settings || !deliveries || !after?.ok || !after.checkout)
+		return { ok: false, error: t("deliveryCheckFailed") };
+	const live = after.checkout;
+	const method = live.delivery?.shippingMethod;
+	if (
+		!method ||
+		method.active === false ||
+		live.problems?.some((p) => p.__typename === "CheckoutProblemDeliveryMethodInvalid")
+	)
+		return { ok: false, error: t("deliveryUnavailable") };
+	if (!decideShippingMethod(settings, method.id, deliveryAddressOf(live.shippingAddress)).allowed)
+		return { ok: false, error: t("deliveryAreaMismatch") };
+	if ((live.shippingPrice?.gross.amount ?? null) !== (checkout.shippingPrice?.gross.amount ?? null))
+		return { ok: false, error: t("deliveryPriceChanged") };
+	// Delivery request (fee to be confirmed): the order is created unpaid and stays editable so
+	// Studio can set the agreed fee. A gift card would make Saleor create it already confirmed
+	// (no longer editable), so gift cards are refused here for now.
+	const quote = isQuoteMethod(settings, method.id);
+	if (quote && (live.giftCards?.length ?? 0) > 0) return { ok: false, error: t("giftCardNotForQuote") };
+	const offered = deliveries.find((delivery) => delivery.shippingMethod?.id === method.id)?.shippingMethod;
+	const area = areaOfMethod(settings, method.id);
+	return {
+		ok: true,
+		quote,
+		snapshot: [
+			...(quote ? [{ key: DELIVERY_SNAPSHOT_KEYS.quote, value: "1" }] : []),
+			{ key: DELIVERY_SNAPSHOT_KEYS.mode, value: "delivery" },
+			{ key: DELIVERY_SNAPSHOT_KEYS.area, value: method.name },
+			{ key: DELIVERY_SNAPSHOT_KEYS.areaId, value: area?.id ?? "" },
+			{
+				key: DELIVERY_SNAPSHOT_KEYS.delay,
+				value: formatDeliveryDelayFr({
+					min: offered?.minimumDeliveryDays ?? null,
+					max: offered?.maximumDeliveryDays ?? null,
+				}),
+			},
+		],
+	};
+}
+
 const checkoutBillingAddressUpdateDocument = toTypedDocument<
 	CheckoutBillingAddressUpdateMutation,
 	CheckoutBillingAddressUpdateMutationVariables
@@ -289,6 +503,15 @@ const userSetDefaultAddressDocument = toTypedDocument<
 
 /** Live checkout read for client sync — bypasses Next.js router/RSC cache. */
 export async function syncCheckoutFromServer(checkoutId: string): Promise<CheckoutFetchResult> {
+	const fetched = await fetchCheckoutOnServer(checkoutId);
+	// « Livraison »: Saleor keeps a checkout's delivery options up to 24 h. Before the final step
+	// reads the total, recompute them so a fee changed or an area turned off shows now (the
+	// price-change notice), not after the order exists.
+	const checkout = fetched.ok ? fetched.checkout : null;
+	if (!checkout?.delivery?.shippingMethod || isPickup(checkout)) return fetched;
+	const settings = await getLiveDeliverySettings(checkout.channel.slug);
+	if (settings && !managesAreas(settings)) return fetched;
+	if (!(await refreshDeliveryOptions(checkoutId))) return fetched;
 	return fetchCheckoutOnServer(checkoutId);
 }
 
@@ -302,10 +525,10 @@ export async function updateCheckoutEmail(checkoutId: string, email: string): Pr
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
-	return toCheckoutActionResult(result.data.checkoutEmailUpdate);
+	return await checkoutResult(result.data.checkoutEmailUpdate);
 }
 
 /** Persists guest marketing consent on checkout metadata for ORDER_CREATED webhooks / ESP apps. */
@@ -321,7 +544,7 @@ export async function updateCheckoutMarketingConsent(
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
 	const errors = result.data.updateMetadata?.errors ?? [];
@@ -329,7 +552,7 @@ export async function updateCheckoutMarketingConsent(
 		const { server: t } = await getCheckoutServerTranslations();
 		return {
 			ok: false,
-			error: errors[0]?.message ?? t("marketingSaveFailed"),
+			error: refused(errors, t("marketingSaveFailed")),
 		};
 	}
 
@@ -341,20 +564,22 @@ export async function updateCheckoutShippingAddress(
 	shippingAddress: AddressInput,
 	saveAddress?: boolean,
 ): Promise<CheckoutActionResult> {
+	const phone = await checkAddressPhone(shippingAddress);
+	if (!phone.ok) return phone.result;
 	const result = await mutate(checkoutShippingAddressUpdateDocument, {
 		variables: {
 			checkoutId,
-			shippingAddress,
+			shippingAddress: phone.address,
 			saveAddress,
 			languageCode: await checkoutGraphqlLanguageCode(),
 		},
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
-	return toCheckoutActionResult(result.data.checkoutShippingAddressUpdate);
+	return withPhoneMessage(await checkoutResult(result.data.checkoutShippingAddressUpdate));
 }
 
 export async function attachCustomerToCheckout(checkoutId: string): Promise<CheckoutActionResult> {
@@ -366,10 +591,10 @@ export async function attachCustomerToCheckout(checkoutId: string): Promise<Chec
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
-	return toCheckoutActionResult(result.data.checkoutCustomerAttach);
+	return await checkoutResult(result.data.checkoutCustomerAttach);
 }
 
 export async function registerCheckoutAccount(input: {
@@ -404,7 +629,7 @@ export async function registerCheckoutAccount(input: {
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
 	const errors = result.data.accountRegister?.errors ?? [];
@@ -415,12 +640,13 @@ export async function registerCheckoutAccount(input: {
 		}
 
 		const { server: t } = await getCheckoutServerTranslations();
+		logRefusal("account register", errors);
 		return {
 			ok: false,
 			fieldErrors: errors.map(
 				(error): CheckoutFieldError => ({
 					field: error.field,
-					message: error.message ?? t("createAccountFailed"),
+					message: error.field === "password" ? t("passwordTooWeak") : t("createAccountFailed"),
 					code: error.code as CheckoutFieldError["code"],
 				}),
 			),
@@ -446,10 +672,10 @@ export async function recoverOrphanedCheckout(
 	});
 
 	if (!createResult.ok) {
-		return { ok: false, error: createResult.error.message };
+		return { ok: false, error: await requestFailed(createResult.error) };
 	}
 
-	const created = toCheckoutActionResult(createResult.data.checkoutCreate);
+	const created = await checkoutResult(createResult.data.checkoutCreate);
 	if (!created.ok) {
 		return created;
 	}
@@ -466,10 +692,10 @@ export async function recoverOrphanedCheckout(
 		});
 
 		if (!linesResult.ok) {
-			return { ok: false, error: linesResult.error.message };
+			return { ok: false, error: await requestFailed(linesResult.error) };
 		}
 
-		const added = toCheckoutActionResult(linesResult.data.checkoutLinesAdd);
+		const added = await checkoutResult(linesResult.data.checkoutLinesAdd);
 		if (!added.ok) {
 			return added;
 		}
@@ -492,7 +718,7 @@ export async function calculateDeliveryOptions(checkoutId: string): Promise<Deli
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
 	const payload = result.data.deliveryOptionsCalculate;
@@ -503,10 +729,26 @@ export async function calculateDeliveryOptions(checkoutId: string): Promise<Deli
 
 	if (payload.errors?.length) {
 		const { server: t } = await getCheckoutServerTranslations();
-		return { ok: false, error: payload.errors[0].message ?? t("shippingMethodsFailed") };
+		return { ok: false, error: refused(payload.errors, t("shippingMethodsFailed")) };
 	}
 
-	return { ok: true, deliveries: payload.deliveries ?? [] };
+	// Saleor lists methods the shipping-filter webhook excluded with `active: false`. Show only
+	// usable ones, and apply the delivery-area rule again with the live settings.
+	const usable = (payload.deliveries ?? []).filter((delivery) => delivery.shippingMethod?.active !== false);
+	const live = await fetchCheckoutOnServer(checkoutId);
+	if (!live.ok || !live.checkout) return { ok: true, deliveries: usable };
+	const settings = await getLiveDeliverySettings(live.checkout.channel.slug);
+	// Unreadable settings: keep what Saleor returned; the check before ordering refuses anyway.
+	if (!settings) return { ok: true, deliveries: usable };
+	const address = deliveryAddressOf(live.checkout.shippingAddress);
+	return {
+		ok: true,
+		deliveries: usable.filter(
+			(delivery) =>
+				delivery.shippingMethod &&
+				decideShippingMethod(settings, delivery.shippingMethod.id, address).allowed,
+		),
+	};
 }
 
 export async function updateCheckoutDeliveryMethod(
@@ -522,10 +764,68 @@ export async function updateCheckoutDeliveryMethod(
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
-	return toCheckoutActionResult(result.data.checkoutDeliveryMethodUpdate);
+	const updated = await checkoutResult(result.data.checkoutDeliveryMethodUpdate);
+	if (!updated.ok || isPickup(updated.checkout)) return updated;
+	// Saleor already refused an excluded method; check again with the live settings (the webhook
+	// lets everything through when it cannot be reached) and undo a choice that does not fit.
+	const method = updated.checkout.delivery?.shippingMethod;
+	const settings = await getLiveDeliverySettings(updated.checkout.channel.slug);
+	if (
+		method &&
+		!decideShippingMethod(settings, method.id, deliveryAddressOf(updated.checkout.shippingAddress)).allowed
+	) {
+		await mutate(checkoutDeliveryMethodClearDocument, {
+			variables: { checkoutId, languageCode: await checkoutGraphqlLanguageCode() },
+			maxRetries: 0,
+		});
+		const { server: t } = await getCheckoutServerTranslations();
+		return { ok: false, error: settings ? t("deliveryAreaMismatch") : t("deliveryCheckFailed") };
+	}
+	if (method && isQuoteMethod(settings, method.id) && updated.checkout.giftCards.length > 0) {
+		const { server: t } = await getCheckoutServerTranslations();
+		return { ok: false, error: t("giftCardNotForQuote") };
+	}
+	return updated;
+}
+
+/**
+ * « Retrait » (Saleor click & collect): choose the channel's pickup point. Saleor checks that the
+ * cart can be collected there and copies the point's address onto the checkout; no delivery
+ * address is asked. Only the pickup point configured in Studio can be chosen.
+ */
+export async function selectCheckoutPickup(checkoutId: string): Promise<CheckoutActionResult> {
+	const { server: t } = await getCheckoutServerTranslations();
+	const live = await fetchCheckoutOnServer(checkoutId);
+	if (!live.ok || !live.checkout) return { ok: false, error: t("deliveryCheckFailed") };
+	const settings = await getLiveDeliverySettings(live.checkout.channel.slug);
+	if (!settings) return { ok: false, error: t("deliveryCheckFailed") };
+	const warehouseId = settings.pickup.warehouseId;
+	if (!settings.pickup.enabled || !warehouseId) return { ok: false, error: t("pickupUnavailable") };
+	const points = await liveQuery(checkoutCollectionPointsDocument, { variables: { id: checkoutId } });
+	if (!points.ok) return { ok: false, error: t("deliveryCheckFailed") };
+	if (!points.data.checkout?.availableCollectionPoints.some((point) => point.id === warehouseId))
+		return { ok: false, error: t("pickupUnavailable") };
+	const result = await mutate(checkoutDeliveryMethodUpdateDocument, {
+		variables: {
+			checkoutId,
+			deliveryMethodId: warehouseId,
+			languageCode: await checkoutGraphqlLanguageCode(),
+		},
+	});
+	if (!result.ok) return { ok: false, error: await requestFailed(result.error) };
+	return await checkoutResult(result.data.checkoutDeliveryMethodUpdate);
+}
+
+/** Back to home delivery: Saleor refuses an address change while a pickup point is set. */
+export async function clearCheckoutPickup(checkoutId: string): Promise<CheckoutActionResult> {
+	const result = await mutate(checkoutDeliveryMethodClearDocument, {
+		variables: { checkoutId, languageCode: await checkoutGraphqlLanguageCode() },
+	});
+	if (!result.ok) return { ok: false, error: await requestFailed(result.error) };
+	return await checkoutResult(result.data.checkoutDeliveryMethodUpdate);
 }
 
 export async function updateCheckoutBillingAddress(input: {
@@ -533,20 +833,22 @@ export async function updateCheckoutBillingAddress(input: {
 	billingAddress: AddressInput;
 	saveAddress: boolean;
 }): Promise<CheckoutActionResult> {
+	const phone = await checkAddressPhone(input.billingAddress);
+	if (!phone.ok) return phone.result;
 	const result = await mutate(checkoutBillingAddressUpdateDocument, {
 		variables: {
 			checkoutId: input.checkoutId,
-			billingAddress: input.billingAddress,
+			billingAddress: phone.address,
 			saveAddress: input.saveAddress,
 			languageCode: await checkoutGraphqlLanguageCode(),
 		},
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
-	return toCheckoutActionResult(result.data.checkoutBillingAddressUpdate);
+	return withPhoneMessage(await checkoutResult(result.data.checkoutBillingAddressUpdate));
 }
 
 export async function initializePaymentGateways(
@@ -562,7 +864,7 @@ export async function initializePaymentGateways(
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
 	const payload = result.data.paymentGatewayInitialize;
@@ -573,7 +875,7 @@ export async function initializePaymentGateways(
 
 	if (payload.errors?.length) {
 		const { server: t } = await getCheckoutServerTranslations();
-		return { ok: false, error: payload.errors[0].message ?? t("gatewayInitFailed") };
+		return { ok: false, error: refused(payload.errors, t("gatewayInitFailed")) };
 	}
 
 	return { ok: true, data: payload };
@@ -622,7 +924,7 @@ export async function initializeCheckoutTransaction(
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
 	const payload = result.data.transactionInitialize;
@@ -631,7 +933,7 @@ export async function initializeCheckoutTransaction(
 	}
 
 	if (payload.errors?.length) {
-		return { ok: false, error: payload.errors[0].message ?? t("paymentInitFailed") };
+		return { ok: false, error: refused(payload.errors, t("paymentInitFailed")) };
 	}
 
 	return { ok: true, data: payload };
@@ -653,7 +955,7 @@ export async function processCheckoutTransaction(
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
 	const payload = result.data.transactionProcess;
@@ -664,7 +966,7 @@ export async function processCheckoutTransaction(
 
 	if (payload.errors?.length) {
 		const { server: t } = await getCheckoutServerTranslations();
-		return { ok: false, error: payload.errors[0].message ?? t("paymentProcessFailed") };
+		return { ok: false, error: refused(payload.errors, t("paymentProcessFailed")) };
 	}
 
 	return { ok: true, data: payload };
@@ -679,14 +981,49 @@ const ORDER_LINE_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
 ]);
 
 export async function runCheckoutComplete(checkoutId: string): Promise<CheckoutCompleteActionResult> {
+	const delivery = await guardDeliveryBeforeCompletion(checkoutId);
+	if (!delivery.ok) return { ok: false, error: delivery.error };
+	if (delivery.snapshot.length > 0) {
+		// Saleor copies checkout metadata onto the order: the area, delay and pickup texts as they
+		// were when the customer ordered (Studio's area check and the confirmation page read them).
+		const tagged = await mutate(checkoutMetadataUpdateDocument, {
+			variables: { id: checkoutId, input: delivery.snapshot },
+			maxRetries: 0,
+		});
+		if (!tagged.ok || (tagged.data.updateMetadata?.errors?.length ?? 0) > 0) {
+			console.warn("[delivery] could not record the delivery snapshot", checkoutId);
+		}
+	}
 	const completion = await loadCheckoutForCompletion(checkoutId);
 	const manualCheckout = completion?.manual ?? null;
 	const manualSettlement = manualCheckout !== null;
 
 	// Before complete — Saleor copies checkout (and line) public metadata onto the order.
 	await enrichCheckoutCommerceContext(checkoutId);
-	if (manualCheckout) {
+	if (manualCheckout && !delivery.quote) {
 		await tagManualSettlementCheckout(checkoutId, manualCheckout);
+	} else if (delivery.quote) {
+		// Delivery request: no payment instructions until Studio confirms the agreed fee. Only the
+		// formatted totals are written (the e-mail shows the items and « À confirmer »); the
+		// settlement tag and the payment numbers are cleared (checkout metadata is customer-writable).
+		const snapshot = manualCheckout
+			? buildSettlementEmailSnapshot(manualCheckout.settlement, manualCheckout.totals)
+			: [];
+		const labels = new Set<string>([
+			SETTLEMENT_EMAIL_METADATA_KEYS.totalLabel,
+			SETTLEMENT_EMAIL_METADATA_KEYS.subtotalLabel,
+			SETTLEMENT_EMAIL_METADATA_KEYS.discountLabel,
+		]);
+		await mutate(checkoutMetadataUpdateDocument, {
+			variables: {
+				id: checkoutId,
+				input: [
+					{ key: SETTLEMENT_METADATA_KEY, value: "" },
+					...snapshot.map((entry) => (labels.has(entry.key) ? entry : { key: entry.key, value: "" })),
+				],
+			},
+			maxRetries: 0,
+		});
 	}
 	if (completion) {
 		await labelCheckoutLinesForEmails(completion.checkout.lines);
@@ -697,7 +1034,7 @@ export async function runCheckoutComplete(checkoutId: string): Promise<CheckoutC
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
 	const payload = result.data.checkoutComplete;
@@ -726,12 +1063,8 @@ export async function runCheckoutComplete(checkoutId: string): Promise<CheckoutC
 					: t("orderNotPlacedItemUnavailable")
 				: unpaidRefused
 					? t("unpaidOrdersNotEnabled")
-					: (payload.errors[0].message ?? t("completeOrderFailed")),
-			fieldErrors: payload.errors.map((error) => ({
-				field: error.field,
-				message: error.message ?? t("completeOrderFailed"),
-				code: error.code,
-			})),
+					: refused(payload.errors, t("completeOrderFailed")),
+			fieldErrors: customerFieldErrors(payload.errors, (await checkoutResultCopy()).fields),
 		};
 	}
 
@@ -790,7 +1123,7 @@ export async function getAddressValidationRules(
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
 	if (!result.data.addressValidationRules) {
@@ -814,10 +1147,10 @@ export async function removeCheckoutLines(
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
-	return toCheckoutActionResult(result.data.checkoutLinesDelete);
+	return await checkoutResult(result.data.checkoutLinesDelete);
 }
 
 export async function applyCheckoutPromoCode(
@@ -833,10 +1166,25 @@ export async function applyCheckoutPromoCode(
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
-	return toCheckoutActionResult(result.data.checkoutAddPromoCode);
+	const added = await checkoutResult(result.data.checkoutAddPromoCode);
+	// Gift cards are refused on a delivery request (the fee is not known yet): take it back off.
+	if (added.ok && added.checkout.giftCards.length > 0) {
+		const method = added.checkout.delivery?.shippingMethod;
+		const settings = method ? await getLiveDeliverySettings(added.checkout.channel.slug) : null;
+		if (method && isQuoteMethod(settings, method.id)) {
+			// Best effort: if the removal fails, the check before ordering still refuses.
+			await mutate(checkoutRemovePromoCodeDocument, {
+				variables: { checkoutId, promoCode, languageCode: await checkoutGraphqlLanguageCode() },
+				maxRetries: 0,
+			});
+			const { server: t } = await getCheckoutServerTranslations();
+			return { ok: false, error: t("giftCardNotForQuote") };
+		}
+	}
+	return added;
 }
 
 export async function removeCheckoutPromoCode(
@@ -852,10 +1200,10 @@ export async function removeCheckoutPromoCode(
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
-	return toCheckoutActionResult(result.data.checkoutRemovePromoCode);
+	return await checkoutResult(result.data.checkoutRemovePromoCode);
 }
 
 export async function requestCheckoutPasswordReset(input: {
@@ -881,7 +1229,7 @@ export async function requestCheckoutPasswordReset(input: {
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
 	// Swallow Saleor validation errors (e.g. unknown email) — same anti-enumeration
@@ -903,13 +1251,13 @@ export async function setUserDefaultAddress(
 	});
 
 	if (!result.ok) {
-		return { ok: false, error: result.error.message };
+		return { ok: false, error: await requestFailed(result.error) };
 	}
 
 	const errors = result.data.accountSetDefaultAddress?.errors ?? [];
 	if (errors.length > 0) {
 		const { server: t } = await getCheckoutServerTranslations();
-		return { ok: false, error: errors[0].message ?? t("setDefaultAddressFailed") };
+		return { ok: false, error: refused(errors, t("setDefaultAddressFailed")) };
 	}
 
 	return { ok: true };

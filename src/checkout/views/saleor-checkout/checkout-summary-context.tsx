@@ -4,6 +4,8 @@ import { type FC } from "react";
 import { useTranslations } from "next-intl";
 import { type CheckoutFragment } from "@/checkout/graphql";
 import { formatShippingPrice } from "@/checkout/lib/utils/money";
+import { useCheckoutDelivery } from "@/checkout/providers/checkout-delivery";
+import { shippingMethodKey } from "@/lib/merchant-settings/delivery";
 
 interface SummaryRow {
 	label: string;
@@ -18,7 +20,22 @@ export type CheckoutSummaryLabels = {
 	delivery: string;
 	digital: string;
 	free: string;
+	/** « Retrait » row label and the shop's pickup point name. */
+	pickup?: string;
+	pickupName?: string;
+	/** Delivery requests (fee to be confirmed): their method keys and the price wording. */
+	quoteMethods?: readonly string[];
+	quotePrice?: string;
 };
+
+const isPickup = (checkout: CheckoutFragment) => checkout.deliveryMethod?.__typename === "Warehouse";
+
+function pickupRow(checkout: CheckoutFragment, labels: CheckoutSummaryLabels): SummaryRow {
+	const place = [labels.pickupName, checkout.shippingAddress?.streetAddress1, checkout.shippingAddress?.city]
+		.filter(Boolean)
+		.join(", ");
+	return { label: labels.pickup ?? labels.delivery, value: `${place} · ${labels.free}`, onChangeStep: 1 };
+}
 
 interface CheckoutSummaryContextProps {
 	checkout: CheckoutFragment;
@@ -67,11 +84,16 @@ export function formatAddressLine(address: CheckoutFragment["shippingAddress"]):
 }
 
 /** Get shipping method display string */
-export function formatShippingMethod(checkout: CheckoutFragment, freeLabel: string): string {
+export function formatShippingMethod(
+	checkout: CheckoutFragment,
+	freeLabel: string,
+	quote?: { methods: readonly string[]; label: string },
+): string {
 	const delivery = checkout.delivery;
 	if (!delivery?.shippingMethod) return "—";
 
-	const priceStr = formatShippingPrice(checkout.shippingPrice?.gross, freeLabel);
+	const isQuote = quote?.methods.includes(shippingMethodKey(delivery.shippingMethod.id) ?? "") ?? false;
+	const priceStr = isQuote ? quote!.label : formatShippingPrice(checkout.shippingPrice?.gross, freeLabel);
 
 	return `${delivery.shippingMethod.name}${priceStr ? ` · ${priceStr}` : ""}`;
 }
@@ -83,7 +105,9 @@ export function buildShippingSummaryRows(
 ): SummaryRow[] {
 	return [
 		{ label: labels.contact, value: checkout.email || "", onChangeStep: 1 },
-		{ label: labels.shipTo, value: formatAddressLine(checkout.shippingAddress), onChangeStep: 1 },
+		isPickup(checkout)
+			? pickupRow(checkout, labels)
+			: { label: labels.shipTo, value: formatAddressLine(checkout.shippingAddress), onChangeStep: 1 },
 	];
 }
 
@@ -94,10 +118,19 @@ export function buildPaymentSummaryRows(
 ): SummaryRow[] {
 	const rows: SummaryRow[] = [{ label: labels.contact, value: checkout.email || "", onChangeStep: 1 }];
 
-	if (checkout.isShippingRequired) {
+	if (checkout.isShippingRequired && isPickup(checkout)) {
+		rows.push(pickupRow(checkout, labels));
+	} else if (checkout.isShippingRequired) {
 		rows.push(
 			{ label: labels.shipTo, value: formatAddressLine(checkout.shippingAddress), onChangeStep: 1 },
-			{ label: labels.method, value: formatShippingMethod(checkout, labels.free), onChangeStep: 2 },
+			{
+				label: labels.method,
+				value: formatShippingMethod(checkout, labels.free, {
+					methods: labels.quoteMethods ?? [],
+					label: labels.quotePrice ?? "",
+				}),
+				onChangeStep: 2,
+			},
 		);
 	} else {
 		rows.push({ label: labels.delivery, value: labels.digital });
@@ -110,7 +143,13 @@ export function buildPaymentSummaryRows(
 export function useCheckoutSummaryLabels(): CheckoutSummaryLabels {
 	const t = useTranslations("checkout.summary");
 	const tCommon = useTranslations("account.common");
+	const delivery = useCheckoutDelivery();
+	const tDelivery = useTranslations("checkout.delivery");
 	return {
+		quoteMethods: delivery.quoteMethods,
+		quotePrice: tDelivery("quotePrice"),
+		pickup: t("pickup"),
+		pickupName: delivery.pickup.name,
 		contact: t("contact"),
 		shipTo: t("shipTo"),
 		method: t("method"),
