@@ -378,6 +378,18 @@ was added (`config/saleor/email-templates/emails/order-refunded.html`). Refund r
   recorded elsewhere (for example Dashboard "Mark as paid") have no method.
 - Saleor's demo refund reasons are in English; create French « Refund Reason » pages in Saleor.
 
+## Merchant-facing wording
+
+Studio is presented as a standalone merchant application. Visible labels, alerts, toasts, dialogs and
+error messages never name the backend or its mechanisms (Saleor, GraphQL, API, webhooks, SMTP,
+metadata, permission codes): they say what happened in business terms — « Le service est
+momentanément indisponible », « L'opération n'a pas été confirmée », « Le remboursement a été
+refusé », « Nouveau total de la commande ». Customer e-mail statuses keep their distinctions:
+Envoyé (handed to the e-mail delivery service), Pris en charge (sending requested, delivery not
+tracked for that e-mail), En attente, Non confirmé, Incertain (no answer), Refusé. Technical details
+stay in code comments, server logs, the audit log and `docs/murideen/`. « Canaux » is kept where it
+is a real commerce notion (a product or collection shared with other sales channels).
+
 ## Concurrency across instances
 
 What already holds across any number of Studio servers, because Saleor enforces it atomically:
@@ -833,3 +845,55 @@ Studio is deployed as its own project: root directory `studio/`, its own subdoma
 example `studio.<domain>`), HTTPS and a Node.js runtime. Search engines are excluded through
 `robots: noindex` and the `X-Robots-Tag` header. The storefront's Docker image does not
 include Studio.
+
+## Livraison (Phase 7B)
+
+Eighth « Ma vitrine » card: **Livraison — Zones, tarifs et délais** (`src/app/(studio)/vitrine/livraison/`,
+`src/lib/delivery/`; shared contract `src/lib/merchant-settings/delivery.ts`; full design and limits:
+`docs/murideen/DELIVERY.md`).
+
+- **Page:** number of configured and active areas, « Ajouter une zone », the list (name, fee,
+  free-delivery threshold, delay, destinations, status), Modifier / Activer / Désactiver
+  (confirmed) / move up and down / delete (inactive areas only, confirmed, irreversible), the
+  pickup summary, and a warning for shipping methods created outside Studio (never offered once
+  areas exist).
+- **Area editor:** name, destinations (one per line, one area each), fixed fee in CFA (0 = free),
+  optional « livraison offerte dès … », delay (presets or custom days), offered or not, and a preview
+  of the checkout line.
+- **Pickup editor:** off by default; name, address (the stock warehouse's address), phone, opening
+  hours, instructions; free.
+- **Saleor writes:** each area is a shipping method (plus a free twin when there is a threshold) in
+  a Studio-managed zone. The order of writes is safe: a method is never offered without its
+  destinations; destinations narrow before the offer; withdrawn before deletion. All under a lock,
+  with a stale-form check on the `murideen.delivery` revision.
+- **Orders:** an order whose area does not cover its address is held (« Zone de livraison à
+  vérifier »). Payment confirmation and shipment are refused until the payments role accepts it
+  (« Accepter la zone », audited) or cancels the order. Pickup orders read « Préparation et retrait »,
+  « Remettre », « Retirée ».
+- **Rights:** `livraison.view` (MANAGE_SHIPPING), `livraison.manage` (MANAGE_SHIPPING +
+  MANAGE_CHANNELS, not owner-only), `livraison.pickup` (+ MANAGE_PRODUCTS), `orders.deliveryReview`
+  (MANAGE_ORDERS + payments role). No permission is granted automatically.
+
+- **Tarif sur devis:** an area can be « Tarif fixe » or « Tarif sur devis », national (destinations,
+  optional « Accepter aussi les demandes pour des localités absentes de la liste », off by default)
+  or international (whole countries, chosen one by one; its own Saleor zone on the existing
+  warehouse). Both choices are fixed once the area exists.
+- **Livraison à chiffrer:** request orders show the destination, phone, WhatsApp and waiting time;
+  « Fixer les frais » (preview, then Saleor's total), « Confirmer les frais » (customer's agreement
+  required; sends the payment instructions once), « Vérifier à nouveau » after an interruption,
+  « Livrer sans frais de livraison » for a request Saleor no longer lets Studio price. Payment
+  confirmation, shipment and the plain « Confirmer » wait until the fee is confirmed. Orders list
+  view « Livraison à chiffrer ». Right `orders.deliveryQuote` (MANAGE_ORDERS + MANAGE_SHIPPING,
+  payments role). « Téléphone manquant » for orders placed through the API without a phone.
+- **Customer e-mails:** « Paiement reçu » after each partial payment (Saleor figures, one per
+  payment reference); « Prête au retrait » for pickup orders (Studio state only, no fulfilment,
+  preparation staff can do it); partial / final shipment and pickup, partial / full refund wording.
+  All sent by Saleor's own plugin (`docs/murideen/EMAILS.md`, « Customer e-mails at every stage »).
+- **Notifications de la cliente** (order page): each expected e-mail with its status (Envoyé,
+  Accepté par Saleor, En attente, Non confirmé, Incertain, Refusé) and « Renvoyer » for six of them
+  (`orders.resendEmail`, payments role; « Prête au retrait » also for preparation staff). A resend
+  sends the same e-mail with the original figures and never repeats any operation.
+- **Pricing recovery:** a temporary delivery-pricing listing left by an interrupted operation is
+  withdrawn on the home, order and « Livraison » pages for staff allowed to set fees or manage
+  delivery (same lock as pricing, live leases respected), with a warning and « Retirer le tarif
+  temporaire » when Saleor refuses.

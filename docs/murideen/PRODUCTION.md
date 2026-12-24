@@ -5,6 +5,18 @@ details live in the linked documents. Nothing here is configured by the reposito
 
 ## 1. Saleor platform (production instance)
 
+- [ ] **Pinned version: Saleor 3.23.51**, image
+      `ghcr.io/saleor/saleor@sha256:e2f99fb649caea29ff5ddd718907d392a6ef221b5810c3eb25def6b3961e5150`
+      (the exact build every MURIDEEN e-mail, delivery and settlement test ran against). Use the
+      tag `3.23.51` or that digest, never a floating `3.23` / `latest` tag, which a pull can move
+      to a newer patch. Local development is pinned the same way: saleor-platform's
+      `docker-compose.override.yml` (local only, git-excluded) sets `api` and `worker` to
+      `ghcr.io/saleor/saleor:3.23@sha256:e2f99fb6…5150`; `docker compose config --images` shows it.
+      Before any upgrade, re-run the e-mail lifecycle tests (`EMAILS.md`) — the « User emails »
+      plugin and `externalNotificationTrigger` are deprecated and an upgrade may remove them.
+- [ ] **International delivery stays inactive** until the tax treatment of exports is validated
+      (`DELIVERY.md`, « Taxes »): Saleor's flat-rate taxes currently apply to foreign addresses.
+
 The local `saleor-platform` Docker set-up is **development only**. Do not reuse its
 environment files in production.
 
@@ -20,6 +32,9 @@ environment files in production.
   - `allowUnpaidOrders` **on**;
   - the order mark-as-paid strategy left on **transaction flow** (the tested path);
   - shipping zones and warehouses for the real delivery areas;
+  - the tax treatment of international deliveries decided first (studio-test charges Saleor's
+    flat-rate taxes on foreign addresses, e.g. France 20 % on items and delivery — see
+    `DELIVERY.md`, « Taxes »), before any « Tarif sur devis » area serves foreign countries;
   - the Dummy payment plugins inactive.
 - [ ] **Apps and webhooks** (`EMAILS.md`, "Storefront server configuration"):
   - **cache App:** permissions for the events it listens to: `MANAGE_PRODUCTS` (product,
@@ -41,6 +56,14 @@ environment files in production.
     `https://<storefront>/api/webhooks/saleor/order-fully-paid`;
   - both webhooks with a **secret key** (HMAC); copy the secrets to the storefront
     environment (section 2).
+- [ ] **Delivery areas (Phase 7B, `DELIVERY.md`):** on the cache App, add `MANAGE_CHECKOUTS` and a
+      synchronous `CHECKOUT_FILTER_SHIPPING_METHODS` webhook to
+      `https://<storefront>/api/webhooks/saleor/filter-shipping` with the subscription query of
+      `DELIVERY.md` and a secret key (`SALEOR_SHIPPING_FILTER_WEBHOOK_SECRET`). Grant
+      `MANAGE_SHIPPING` (+ `MANAGE_CHANNELS`; + `MANAGE_PRODUCTS` for pickup) only to the staff who
+      manage delivery. Configure the real areas, fees and pickup point in Studio — none are created
+      automatically. The storefront must stay reachable: when it is down Saleor applies no area filter
+      and Studio's « Zone de livraison à vérifier » hold remains the safeguard.
 - [ ] **E-mail (User emails plugin)** on the production channel:
   - Brevo SMTP set with `scripts/configure-saleor-smtp.sh`, or an equivalent run of the same
     Django snippet inside the production API container;
@@ -269,3 +292,23 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
 - [ ] Ship it with "notify customer", then check "Commande expédiée".
 - [ ] Edit a settlement number in the channel metadata. Check that the storefront updates
       without a redeploy.
+
+## 9. Deployment constraints (Studio and notifications)
+
+- **Exactly one MURIDEEN Studio instance**: a single long-running `next start` process (one
+  container or VM; no serverless functions, autoscaling, cluster mode or second replica). Order
+  locks, the « livraison » pricing lock, request replay protection and the login limiter live in
+  that process (`studio/README.md`, « Concurrency across instances »).
+- **Deploys**: stop the old instance, then start the new one — no overlapping rolling deploy — or
+  deploy when nobody uses Studio. After a restart the in-memory protections are empty; Saleor still
+  refuses duplicate payment and refund references, the pricing lease lives in Saleor, and a
+  leftover pricing listing is withdrawn at the next authorized page view (home, order, Livraison).
+- **Saleor Dashboard**: do not edit orders, stock or delivery there while Studio is in use; Studio's
+  checks do not apply to it.
+- **Customer e-mails**: Saleor's « User emails » plugin, SMTP configured per channel in the Dashboard;
+  no other mail sender. Delivery is at most once (Saleor does not retry SMTP errors); Studio shows
+  each e-mail's status and lets the payments role resend six of them (`EMAILS.md`).
+- **Future migration (not a launch requirement)**: Saleor's supported direction is app-based
+  notifications (the Saleor SMTP App on order webhooks). Moving means hosting that app, moving every
+  template, and finding a route for « Paiement reçu » and « Prête au retrait », which Saleor has no
+  event for — to plan before any Saleor upgrade that removes `externalNotificationTrigger`.

@@ -333,6 +333,143 @@ external URL other than links; cards, numbers, button text and colours intact; f
   confirmation e-mail to follow the actual refund. Unpaid orders, and cancellations made outside
   Studio, keep the neutral wording. Previewed in Mailpit for unpaid, partial and full payment.
 
+## Customer e-mails at every stage (installed on studio-test only)
+
+Every e-mail is sent by Saleor's « User emails » plugin from the Bissap templates (text only, no
+image). Studio adds two e-mails Saleor has no event for, through the same mechanism the storefront
+already uses for « Paiement confirmé » (`externalNotificationTrigger`, see below), with that
+e-mail's own figures in its `extra_payload`.
+
+| Stage                         | Trigger                                                    | Template (`templateField`)                                    | Wording markers                                                                              |
+| ----------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Commande reçue                | order created                                              | `order_confirmation`                                          | —                                                                                            |
+| Demande de livraison reçue    | order created (request)                                    | `order_confirmation`                                          | `murideen_delivery_quote` (storefront)                                                       |
+| Frais de livraison confirmés  | Studio « Confirmer les frais » → `orderConfirm`            | `order_confirmed`                                             | `murideen_delivery_quote_confirmed` (Studio)                                                 |
+| Commande confirmée            | Studio's first payment → `orderConfirm`                    | `order_confirmed`                                             | —                                                                                            |
+| Paiement reçu (partial)       | Studio, after each recorded partial payment                | `order_payment_confirmation`                                  | `extra_payload.partial`, `payment_label`, `received_label`, `total_label`, `balance_label`   |
+| Paiement confirmé             | payment completing the order: Saleor itself (transactions) | `order_payment_confirmation`                                  | — (storefront fallback for `orderMarkAsPaid`, see « Payment confirmation »)                  |
+| Envoi partiel / final / total | `orderFulfill` with « Prévenir la cliente »                | `order_fulfillment_confirmation`                              | `murideen_fulfil_partial`, `murideen_fulfil_final` (Studio, just before)                     |
+| Prête au retrait              | Studio « Prête au retrait » (no fulfilment)                | `order_fulfillment_update` (`emails/order-pickup-ready.html`) | `extra_payload.pickup_ready`, pickup name, address, hours, instructions                      |
+| Retrait partiel / complet     | `orderFulfill` (« Remettre ») on a pickup order            | `order_fulfillment_confirmation`                              | same markers as shipments                                                                    |
+| Commande annulée              | `orderCancel`                                              | `order_canceled`                                              | `murideen_cancel_paid_*`, request wording                                                    |
+| Remboursement partiel / total | refund recorded (`REFUND_SUCCESS`)                         | `order_refund_confirmation`                                   | `murideen_refund_label` (this refund), `murideen_refund_total_label`, `murideen_refund_full` |
+
+### Partial payments
+
+- After each partial payment Studio has recorded (Saleor `chargeStatus` PARTIAL after the payment),
+  Studio re-reads the order and asks Saleor to send « Paiement reçu »: this payment, the total
+  received, the order total and the balance (Saleor's figures), and how to pay the balance. One per
+  payment reference: the reference is claimed first in the order's private metadata
+  (`murideen.notifications.partial_payments`), so a replayed or double-clicked submission sends
+  nothing; a refused trigger releases the claim (the payment stays recorded).
+- The payment that completes the order gets Saleor's own « Paiement confirmé », never a partial
+  e-mail as well. After a recorded payment Saleor refuses `orderMarkAsPaid` (« Orders with
+  transactions can not be manually marked as paid »), so the storefront's fallback, which skips
+  once any payment e-mail was sent, never adds a second one (tested: Studio partial payment, then
+  the balance recorded through the API → exactly one « Paiement confirmé »).
+
+### « Prête au retrait »
+
+- Studio state only: private record `murideen.pickup.ready` (who, when, whether Saleor accepted the
+  e-mail) and the public flag `murideen_pickup_ready` (the orders view « Prêtes au retrait »). No
+  Saleor fulfilment: the order stays UNFULFILLED, the items stay reserved, the physical stock is
+  untouched (tested). The real handover is « Remettre » (Saleor fulfilment), partial or complete.
+- The e-mail uses Saleor's tracking-update template, which MURIDEEN did not use; a tracking update
+  made from the Dashboard still gets a neutral « Suivi de votre commande » wording.
+- Repeating « Prête au retrait » never sends a second e-mail once Saleor accepted one. After a
+  refusal, Studio offers « Renvoyer l'e-mail ».
+
+### Markers bound to one operation
+
+Saleor builds an e-mail's payload synchronously, inside the mutation that sends it, before handing
+it to the Celery worker. A delayed worker (tested: Mailpit paused while two partial payments were
+recorded) therefore still sends each e-mail with its own figures. Studio-triggered e-mails carry
+their figures in their own `extra_payload`. For Saleor's native e-mails (fulfilment, refund), Studio
+writes the wording markers right before that one mutation, under the order's lock: another Studio
+action on the same order waits. Two Studio instances acting on the same order at the same second
+remain the residual case (the lock is per instance).
+
+### « Notifications de la cliente » (Studio order page)
+
+Each e-mail the order should have produced (received, confirmed / fees confirmed, each partial
+payment, payment confirmed, pickup ready, cancelled; shipments and refunds as Saleor records them),
+with its status:
+
+- **Envoyé**: Saleor recorded « E-mail envoyé » after its worker handed the e-mail to the mail
+  server. SMTP acceptance only — never proof that the customer received or read it.
+- **Pris en charge** (formerly « Accepté par Saleor »): Saleor accepted Studio's request but records no sending for that template
+  (« Prête au retrait », Saleor's tracking-update template), or cannot record it (a resent « Commande
+  confirmée », see « Reliability »).
+- **En attente**: requested less than ten minutes ago. **Non confirmé**: still no « E-mail envoyé »
+  after ten minutes (SMTP failure, or worker down). **Incertain**: Saleor did not answer Studio.
+  **Refusé**: Saleor refused Studio's request. Expected e-mails are matched with « E-mail envoyé »
+  events of the same type, in time order.
+
+**Renvoyer** (confirmation dialog, audited `orders.notification.resent`, right
+`orders.resendEmail` = MANAGE_ORDERS + payments role; preparation staff may resend « Prête au
+retrait »): asks Saleor's plugin to send the same template again — nothing else. No payment,
+refund, fulfilment, order confirmation or stock operation is repeated. Figures are the original
+ones: partial-payment amounts and pickup texts are stored with the first send; the other e-mails
+read the order's payment snapshot. Not offered for « Commande reçue » once a request's fee is
+confirmed (resend « Frais de livraison confirmés »), nor for shipments and refunds (their e-mails
+need the fulfilment / refund details Saleor attaches only when the operation happens). Each resend
+is claimed first in `murideen.notifications.resends`; the same e-mail cannot be resent again within
+two minutes, and a repeated submission returns the first answer.
+
+### Reliability, honestly
+
+- No e-mail retry ever repeats a payment, a refund or a stock movement: Studio de-duplicates
+  payments and refunds by reference, fulfilments by request id, and only then asks for an e-mail.
+- Saleor's e-mail tasks are not retried on an SMTP error, and Saleor records « e-mail sent » only
+  for some templates. Delivery is therefore **at most once** per operation, not guaranteed: a
+  lost SMTP delivery is not resent automatically (seen in the Phase 7B final run: with Mailpit
+  paused longer than the SMTP timeout, « Commande confirmée » and one « Paiement reçu » were
+  lost; Studio lists them « Non confirmé » with « Renvoyer »). When Studio's request gets no
+  answer, it says so (« l'envoi de l'e-mail n'a pas été confirmé »); repeating « Prête au
+  retrait » then may send a second e-mail.
+- **Resent « Commande confirmée » / « Frais de livraison confirmés » are not recorded.** Saleor
+  3.23.51 sends the e-mail, then its `send_order_confirmed_email_task` raises
+  `KeyError: 'requester_app_id'` while writing the « e-mail envoyé » event: the
+  `externalNotificationTrigger` payload has no requester ids. The customer receives it (checked in
+  Mailpit, 2 sent / 2 received); the worker logs the error. Studio shows such a resend « Pris en
+  charge » (never « Non confirmé », which would invite a duplicate). Other resent templates are
+  recorded normally. Moving to app-based notifications removes this.
+- **Two e-mails of the same kind seconds apart, one lost.** Saleor's « e-mail envoyé » event
+  carries only the template, not which payment it was for. Studio matches events to requests in
+  time order, so when two « Paiement reçu » are requested seconds apart and only one is delivered,
+  the card may mark the wrong one « Envoyé » (seen in the final run: 16 500 shown sent, 14 500
+  actually received). The count is right — one « Non confirmé » with « Renvoyer » — but check the
+  customer's copy before resending. Not fixable from Saleor's event data.
+- `externalNotificationTrigger` is deprecated in Saleor's schema. When it is removed, these two
+  e-mails (and the storefront's « Paiement confirmé » fallback) must move to the Saleor SMTP App or
+  another single sender, keeping the same claims and idempotency rules.
+
+## Delivery on request (« Tarif sur devis », installed on studio-test only)
+
+A request's fee is confirmed by MURIDEEN after the order exists (`DELIVERY.md`). The templates read
+`murideen_delivery_quote` (written by the storefront) and `murideen_delivery_quote_confirmed`,
+`murideen_delivery_fee_label` (written by Studio when it confirms the fee):
+
+| E-mail             | Request, fee not confirmed                                                                                                | After « Confirmer les frais »                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Commande reçue     | Subject « Demande de livraison n° … reçue »; « Livraison : À confirmer », « Total articles »; **no payment instructions** | —                                                                                                |
+| Commande confirmée | —                                                                                                                         | Subject « Frais de livraison confirmés — commande n° … »; fee, final total, payment instructions |
+| Commande annulée   | Subject « Demande de livraison n° … annulée »; « Aucun paiement ne vous avait été demandé »                               | Normal wording                                                                                   |
+
+The shared `partials/order-totals.html` carries the « À confirmer » rows, so « Paiement confirmé »
+was reinstalled too (unchanged output for confirmed orders). Saleor's Handlebars (pybars3) drops an
+`{{else}}` inside `{{#unless}}`: the templates only use `{{#if}}…{{else}}…{{/if}}` for two-way choices.
+
+## Pickup wording (Phase 7B, installed on studio-test only)
+
+Pickup orders (Saleor click & collect) read « Retrait » instead of a delivery to the pickup point's
+address: `partials/customer.html` (pickup name, address, hours and instructions from the
+`murideen_pickup_*` snapshot), `partials/order-totals.html` (« Retrait »), `emails/order-shipped.html`
+and its subject (« Commande n° … retirée — merci », « vous ont été remis »). Delivery orders also show
+the estimated delay (`murideen_delivery_delay`). Installed on studio-test (received, confirmed,
+payment confirmed, fulfilled) and checked in Mailpit; to install on the real channel with the other
+templates. See `DELIVERY.md`.
+
 ## Not tested / remaining
 
 - **Deprecated trigger:** `externalNotificationTrigger` is marked deprecated in Saleor's schema

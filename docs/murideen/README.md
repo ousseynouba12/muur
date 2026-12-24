@@ -10,6 +10,8 @@ See also: [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) · [BRAND-ASSETS.md](BRAND-ASSETS
 [EMAILS.md](EMAILS.md) (transactional e-mails) ·
 [PRODUCTION.md](PRODUCTION.md) (production configuration checklist).
 
+Delivery areas, fees, delays, free delivery and pickup: see `DELIVERY.md` (Phase 7B).
+
 ## Architecture (what changed)
 
 | Area           | Change                                                                                                                                                                                                                                                                                                |
