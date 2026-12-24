@@ -1,0 +1,11 @@
+# MURIDEEN « Ma vitrine » — manual « À découvrir » selection by Saleor id (anonymous,
+# channel-scoped: unpublished or channel-hidden products are never returned).
+query ProductsByIds($channel: String!, $languageCode: LanguageCodeEnum!, $ids: [ID!]!, $first: Int!) {
+	products(first: $first, channel: $channel, where: { ids: $ids }) {
+		edges {
+			node {
+				...ProductListItem
+			}
+		}
+	}
+}

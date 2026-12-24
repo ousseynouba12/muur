@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { brandConfig } from "@/config/brand";
 import { getStorefrontContent } from "@/lib/content/server";
 import {
+	getCollectionsByIds,
 	getFeaturedCollections,
 	getFeaturedProductsForHome,
 	type CollectionCardView,
@@ -39,22 +40,46 @@ function HomePageFallback() {
 	);
 }
 
+type HeroVisual = { image: string; mobileImage: string; alt: string };
+
 /**
  * Resolve the hero CTA to a real, channel-visible route: the configured collection,
  * else the first featured collection, else the catalogue. Never a hardcoded slug.
+ * With « Image de la collection sélectionnée », also returns that collection's current cover
+ * image (read from Saleor at render time, never copied); `null` → the signature motif.
  */
-async function resolveHeroHref(
+async function resolveHero(
 	channel: string,
 	locale: string,
-	heroSlug: string | undefined,
+	hero: {
+		collectionSlug?: string;
+		collectionId?: string;
+		ctaTarget?: "collection" | "all";
+		useCollectionImage?: boolean;
+	},
 	featured: readonly CollectionCardView[],
-): Promise<string> {
+): Promise<{ href: string; visual: HeroVisual | null }> {
+	if (hero.ctaTarget === "all") return { href: "/products", visual: null };
+	if (hero.collectionId) {
+		const [match] = await getCollectionsByIds(channel, locale, [hero.collectionId]);
+		if (match)
+			return {
+				href: `/collections/${match.urlSlug}`,
+				visual:
+					hero.useCollectionImage && match.cover
+						? { image: match.cover.url, mobileImage: match.cover.mobileUrl, alt: match.cover.alt }
+						: null,
+			};
+	}
+	// The chosen collection is unavailable: same CTA fallbacks, and the signature motif (the
+	// fallback collection is not the one the merchant chose its image from).
+	const heroSlug = hero.collectionSlug;
 	if (heroSlug?.trim()) {
 		const [match] = await getFeaturedCollections(channel, locale, [heroSlug]);
-		if (match) return `/collections/${match.urlSlug}`;
+		if (match) return { href: `/collections/${match.urlSlug}`, visual: null };
 	}
 	const first = featured[0];
-	return first ? `/collections/${first.urlSlug}` : "/products";
+	return { href: first ? `/collections/${first.urlSlug}` : "/products", visual: null };
 }
 
 /**
@@ -68,14 +93,16 @@ async function HomePageContent({ params }: { params: HomeParams }) {
 	const { hero, featuredCollections, featuredProducts } = content.surfaces.homepage;
 
 	const [collections, products] = await Promise.all([
-		featuredCollections.enabled
-			? getFeaturedCollections(channel, locale, featuredCollections.collectionSlugs)
-			: Promise.resolve([]),
+		!featuredCollections.enabled
+			? Promise.resolve([])
+			: featuredCollections.collectionIds !== undefined
+				? getCollectionsByIds(channel, locale, featuredCollections.collectionIds)
+				: getFeaturedCollections(channel, locale, featuredCollections.collectionSlugs),
 		featuredProducts.enabled
 			? getFeaturedProductsForHome(channel, locale, featuredProducts)
 			: Promise.resolve([]),
 	]);
-	const heroHref = await resolveHeroHref(channel, locale, hero.collectionSlug, collections);
+	const { href: heroHref, visual } = await resolveHero(channel, locale, hero, collections);
 
 	return (
 		<>
@@ -84,9 +111,10 @@ async function HomePageContent({ params }: { params: HomeParams }) {
 				heading={hero.heading}
 				subheading={hero.subheading}
 				cta={{ label: hero.primaryCtaLabel, href: heroHref }}
-				image={hero.backgroundImage}
-				mobileImage={hero.mobileImage}
-				imageAlt={hero.imageAlt}
+				image={hero.useCollectionImage ? (visual?.image ?? null) : hero.backgroundImage}
+				mobileImage={hero.useCollectionImage ? (visual?.mobileImage ?? null) : hero.mobileImage}
+				imageAlt={hero.useCollectionImage ? (visual?.alt ?? "") : hero.imageAlt}
+				imagePosition={hero.useCollectionImage ? "center" : hero.imagePosition}
 			/>
 
 			<FeaturedCollections

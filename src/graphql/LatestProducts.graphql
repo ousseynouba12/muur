@@ -2,7 +2,7 @@
 # in the channel (PUBLISHED_AT = channel listing publication date). Not a listing surface:
 # fixed size, no filters, no pagination.
 query LatestProducts($channel: String!, $languageCode: LanguageCodeEnum!, $first: Int!) {
-	products(first: $first, channel: $channel, sortBy: { field: PUBLISHED_AT, direction: DESC }) {
+	products(first: $first, channel: $channel, sortBy: { field: CREATED_AT, direction: DESC }) {
 		edges {
 			node {
 				...ProductListItem

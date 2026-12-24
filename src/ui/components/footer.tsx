@@ -16,6 +16,7 @@ import { getMerchantSettlementSettings } from "@/lib/custom/merchant-settlement"
 import { getStorefrontLocaleOptions } from "@/lib/locale-display";
 import { isSafeNavHref } from "@/lib/url/safe-href";
 import { LinkWithChannel } from "@/ui/atoms/link-with-channel";
+import { TiktokIcon } from "@/ui/atoms/tiktok-icon";
 import { BrandSignature } from "./brand/brand-signature";
 import { BrandWordmark } from "./brand/brand-wordmark";
 import { CopyrightText } from "./copyright-text";
@@ -59,6 +60,7 @@ export async function Footer({ locale, channel }: { locale: string; channel: str
 	].filter(Boolean);
 
 	const instagram = contact.instagram && isSafeNavHref(contact.instagram) ? contact.instagram : null;
+	const tiktok = contact.tiktok && isSafeNavHref(contact.tiktok) ? contact.tiktok : null;
 	// WhatsApp is a merchant setting (Saleor channel metadata), already normalized.
 	const whatsapp = merchant.whatsapp;
 	const email = contact.email?.trim() || null;
@@ -90,13 +92,21 @@ export async function Footer({ locale, channel }: { locale: string; channel: str
 					</ul>
 				</nav>
 
-				{instagram || whatsapp || email ? (
+				{instagram || tiktok || whatsapp || email ? (
 					<ul className="mt-6 flex items-center justify-center gap-3" aria-label={t("socialLabel")}>
 						{instagram ? (
 							<li>
 								<a href={instagram} target="_blank" rel="noopener noreferrer" className={socialClass}>
 									<Instagram className="h-[1.1rem] w-[1.1rem]" strokeWidth={1.6} aria-hidden="true" />
 									<span className="sr-only">{t("instagram")}</span>
+								</a>
+							</li>
+						) : null}
+						{tiktok ? (
+							<li>
+								<a href={tiktok} target="_blank" rel="noopener noreferrer" className={socialClass}>
+									<TiktokIcon className="h-[1.1rem] w-[1.1rem]" strokeWidth={1.6} />
+									<span className="sr-only">{t("tiktok")}</span>
 								</a>
 							</li>
 						) : null}

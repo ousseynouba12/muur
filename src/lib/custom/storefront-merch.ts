@@ -2,6 +2,7 @@ import "server-only";
 
 import {
 	LatestProductsDocument,
+	ProductsByIdsDocument,
 	ProductsBySlugsDocument,
 	StorefrontCategoriesDocument,
 	type StorefrontCategoriesQuery,
@@ -42,19 +43,31 @@ export type CollectionCardView = {
 	imageAlt: string;
 	/** Products visible in this channel. */
 	productCount: number | null;
+	/**
+	 * The collection's own cover image (never a product thumbnail) — the homepage banner's
+	 * « Image de la collection sélectionnée ». `null`: the collection has none.
+	 */
+	cover: { url: string; mobileUrl: string; alt: string } | null;
 };
 
 const COLLECTIONS_INDEX_LIMIT = 48;
 
-async function fetchCollections(channel: string, localeSlug: string, slugs: readonly string[] | null) {
+async function fetchCollections(
+	channel: string,
+	localeSlug: string,
+	slugs: readonly string[] | null,
+	ids: readonly string[] | null = null,
+) {
 	"use cache";
 	const data = await cachedQuery(StorefrontCollectionsDocument, {
 		profile: CACHE_PROFILES.collections,
-		tag: { slug: slugs?.length ? `rail:${slugs.join(",")}` : "index" },
+		tag: {
+			slug: ids?.length ? `rail-ids:${ids.join(",")}` : slugs?.length ? `rail:${slugs.join(",")}` : "index",
+		},
 		variables: {
 			channel,
-			first: slugs?.length ? slugs.length : COLLECTIONS_INDEX_LIMIT,
-			filter: slugs?.length ? { slugs: [...slugs] } : undefined,
+			first: ids?.length ? ids.length : slugs?.length ? slugs.length : COLLECTIONS_INDEX_LIMIT,
+			filter: ids?.length ? { ids: [...ids] } : slugs?.length ? { slugs: [...slugs] } : undefined,
 			...graphqlLanguageCodeVariables(localeSlug),
 		},
 	});
@@ -86,6 +99,13 @@ function toCollectionCard(node: CollectionNode): CollectionCardView {
 				]),
 		imageAlt: node.backgroundImage?.alt || fallbackThumb?.alt || name,
 		productCount: node.products?.totalCount ?? null,
+		cover: node.backgroundImage?.url
+			? {
+					url: node.backgroundImage2048?.url ?? node.backgroundImage.url,
+					mobileUrl: node.backgroundImage.url,
+					alt: node.backgroundImage.alt || name,
+				}
+			: null,
 	};
 }
 
@@ -119,7 +139,29 @@ export async function getFeaturedCollections(
 	});
 }
 
-/** Latest products published in the channel (`PUBLISHED_AT` desc — channel listing date). */
+/**
+ * « Ma vitrine » selection by Saleor id, in the merchant's order. Unpublished or
+ * channel-unavailable collections are dropped and never replaced; `[]` hides the section.
+ */
+export async function getCollectionsByIds(
+	channel: string,
+	localeSlug: string,
+	ids: readonly string[],
+): Promise<CollectionCardView[]> {
+	const wanted = [...new Set(ids)].slice(0, FEATURED_COLLECTIONS_MAX);
+	if (wanted.length === 0) return [];
+	const nodes = await fetchCollections(channel, localeSlug, null, wanted);
+	const byId = new Map(nodes.map((node) => [node.id, node]));
+	return wanted.flatMap((id) => {
+		const node = byId.get(id);
+		return node ? [toCollectionCard(node)] : [];
+	});
+}
+
+/**
+ * Latest products visible in the channel, by **creation date** (`CREATED_AT` desc): editing
+ * an old product never makes it a new arrival.
+ */
 export async function getLatestProducts(
 	channel: string,
 	localeSlug: string,
@@ -169,16 +211,42 @@ export async function getProductsBySlugs(
 	});
 }
 
+/** Products by Saleor id, in the requested order; hidden or unknown ids are dropped. */
+export async function getProductsByIds(
+	channel: string,
+	localeSlug: string,
+	ids: readonly string[],
+	max: number,
+): Promise<ProductListItemFragment[]> {
+	"use cache";
+	const wanted = [...new Set(ids)].slice(0, max);
+	if (wanted.length === 0) return [];
+	const data = await cachedQuery(ProductsByIdsDocument, {
+		profile: CACHE_PROFILES.listingAll,
+		tag: { channel },
+		variables: { channel, ids: wanted, first: wanted.length, ...graphqlLanguageCodeVariables(localeSlug) },
+	});
+	const byId = new Map((data.products?.edges ?? []).map(({ node }) => [node.id, node]));
+	return wanted.flatMap((id) => {
+		const node = byId.get(id);
+		return node ? [node] : [];
+	});
+}
+
 /**
- * "À découvrir." selection. Manual mode keeps the merchant's order; when none of the
- * manual picks is currently visible, falls back to automatic so the rail never
- * advertises products a shopper cannot open.
+ * "À découvrir." selection. Manual mode keeps the merchant's order.
+ * - Saved from « Ma vitrine » (`productIds`): picks that are no longer visible are dropped and
+ *   never replaced — no visible pick hides the section.
+ * - Legacy slugs (code defaults / Models): when none is visible, falls back to automatic.
  */
 export async function getFeaturedProductsForHome(
 	channel: string,
 	localeSlug: string,
-	config: Pick<HomepageFeaturedProductsContent, "mode" | "productSlugs">,
+	config: Pick<HomepageFeaturedProductsContent, "mode" | "productSlugs" | "productIds">,
 ): Promise<ProductListItemFragment[]> {
+	if (config.mode === "manual" && config.productIds !== undefined) {
+		return getProductsByIds(channel, localeSlug, config.productIds, FEATURED_PRODUCTS_MAX);
+	}
 	if (config.mode === "manual" && config.productSlugs.length > 0) {
 		const manual = await getProductsBySlugs(channel, localeSlug, config.productSlugs, FEATURED_PRODUCTS_MAX);
 		if (manual.length > 0) return manual;

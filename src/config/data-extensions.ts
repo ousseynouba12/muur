@@ -39,10 +39,12 @@ export const dataExtensions: {
 	operations: {
 		// MURIDEEN homepage rails + /collections index (src/lib/custom/).
 		StorefrontCollections: { access: "cached", auth: "none", scope: "channel-locale" },
-		// Automatic "À découvrir" selection (latest published).
+		// Automatic "À découvrir" selection (latest created — editing never makes a product new).
 		LatestProducts: { access: "cached", auth: "none", scope: "channel-locale" },
 		// Manual "À découvrir" selection + favourites (src/lib/custom/).
 		ProductsBySlugs: { access: "cached", auth: "none", scope: "channel-locale" },
+		// « Ma vitrine » manual « À découvrir » selection by id (src/lib/custom/).
+		ProductsByIds: { access: "cached", auth: "none", scope: "channel-locale" },
 		// Catalogue category pills (src/lib/custom/).
 		StorefrontCategories: { access: "cached", auth: "none", scope: "channel-locale" },
 		// Merchant settlement settings — channel public metadata (src/lib/merchant-settings/).

@@ -24,6 +24,10 @@ query StorefrontCollections(
 				backgroundImage512: backgroundImage(size: 512, sizeRounding: UP, format: WEBP) {
 					url
 				}
+				# Homepage banner « Image de la collection sélectionnée » (large screens).
+				backgroundImage2048: backgroundImage(size: 2048, sizeRounding: UP, format: WEBP) {
+					url
+				}
 				# Visible products in this channel (accurate for anonymous shoppers).
 				products(first: 1) {
 					totalCount

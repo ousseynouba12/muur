@@ -60,6 +60,19 @@ export type HomepageHeroContent = {
 	 * collection, then to the catalogue. Never a hardcoded route.
 	 */
 	collectionSlug?: string;
+	/**
+	 * Set by « Ma vitrine »: the CTA opens this Saleor collection (by id, slug resolved at
+	 * render time), or all creations when `ctaTarget` is `all`. Unavailable → same fallback.
+	 */
+	collectionId?: string;
+	ctaTarget?: "collection" | "all";
+	/** CSS object-position keyword for the photograph (« Ma vitrine » framing). */
+	imagePosition?: "center" | "top" | "bottom" | "left" | "right";
+	/**
+	 * « Ma vitrine » « Image de la collection sélectionnée »: show the current cover image of the
+	 * CTA collection (resolved at render time); the signature motif when it has none.
+	 */
+	useCollectionImage?: boolean;
 };
 
 /** Max homepage collection cards (MURIDEEN business rule). */
@@ -77,6 +90,12 @@ export type HomepageFeaturedCollectionsContent = {
 	 * collections of the channel (automatic fallback).
 	 */
 	collectionSlugs: readonly string[];
+	/**
+	 * Set by « Ma vitrine » (ordered Saleor ids). When defined it replaces `collectionSlugs`
+	 * and the automatic fallback: an empty list hides the section, and unavailable entries
+	 * are dropped without being replaced.
+	 */
+	collectionIds?: readonly string[];
 };
 
 export type FeaturedProductsMode = "automatic" | "manual";
@@ -92,6 +111,11 @@ export type HomepageFeaturedProductsContent = {
 	 * `mode` is `automatic` so switching back restores it.
 	 */
 	productSlugs: readonly string[];
+	/**
+	 * Set by « Ma vitrine » (ordered Saleor ids). When defined it replaces `productSlugs`:
+	 * in manual mode, no visible pick hides the section (never refilled automatically).
+	 */
+	productIds?: readonly string[];
 };
 
 export type HomepageFeaturedCollectionContent = {
@@ -266,6 +290,8 @@ export type StorefrontSurfacesContent = {
  */
 export type ContactContent = {
 	instagram: string | null;
+	/** TikTok profile URL (« Ma vitrine »). Absent or `null`: no link. */
+	tiktok?: string | null;
 	email: string | null;
 	/** Optional info pages (Saleor Page slugs served at `/pages/{slug}`). */
 	pages: {
@@ -303,6 +329,8 @@ export type PaymentContent = {
 
 export type StorefrontContent = {
 	version: typeof STOREFRONT_CONTENT_VERSION;
+	/** « Ma vitrine » revision this content was built from (`null`: never saved from Studio). */
+	settingsRevision?: string | null;
 	policies: StorefrontPolicies;
 	contact: ContactContent;
 	payment: PaymentContent;

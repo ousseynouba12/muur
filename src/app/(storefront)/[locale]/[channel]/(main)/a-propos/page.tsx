@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { getStorefrontContent } from "@/lib/content/server";
 import { buildBrowsePageMetadata } from "@/lib/seo";
 import { LinkWithChannel } from "@/ui/atoms/link-with-channel";
+import { RichInline } from "@/ui/atoms/rich-inline";
 import { BrandSignature } from "@/ui/components/brand/brand-signature";
 import { buttonClassName } from "@/ui/components/ui/button";
 
@@ -13,7 +14,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
 	const { surfaces } = await getStorefrontContent(params.channel, params.locale);
 	return buildBrowsePageMetadata({
 		title: surfaces.about.title,
-		description: surfaces.about.intro,
+		description: surfaces.about.intro || surfaces.about.paragraphs[0]?.replace(/\*/g, "") || "",
 		locale: params.locale,
 		channel: params.channel,
 		pathSuffix: "/a-propos",
@@ -37,7 +38,9 @@ export default async function AboutPage(props: PageProps) {
 			<header className="container-content pt-10 text-center sm:pt-16">
 				{about.eyebrow ? <p className="text-eyebrow uppercase text-hibiscus">{about.eyebrow}</p> : null}
 				<h1 className="mx-auto mt-4 max-w-3xl text-balance text-display text-foreground">{about.title}</h1>
-				<p className="mx-auto mt-5 max-w-xl text-pretty text-lead text-muted-foreground">{about.intro}</p>
+				{about.intro ? (
+					<p className="mx-auto mt-5 max-w-xl text-pretty text-lead text-muted-foreground">{about.intro}</p>
+				) : null}
 			</header>
 
 			<div className="container-wide mt-10 sm:mt-14">
@@ -68,7 +71,7 @@ export default async function AboutPage(props: PageProps) {
 								: "text-pretty text-base leading-relaxed text-foreground/85 sm:text-lg"
 						}
 					>
-						{paragraph}
+						<RichInline text={paragraph} />
 					</p>
 				))}
 			</div>

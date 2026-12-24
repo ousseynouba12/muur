@@ -14,6 +14,8 @@ export interface BissapHeroProps {
 	/** Optional portrait crop served below 768px. */
 	mobileImage?: string | null;
 	imageAlt?: string;
+	/** Framing of the photograph inside the fixed hero crop (`object-position`). */
+	imagePosition?: "center" | "top" | "bottom" | "left" | "right";
 }
 
 /**
@@ -33,6 +35,7 @@ export function BissapHero({
 	image,
 	mobileImage,
 	imageAlt = "",
+	imagePosition = "center",
 }: BissapHeroProps) {
 	const hasImage = Boolean(image);
 
@@ -59,6 +62,7 @@ export function BissapHero({
 										loading="eager"
 										decoding="async"
 										className="absolute inset-0 h-full w-full object-cover"
+										style={imagePosition === "center" ? undefined : { objectPosition: imagePosition }}
 									/>
 								</picture>
 							) : (

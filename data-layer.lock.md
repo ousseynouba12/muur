@@ -65,6 +65,7 @@ Rows are keyed by file and enclosing function, not line, so formatting does not 
 | liveQuery        | CheckoutFindDocument                     | —                                             | src/lib/checkout.ts › find                                                                    |
 | bindCacheProfile | —                                        | —                                             | src/lib/content/get-announcement-bar-props.ts › getAnnouncementBarProps                       |
 | bindCacheProfile | —                                        | —                                             | src/lib/content/get-storefront-content.ts › getStorefrontContent                              |
+| cachedQuery      | ChannelMerchantSettingsDocument          | CACHE_PROFILES.storefrontContent              | src/lib/content/get-storefront-content.ts › getStorefrontContent                              |
 | cachedQuery      | StorefrontContentPagesDocument           | CACHE_PROFILES.storefrontContent              | src/lib/content/saleor/saleor-provider.ts › fetchStorefrontPages                              |
 | liveQuery        | MerchantSettlementSettingsAdminDocument  | —                                             | src/lib/custom/merchant-settlement-admin.ts › updateMerchantSettlementSettings                |
 | mutate           | MerchantSettlementSettingsUpdateDocument | —                                             | src/lib/custom/merchant-settlement-admin.ts › updateMerchantSettlementSettings                |
@@ -77,6 +78,7 @@ Rows are keyed by file and enclosing function, not line, so formatting does not 
 | cachedQuery      | StorefrontCategoriesDocument             | CACHE_PROFILES.categories                     | src/lib/custom/storefront-merch.ts › getCategoryTree                                          |
 | liveQuery        | ProductsBySlugsDocument                  | —                                             | src/lib/custom/storefront-merch.ts › getFavoriteProductsLive                                  |
 | cachedQuery      | LatestProductsDocument                   | CACHE_PROFILES.listingAll                     | src/lib/custom/storefront-merch.ts › getLatestProducts                                        |
+| cachedQuery      | ProductsByIdsDocument                    | CACHE_PROFILES.listingAll                     | src/lib/custom/storefront-merch.ts › getProductsByIds                                         |
 | cachedQuery      | ProductsBySlugsDocument                  | CACHE_PROFILES.listingAll                     | src/lib/custom/storefront-merch.ts › getProductsBySlugs                                       |
 | cachedQuery      | ProductListByCategoryProductsDocument    | input.profile                                 | src/lib/listing/providers/saleor/index.ts › kernelTransport                                   |
 | cachedQuery      | ProductListByCollectionProductsDocument  | input.profile                                 | src/lib/listing/providers/saleor/index.ts › kernelTransport                                   |
