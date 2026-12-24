@@ -163,17 +163,14 @@ export function mergeAvailabilityIssues(
 }
 
 /**
- * Text for a surface that cannot show the banner, such as a wallet payment sheet: Saleor's
- * message when it sent one, otherwise the banner copy. An issue read from `checkout.problems`
- * has no message of its own.
+ * Text for a surface that cannot show the banner, such as a wallet payment sheet: the banner
+ * copy. Saleor's own message (`issue.message`, English, used only to match cart lines) is
+ * never shown to the customer.
  */
 export function availabilityIssueMessage(
 	issue: CheckoutAvailabilityIssue,
 	copy: { outOfStock: (count: number) => string; unavailable: string },
 ): string {
-	if (issue.message) {
-		return issue.message;
-	}
 	return issue.cause === "stock" ? copy.outOfStock(Math.max(issue.lineIds.length, 1)) : copy.unavailable;
 }
 

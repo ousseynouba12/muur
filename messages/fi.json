@@ -554,7 +554,7 @@
 			"channelUnresolved": "Kassakanavaa ei voitu määrittää maksun jälkeen. Ota yhteyttä tukeen.",
 			"unexpectedError": "Odottamaton virhe tapahtui maksua viimeistellessä.",
 			"stripeConfigFailed": "Stripen yhdyskäytävän määritys epäonnistui",
-			"stripeKeyMissing": "Stripen julkinen avain puuttuu. Tarkista Stripen sovelluksen määritys Saleor-hallintapaneelissa.",
+			"stripeKeyMissing": "Korttimaksu ei ole tilapäisesti käytettävissä. Yritä myöhemmin uudelleen tai ota meihin yhteyttä.",
 			"dummyGateway": "Testimaksu",
 			"failed": "Maksu epäonnistui",
 			"errorTitle": "Tilausta ei voitu viimeistellä",
@@ -602,9 +602,9 @@
 		},
 		"server": {
 			"marketingSaveFailed": "Markkinointiasetuksen tallennus epäonnistui",
-			"invalidRedirectUrl": "Virheellinen uudelleenohjauksen URL. Katso lisätietoja palvelimen lokitiedoista.",
+			"invalidRedirectUrl": "Paluulinkki ei ole kelvollinen. Palaa kauppaan ja yritä uudelleen.",
 			"createAccountFailed": "Tilin luonti epäonnistui",
-			"noSaleorResponse": "Ei vastausta Saleorilta",
+			"noSaleorResponse": "Pyyntöäsi ei voitu käsitellä. Yritä hetken kuluttua uudelleen.",
 			"shippingMethodsFailed": "Toimitustapojen lataus epäonnistui",
 			"gatewayInitFailed": "Maksuyhdyskäytävän alustus epäonnistui",
 			"totalVerifyFailed": "Kassan summaa ei voitu vahvistaa. Yritä uudelleen.",
@@ -618,22 +618,22 @@
 			"validationRulesUnavailable": "Validointisäännöt eivät ole saatavilla",
 			"setDefaultAddressFailed": "Oletusosoitteen asettaminen epäonnistui",
 			"dummyNotAllowed": "Testimaksu ei ole käytettävissä tässä ympäristössä.",
-			"stripeNotEnabled": "Stripe-maksut eivät ole käytössä tässä ympäristössä. Aseta NEXT_PUBLIC_ENABLE_STRIPE_PAYMENTS=true kaupassa."
+			"stripeNotEnabled": "Korttimaksua ei tarjota tässä kaupassa."
 		},
 		"gateways": {
 			"noneTitle": "Maksuyhdyskäytävää ei ole määritetty",
-			"noneBody": "Hyväksyäksesi maksuja, asenna maksusovellus (esim. Saleor Dummy Payment testaukseen tai Stripe/Adyen tuotantoon) Saleor-hallintapaneelista.",
+			"noneBody": "Maksaminen ei ole juuri nyt mahdollista. Ostoskorisi on tallessa: yritä myöhemmin uudelleen tai ota meihin yhteyttä.",
 			"unsupportedTitle": "Ei-tuettu maksuyhdyskäytävä",
-			"unsupportedList": "Tämä kassa ei tue saatavilla olevia maksuyhdyskäytäviä: {gateways}.",
+			"unsupportedList": "Mitään käytettävissä olevaa maksutapaa ei voi käyttää tähän tilaukseen. Ota meihin yhteyttä tilauksen viimeistelemiseksi.",
 			"unsupportedEmpty": "Tälle kassalle ei ole saatavilla tuettua maksuyhdyskäytävää.",
-			"dummyMissingTitle": "Dummy Payment ei ole saatavilla tällä kassalla",
-			"dummyMissingBody": "Dummy Payment -sovellus on asennettu, mutta se ei ole saatavilla tälle kassalle. Tarkista Saleor-hallintapaneelista, että sovellus on aktiivinen, webhookit toimitetaan onnistuneesti ja kassan valuuttaa tuetaan (USD hostatulle sovellukselle).",
-			"noGatewayConfigured": "Maksuyhdyskäytävää ei ole määritetty. Ota yhteyttä tukeen tai määritä maksusovellus Saleorissa.",
+			"dummyMissingTitle": "Testimaksu ei ole käytettävissä",
+			"dummyMissingBody": "Testimaksu ei ole käytettävissä tälle tilaukselle. Yritä myöhemmin uudelleen.",
+			"noGatewayConfigured": "Maksaminen ei ole juuri nyt mahdollista. Ota meihin yhteyttä tilauksesi viimeistelemiseksi.",
 			"stripeUseCardForm": "Stripe-maksu suoritetaan korttilomakkeella. Viimeistele maksu yllä olevassa Stripe-osiossa.",
 			"paymentFailed": "Maksu epäonnistui",
 			"paymentTryAgain": "Maksu epäonnistui. Yritä uudelleen.",
-			"paymentWebhookFailed": "Maksusovelluksen webhook epäonnistui. Tarkista Saleor-hallintapaneelissa → Sovellukset → Dummy Payment App, että webhook-toimitukset onnistuvat.",
-			"paymentInitFailed": "Maksua ei voitu alustaa. Tarkista, että maksusovellus on käynnissä Saleorissa."
+			"paymentWebhookFailed": "Maksu ei onnistunut. Yritä hetken kuluttua uudelleen; jos tililtäsi veloitettiin, ota meihin yhteyttä ennen uutta maksua.",
+			"paymentInitFailed": "Maksua ei voitu valmistella. Yritä hetken kuluttua uudelleen."
 		}
 	}
 }

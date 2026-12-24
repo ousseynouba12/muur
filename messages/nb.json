@@ -554,7 +554,7 @@
 			"channelUnresolved": "Kunne ikke fastslå kassekanal etter betaling. Kontakt kundestøtte.",
 			"unexpectedError": "En uventet feil oppstod under fullføring av betalingen.",
 			"stripeConfigFailed": "Stripe-gateway-konfigurasjon mislyktes",
-			"stripeKeyMissing": "Stripe publiserbar nøkkel mangler. Sjekk Stripe-appkonfigurasjonen i Saleor Dashboard.",
+			"stripeKeyMissing": "Kortbetaling er midlertidig utilgjengelig. Prøv igjen senere eller kontakt oss.",
 			"dummyGateway": "Testbetaling",
 			"failed": "Betaling mislyktes",
 			"errorTitle": "Vi kunne ikke fullføre bestillingen",
@@ -602,9 +602,9 @@
 		},
 		"server": {
 			"marketingSaveFailed": "Kunne ikke lagre markedsføringspreferanse",
-			"invalidRedirectUrl": "Ugyldig omdirigerings-URL. Se serverloggene for mer informasjon.",
+			"invalidRedirectUrl": "Returlenken er ikke gyldig. Gå tilbake til butikken og prøv igjen.",
 			"createAccountFailed": "Kunne ikke opprette konto",
-			"noSaleorResponse": "Ingen respons fra Saleor",
+			"noSaleorResponse": "Forespørselen din kunne ikke behandles. Prøv igjen om et øyeblikk.",
 			"shippingMethodsFailed": "Kunne ikke laste fraktmetoder",
 			"gatewayInitFailed": "Initialisering av betalingsgateway mislyktes",
 			"totalVerifyFailed": "Kunne ikke bekrefte kassesummen. Prøv igjen.",
@@ -618,22 +618,22 @@
 			"validationRulesUnavailable": "Valideringsregler er ikke tilgjengelige",
 			"setDefaultAddressFailed": "Kunne ikke angi standardadresse",
 			"dummyNotAllowed": "Testbetaling er ikke tilgjengelig i dette miljøet.",
-			"stripeNotEnabled": "Stripe-betalinger er ikke aktivert i dette miljøet. Sett NEXT_PUBLIC_ENABLE_STRIPE_PAYMENTS=true i butikken."
+			"stripeNotEnabled": "Kortbetaling tilbys ikke i denne butikken."
 		},
 		"gateways": {
 			"noneTitle": "Ingen betalingsgateway konfigurert",
-			"noneBody": "For å ta imot betalinger, installer en betalingsapp (som Saleor Dummy Payment for testing, eller Stripe/Adyen for produksjon) fra Saleor Dashboard.",
+			"noneBody": "Betaling er ikke tilgjengelig akkurat nå. Handlekurven din er lagret: prøv igjen senere eller kontakt oss.",
 			"unsupportedTitle": "Betalingsgateway støttes ikke",
-			"unsupportedList": "Denne kassen støtter ikke de tilgjengelige betalingsgatewayene: {gateways}.",
+			"unsupportedList": "Ingen av de tilgjengelige betalingsmåtene kan brukes for denne bestillingen. Kontakt oss for å fullføre den.",
 			"unsupportedEmpty": "Ingen støttet betalingsgateway er tilgjengelig for denne kassen.",
-			"dummyMissingTitle": "Dummy Payment er ikke tilgjengelig for denne kassen",
-			"dummyMissingBody": "Dummy Payment-appen er installert, men er ikke tilgjengelig for denne kassen. I Saleor Dashboard, sjekk at appen er aktiv, webhooks leveres, og kassevalutaen støttes (USD for den hostede appen).",
-			"noGatewayConfigured": "Ingen betalingsgateway konfigurert. Kontakt kundestøtte eller konfigurer en betalingsapp i Saleor.",
+			"dummyMissingTitle": "Testbetaling er ikke tilgjengelig",
+			"dummyMissingBody": "Testbetaling er ikke tilgjengelig for denne bestillingen. Prøv igjen senere.",
+			"noGatewayConfigured": "Betaling er ikke tilgjengelig akkurat nå. Kontakt oss for å fullføre bestillingen.",
 			"stripeUseCardForm": "Stripe-betaling håndteres via kortskjemaet. Fullfør betalingen i Stripe-seksjonen over.",
 			"paymentFailed": "Betaling mislyktes",
 			"paymentTryAgain": "Betaling mislyktes. Prøv igjen.",
-			"paymentWebhookFailed": "Webhook for betalingsappen mislyktes. I Saleor Dashboard → Apps → Dummy Payment App, sjekk at webhook-leveranser lykkes.",
-			"paymentInitFailed": "Betalingen kunne ikke initialiseres. Sjekk at betalingsappen kjører i Saleor."
+			"paymentWebhookFailed": "Betalingen gikk ikke gjennom. Prøv igjen om et øyeblikk; hvis du ble belastet, kontakt oss før du betaler på nytt.",
+			"paymentInitFailed": "Betalingen kunne ikke klargjøres. Prøv igjen om et øyeblikk."
 		}
 	}
 }

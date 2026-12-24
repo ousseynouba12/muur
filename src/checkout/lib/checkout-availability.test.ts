@@ -433,13 +433,13 @@ describe("availabilityIssueMessage", () => {
 		unavailable: "cannot ship there",
 	};
 
-	it("uses Saleor's message when it sent one", () => {
+	it("never shows Saleor's own message: the shop's copy instead", () => {
 		expect(
 			availabilityIssueMessage(
 				{ message: "Could not add items M.", lineIds: ["line-a"], isExact: true },
 				copy,
 			),
-		).toBe("Could not add items M.");
+		).toBe("cannot ship there");
 	});
 
 	it("falls back to the stock copy, counted, for an issue read from checkout.problems", () => {

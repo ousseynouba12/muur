@@ -15,7 +15,39 @@ import {
 } from "@/gql/graphql";
 import { mutate } from "@/lib/saleor";
 import { getFormString, getFormStringOptional } from "@/ui/components/account/form-utils";
-import type { AccountActionResult } from "@/ui/components/account/account-action-result";
+import type {
+	AccountActionErrorKey,
+	AccountActionResult,
+} from "@/ui/components/account/account-action-result";
+
+/**
+ * Customers never see the backend's own wording: its text is English and names internals.
+ * The raw error goes to the server log; the customer gets the shop's message.
+ */
+function unavailable(error: { type: string; message: string }): AccountActionResult {
+	console.warn("[account] request failed", error.type, error.message);
+	return { success: false, errorKey: "serviceUnavailable" };
+}
+
+const PASSWORD_REFUSALS: Partial<Record<string, AccountActionErrorKey>> = {
+	INVALID_PASSWORD: "currentPasswordIncorrect",
+	PASSWORD_TOO_SHORT: "passwordTooWeak",
+	PASSWORD_TOO_SIMILAR: "passwordTooWeak",
+	PASSWORD_TOO_COMMON: "passwordTooWeak",
+	PASSWORD_ENTIRELY_NUMERIC: "passwordTooWeak",
+};
+
+function refused(
+	errors: ReadonlyArray<{ code?: string | null; message?: string | null; field?: string | null }>,
+	fallback: AccountActionErrorKey,
+): AccountActionResult {
+	console.warn(
+		"[account] refused",
+		errors.map((error) => [error.field, error.code, error.message]),
+	);
+	const specific = errors.map((error) => PASSWORD_REFUSALS[error.code ?? ""]).find(Boolean);
+	return { success: false, errorKey: specific ?? fallback };
+}
 
 export async function updateProfile(formData: FormData): Promise<AccountActionResult> {
 	const firstName = getFormString(formData, "firstName");
@@ -26,14 +58,12 @@ export async function updateProfile(formData: FormData): Promise<AccountActionRe
 	});
 
 	if (!result.ok) {
-		return { success: false, error: result.error.message };
+		return unavailable(result.error);
 	}
 
 	const errors = result.data.accountUpdate?.errors;
 	if (errors?.length) {
-		return errors[0].message
-			? { success: false, error: errors[0].message }
-			: { success: false, errorKey: "updateProfileFailed" };
+		return refused(errors, "updateProfileFailed");
 	}
 
 	revalidateAccountLayout();
@@ -58,14 +88,12 @@ export async function changePassword(formData: FormData): Promise<AccountActionR
 	});
 
 	if (!result.ok) {
-		return { success: false, error: result.error.message };
+		return unavailable(result.error);
 	}
 
 	const errors = result.data.passwordChange?.errors;
 	if (errors?.length) {
-		return errors[0].message
-			? { success: false, error: errors[0].message }
-			: { success: false, errorKey: "changePasswordFailed" };
+		return refused(errors, "changePasswordFailed");
 	}
 
 	return { success: true };
@@ -79,14 +107,12 @@ export async function createAddress(formData: FormData): Promise<AccountActionRe
 	});
 
 	if (!result.ok) {
-		return { success: false, error: result.error.message };
+		return unavailable(result.error);
 	}
 
 	const errors = result.data.accountAddressCreate?.errors;
 	if (errors?.length) {
-		return errors[0].message
-			? { success: false, error: errors[0].message }
-			: { success: false, errorKey: "createAddressFailed" };
+		return refused(errors, "createAddressFailed");
 	}
 
 	revalidateAccountLayout();
@@ -102,14 +128,12 @@ export async function updateAddress(formData: FormData): Promise<AccountActionRe
 	});
 
 	if (!result.ok) {
-		return { success: false, error: result.error.message };
+		return unavailable(result.error);
 	}
 
 	const errors = result.data.accountAddressUpdate?.errors;
 	if (errors?.length) {
-		return errors[0].message
-			? { success: false, error: errors[0].message }
-			: { success: false, errorKey: "updateAddressFailed" };
+		return refused(errors, "updateAddressFailed");
 	}
 
 	revalidateAccountLayout();
@@ -124,14 +148,12 @@ export async function deleteAddress(formData: FormData): Promise<AccountActionRe
 	});
 
 	if (!result.ok) {
-		return { success: false, error: result.error.message };
+		return unavailable(result.error);
 	}
 
 	const errors = result.data.accountAddressDelete?.errors;
 	if (errors?.length) {
-		return errors[0].message
-			? { success: false, error: errors[0].message }
-			: { success: false, errorKey: "deleteAddressFailed" };
+		return refused(errors, "deleteAddressFailed");
 	}
 
 	revalidateAccountLayout();
@@ -149,14 +171,12 @@ export async function setDefaultAddress(formData: FormData): Promise<AccountActi
 	});
 
 	if (!result.ok) {
-		return { success: false, error: result.error.message };
+		return unavailable(result.error);
 	}
 
 	const errors = result.data.accountSetDefaultAddress?.errors;
 	if (errors?.length) {
-		return errors[0].message
-			? { success: false, error: errors[0].message }
-			: { success: false, errorKey: "setDefaultAddressFailed" };
+		return refused(errors, "setDefaultAddressFailed");
 	}
 
 	revalidateAccountLayout();
@@ -172,14 +192,12 @@ export async function requestAccountDeletion(formData: FormData): Promise<Accoun
 	});
 
 	if (!result.ok) {
-		return { success: false, error: result.error.message };
+		return unavailable(result.error);
 	}
 
 	const errors = result.data.accountRequestDeletion?.errors;
 	if (errors?.length) {
-		return errors[0].message
-			? { success: false, error: errors[0].message }
-			: { success: false, errorKey: "deleteAccountFailed" };
+		return refused(errors, "deleteAccountFailed");
 	}
 
 	return { success: true };

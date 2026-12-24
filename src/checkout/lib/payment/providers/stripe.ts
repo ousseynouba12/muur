@@ -190,37 +190,50 @@ type TransactionPayload = {
 	transaction?: { id?: string | null } | null;
 };
 
+/** The shop's wording for a failed Stripe step; Saleor's and the app's own text is never shown. */
+export type StripeErrorCopy = { failed: string; initFailed: string };
+
+const DEFAULT_STRIPE_ERROR_COPY: StripeErrorCopy = {
+	failed: "The payment did not go through. Please try again.",
+	initFailed: "The payment could not be started. Please try again in a moment.",
+};
+
 /** User-facing error when paymentGatewayInitialize did not return Stripe config. */
 export function getPaymentGatewayInitializeError(
 	payload: TransactionPayload | null | undefined,
+	copy: StripeErrorCopy = DEFAULT_STRIPE_ERROR_COPY,
 ): string | null {
 	const errors = payload?.errors;
 	if (errors?.length) {
-		return errors[0]?.message || "Payment gateway initialization failed";
+		console.warn(
+			"[stripe] initialize refused",
+			errors.map((error) => error.message ?? null),
+		);
+		return copy.initFailed;
 	}
 	return null;
 }
 
 /** User-facing error when transactionInitialize or transactionProcess did not succeed. */
-export function getStripeTransactionError(payload: TransactionPayload | null | undefined): string | null {
-	const initError = getPaymentGatewayInitializeError(payload);
+export function getStripeTransactionError(
+	payload: TransactionPayload | null | undefined,
+	copy: StripeErrorCopy = DEFAULT_STRIPE_ERROR_COPY,
+): string | null {
+	const initError = getPaymentGatewayInitializeError(payload, copy);
 	if (initError) {
 		return initError;
 	}
 
 	const eventType = payload?.transactionEvent?.type;
-	const eventMessage = payload?.transactionEvent?.message;
 
 	if (eventType && FAILED_TRANSACTION_EVENT_TYPES.has(eventType)) {
-		if (eventMessage?.toLowerCase().includes("failed to delivery request")) {
-			return "Stripe app webhook failed. In Saleor Dashboard → Apps → Stripe, check webhook deliveries are succeeding.";
-		}
-
-		return eventMessage || "Payment failed";
+		// "failed to delivery request" means the payment app was unreachable: logged for the team.
+		console.warn("[stripe] transaction failed", eventType, payload?.transactionEvent?.message ?? null);
+		return copy.failed;
 	}
 
 	if (!payload?.transaction?.id) {
-		return "Payment could not be processed. Check that the Stripe app is active in Saleor.";
+		return copy.initFailed;
 	}
 
 	return null;

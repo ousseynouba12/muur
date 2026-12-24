@@ -551,8 +551,8 @@
 			"channelUnresolved": "支払い後にチェックアウトチャネルを解決できませんでした。サポートにお問い合わせください。",
 			"unexpectedError": "お支払い完了中に予期しないエラーが発生しました。",
 			"stripeConfigFailed": "Stripeゲートウェイの設定に失敗しました",
-			"stripeKeyMissing": "Stripe公開可能キーがありません。SaleorダッシュボードのStripeアプリ設定を確認してください。",
-			"dummyGateway": "ダミー決済",
+			"stripeKeyMissing": "カード決済は一時的にご利用いただけません。後ほどもう一度お試しいただくか、お問い合わせください。",
+			"dummyGateway": "テスト決済",
 			"failed": "支払いに失敗しました",
 			"errorTitle": "ご注文を完了できませんでした",
 			"interruptedBeforeCharge": "課金前に支払いが中断されました。安全にもう一度お試しいただけます。",
@@ -599,9 +599,9 @@
 		},
 		"server": {
 			"marketingSaveFailed": "マーケティング設定の保存に失敗しました",
-			"invalidRedirectUrl": "無効なリダイレクトURLです",
+			"invalidRedirectUrl": "戻り先のリンクが無効です。ショップに戻ってもう一度お試しください。",
 			"createAccountFailed": "アカウントの作成に失敗しました",
-			"noSaleorResponse": "Saleorからの応答がありません",
+			"noSaleorResponse": "リクエストを処理できませんでした。しばらくしてからもう一度お試しください。",
 			"shippingMethodsFailed": "配送方法の読み込みに失敗しました",
 			"gatewayInitFailed": "決済ゲートウェイの初期化に失敗しました",
 			"totalVerifyFailed": "チェックアウト合計を確認できませんでした。もう一度お試しください。",
@@ -615,22 +615,22 @@
 			"validationRulesUnavailable": "検証ルールを利用できません",
 			"setDefaultAddressFailed": "既定の住所の設定に失敗しました",
 			"dummyNotAllowed": "この環境ではテスト決済を利用できません。",
-			"stripeNotEnabled": "この環境ではStripe決済が有効になっていません。ストアフロントで NEXT_PUBLIC_ENABLE_STRIPE_PAYMENTS=true を設定してください。"
+			"stripeNotEnabled": "このショップではカード決済をご利用いただけません。"
 		},
 		"gateways": {
 			"noneTitle": "決済ゲートウェイが設定されていません",
-			"noneBody": "支払いを受け付けるには、Saleorダッシュボードから決済アプリ（テスト用のSaleor Dummy Payment、または本番用のStripe/Adyenなど）をインストールしてください。",
+			"noneBody": "現在、お支払いをご利用いただけません。カートは保存されています。後ほどもう一度お試しいただくか、お問い合わせください。",
 			"unsupportedTitle": "サポートされていない決済ゲートウェイ",
-			"unsupportedList": "このチェックアウトは利用可能な決済ゲートウェイをサポートしていません: {gateways}。",
+			"unsupportedList": "このご注文にご利用いただける支払い方法がありません。ご注文を完了するにはお問い合わせください。",
 			"unsupportedEmpty": "このチェックアウトで利用できるサポート済み決済ゲートウェイがありません。",
 			"dummyMissingTitle": "このチェックアウトでダミー決済を利用できません",
-			"dummyMissingBody": "Dummy Payment Appはインストールされていますが、このチェックアウトでは利用できません。Saleorダッシュボードでアプリが有効か、Webhookが正常か、チェックアウト通貨が対応しているか（ホスト型アプリはUSD）を確認してください。",
-			"noGatewayConfigured": "決済ゲートウェイが設定されていません。サポートに連絡するか、Saleorで決済アプリを設定してください。",
+			"dummyMissingBody": "このご注文ではテスト決済をご利用いただけません。後ほどもう一度お試しください。",
+			"noGatewayConfigured": "現在、お支払いをご利用いただけません。ご注文を完了するにはお問い合わせください。",
 			"stripeUseCardForm": "Stripe決済はカードフォームで処理されます。上のStripe支払いセクションでお支払いを完了してください。",
 			"paymentFailed": "支払いに失敗しました",
 			"paymentTryAgain": "支払いに失敗しました。もう一度お試しください。",
-			"paymentWebhookFailed": "決済アプリのWebhookが失敗しました。Saleorダッシュボード → Apps → Dummy Payment App でWebhook配信が成功しているか確認してください。",
-			"paymentInitFailed": "支払いを初期化できませんでした。Saleorで決済アプリが稼働しているか確認してください。"
+			"paymentWebhookFailed": "お支払いが完了しませんでした。しばらくしてからもう一度お試しください。請求が発生している場合は、再度お支払いになる前にお問い合わせください。",
+			"paymentInitFailed": "お支払いの準備ができませんでした。しばらくしてからもう一度お試しください。"
 		}
 	}
 }

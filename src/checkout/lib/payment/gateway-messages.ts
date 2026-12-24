@@ -90,19 +90,26 @@ export function getTransactionInitializeError(
 	messages: CheckoutGatewayMessages,
 ): string | null {
 	const errors = payload?.errors;
+	// The backend's and payment app's own text is logged, never shown to the customer.
 	if (errors?.length) {
-		return errors[0]?.message || messages.paymentFailed;
+		console.warn(
+			"[payment] initialize refused",
+			errors.map((error) => error.message ?? null),
+		);
+		return messages.paymentFailed;
 	}
 
 	const eventType = payload?.transactionEvent?.type;
 	const eventMessage = payload?.transactionEvent?.message;
 
 	if (eventType && FAILED_TRANSACTION_EVENT_TYPES.has(eventType)) {
+		console.warn("[payment] transaction failed", eventType, eventMessage ?? null);
+		// "failed to delivery request": the payment app could not be reached.
 		if (eventMessage?.toLowerCase().includes("failed to delivery request")) {
 			return messages.paymentWebhookFailed;
 		}
 
-		return eventMessage || messages.paymentFailed;
+		return messages.paymentFailed;
 	}
 
 	if (!payload?.transaction?.id) {

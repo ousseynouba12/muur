@@ -554,7 +554,7 @@
 			"channelUnresolved": "Nie udało się ustalić kanału po płatności. Skontaktuj się z obsługą.",
 			"unexpectedError": "Wystąpił nieoczekiwany błąd podczas finalizacji płatności.",
 			"stripeConfigFailed": "Konfiguracja bramki Stripe nie powiodła się",
-			"stripeKeyMissing": "Brak klucza publicznego Stripe. Sprawdź konfigurację w panelu Saleor.",
+			"stripeKeyMissing": "Płatność kartą jest chwilowo niedostępna. Spróbuj później lub skontaktuj się z nami.",
 			"dummyGateway": "Płatność testowa",
 			"failed": "Płatność nie powiodła się",
 			"errorTitle": "Nie udało się dokończyć zamówienia",
@@ -602,9 +602,9 @@
 		},
 		"server": {
 			"marketingSaveFailed": "Nie udało się zapisać zgody marketingowej",
-			"invalidRedirectUrl": "Nieprawidłowy adres przekierowania. Więcej informacji można znaleźć w logach serwera.",
+			"invalidRedirectUrl": "Link powrotny jest nieprawidłowy. Wróć do sklepu i spróbuj ponownie.",
 			"createAccountFailed": "Nie udało się utworzyć konta",
-			"noSaleorResponse": "Brak odpowiedzi z Saleor",
+			"noSaleorResponse": "Nie udało się przetworzyć żądania. Spróbuj ponownie za chwilę.",
 			"shippingMethodsFailed": "Nie udało się wczytać metod dostawy",
 			"gatewayInitFailed": "Nie udało się zainicjować bramki płatności",
 			"totalVerifyFailed": "Nie udało się zweryfikować sumy zamówienia. Spróbuj ponownie.",
@@ -618,22 +618,22 @@
 			"validationRulesUnavailable": "Reguły walidacji są niedostępne",
 			"setDefaultAddressFailed": "Nie udało się ustawić domyślnego adresu",
 			"dummyNotAllowed": "Płatność testowa nie jest dostępna w tym środowisku.",
-			"stripeNotEnabled": "Płatności Stripe nie są włączone w tym środowisku. Ustaw NEXT_PUBLIC_ENABLE_STRIPE_PAYMENTS=true w witrynie."
+			"stripeNotEnabled": "Płatność kartą nie jest dostępna w tym sklepie."
 		},
 		"gateways": {
 			"noneTitle": "Brak skonfigurowanej bramki płatności",
-			"noneBody": "Aby przyjmować płatności, zainstaluj aplikację płatności (np. Saleor Dummy Payment do testów lub Stripe/Adyen do produkcji) w panelu Saleor.",
+			"noneBody": "Płatność jest obecnie niedostępna. Twój koszyk został zapisany: spróbuj później lub skontaktuj się z nami.",
 			"unsupportedTitle": "Niewspierana bramka płatności",
-			"unsupportedList": "Ta kasa nie obsługuje dostępnych bramek płatności: {gateways}.",
+			"unsupportedList": "Żadnej z dostępnych metod płatności nie można użyć dla tego zamówienia. Skontaktuj się z nami, aby je sfinalizować.",
 			"unsupportedEmpty": "Brak obsługiwanej bramki płatności dla tego zamówienia.",
 			"dummyMissingTitle": "Płatność testowa niedostępna w tej kasie",
-			"dummyMissingBody": "Aplikacja Dummy Payment jest zainstalowana, ale nie jest dostępna dla tej kasy. W panelu Saleor sprawdź, czy aplikacja jest aktywna, webhooki działają poprawnie, a waluta kasy jest obsługiwana (USD dla hostowanej aplikacji).",
-			"noGatewayConfigured": "Brak skonfigurowanej bramki płatności. Skontaktuj się z obsługą lub skonfiguruj aplikację płatności w Saleor.",
+			"dummyMissingBody": "Płatność testowa nie jest dostępna dla tego zamówienia. Spróbuj ponownie później.",
+			"noGatewayConfigured": "Płatność jest obecnie niedostępna. Skontaktuj się z nami, aby sfinalizować zamówienie.",
 			"stripeUseCardForm": "Płatność Stripe odbywa się przez formularz karty. Dokończ płatność w sekcji Stripe powyżej.",
 			"paymentFailed": "Płatność nie powiodła się",
 			"paymentTryAgain": "Płatność nie powiodła się. Spróbuj ponownie.",
-			"paymentWebhookFailed": "Webhook aplikacji płatności nie powiódł się. W panelu Saleor → Aplikacje → Dummy Payment App sprawdź dostarczanie webhooków.",
-			"paymentInitFailed": "Nie udało się zainicjować płatności. Sprawdź, czy aplikacja płatności działa w Saleor."
+			"paymentWebhookFailed": "Płatność nie powiodła się. Spróbuj ponownie za chwilę; jeśli pobrano środki, skontaktuj się z nami przed ponowną płatnością.",
+			"paymentInitFailed": "Nie udało się przygotować płatności. Spróbuj ponownie za chwilę."
 		}
 	}
 }

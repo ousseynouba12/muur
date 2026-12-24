@@ -224,7 +224,7 @@ describe("resolvePaymentGatewayStatus", () => {
 });
 
 describe("getTransactionInitializeError", () => {
-	it("returns mutation errors", () => {
+	it("never shows the backend's refusal text: the shop's message instead", () => {
 		expect(
 			getTransactionInitializeError(
 				{
@@ -233,7 +233,7 @@ describe("getTransactionInitializeError", () => {
 				},
 				gatewayMessages,
 			),
-		).toBe("Gateway unavailable");
+		).toBe("Payment failed");
 	});
 
 	it("returns webhook delivery guidance for authorization failures", () => {
@@ -264,5 +264,19 @@ describe("getTransactionInitializeError", () => {
 				gatewayMessages,
 			),
 		).toBeNull();
+	});
+});
+
+describe("getTransactionInitializeError: raw event text", () => {
+	it("never shows the payment app's own event message", () => {
+		expect(
+			getTransactionInitializeError(
+				{
+					transactionEvent: { type: "CHARGE_FAILURE", message: "Internal: app returned HTTP 500" },
+					transaction: { id: "tx-1" },
+				},
+				gatewayMessages,
+			),
+		).toBe("Payment failed");
 	});
 });

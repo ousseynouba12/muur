@@ -109,7 +109,7 @@ async function reconcileInterruptedAuthorizedPayment({
 	try {
 		const processResult = await getCheckoutTransport().processTransaction({ id: transactionId });
 		const processError = processResult.ok
-			? getStripeTransactionError(processResult.data)
+			? getStripeTransactionError(processResult.data, messages)
 			: processResult.error;
 
 		if (!processError) {
@@ -268,7 +268,7 @@ async function runStripeCheckoutPayment({
 			return { ok: false, kind: "error", message: initResult.error };
 		}
 
-		const transactionError = getStripeTransactionError(initResult.data);
+		const transactionError = getStripeTransactionError(initResult.data, messages);
 		if (transactionError) {
 			return { ok: false, kind: "error", message: transactionError };
 		}
@@ -345,7 +345,7 @@ async function runStripeCheckoutPayment({
 			return failAfterStripeConfirm(processResult.error);
 		}
 
-		const processError = getStripeTransactionError(processResult.data);
+		const processError = getStripeTransactionError(processResult.data, messages);
 		if (processError) {
 			return failAfterStripeConfirm(processError);
 		}

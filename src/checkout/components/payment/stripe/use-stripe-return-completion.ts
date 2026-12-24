@@ -89,7 +89,7 @@ export function useStripeReturnCompletion({
 						return;
 					}
 
-					const processError = getStripeTransactionError(processResult.data);
+					const processError = getStripeTransactionError(processResult.data, paymentMessages);
 					if (processError) {
 						reportStripeReturnFailure(processError, onError);
 						return;

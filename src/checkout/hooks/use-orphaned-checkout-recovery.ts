@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { recoverOrphanedCheckout } from "@/app/(checkout)/actions";
 import type { CheckoutFragment } from "@/checkout/graphql";
 import { useRefreshCheckoutRsc } from "@/checkout/hooks/use-refresh-checkout-rsc";
@@ -13,6 +14,7 @@ import { useCheckoutData } from "@/checkout/providers/checkout-data";
  */
 export function useOrphanedCheckoutRecovery(checkout: CheckoutFragment) {
 	const router = useRouter();
+	const tErrors = useTranslations("checkout.errors");
 	const refreshCheckoutRsc = useRefreshCheckoutRsc();
 	const searchParams = useSearchParams();
 	const { authenticated } = useUser();
@@ -39,7 +41,7 @@ export function useOrphanedCheckoutRecovery(checkout: CheckoutFragment) {
 			const result = await recoverOrphanedCheckout(checkout.channel.slug, lines);
 
 			if (!result.ok) {
-				const message = result.error ?? result.fieldErrors?.[0]?.message ?? "Could not continue as guest";
+				const message = result.error ?? result.fieldErrors?.[0]?.message ?? tErrors("guestContinueFailed");
 				throw new Error(message);
 			}
 
@@ -52,7 +54,7 @@ export function useOrphanedCheckoutRecovery(checkout: CheckoutFragment) {
 
 			refreshCheckoutRsc();
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Could not continue as guest");
+			setError(err instanceof Error ? err.message : tErrors("guestContinueFailed"));
 		} finally {
 			setIsRecovering(false);
 		}
@@ -65,6 +67,7 @@ export function useOrphanedCheckoutRecovery(checkout: CheckoutFragment) {
 		router,
 		searchParams,
 		setCheckout,
+		tErrors,
 	]);
 
 	return { isOrphaned, isRecovering, error, recoverAsGuest };

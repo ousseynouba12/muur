@@ -10,7 +10,10 @@ export type AccountActionErrorKey =
 	| "updateAddressFailed"
 	| "deleteAddressFailed"
 	| "setDefaultAddressFailed"
-	| "deleteAccountFailed";
+	| "deleteAccountFailed"
+	| "serviceUnavailable"
+	| "currentPasswordIncorrect"
+	| "passwordTooWeak";
 
 export type AccountActionResult =
 	| { success: true }

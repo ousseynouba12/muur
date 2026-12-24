@@ -48,7 +48,11 @@ export function useStripeGatewayConfig(checkout: CheckoutFragment): StripeGatewa
 			const stripeConfig = result.data.gatewayConfigs?.find((config) => config.id === STRIPE_GATEWAY_ID);
 			const configErrors = stripeConfig?.errors;
 			if (configErrors?.length) {
-				const message = configErrors[0]?.message ?? paymentMessages.stripeConfigFailed;
+				console.warn(
+					"[stripe] gateway config refused",
+					configErrors.map((error) => error.message ?? null),
+				);
+				const message = paymentMessages.stripeConfigFailed;
 				setState((previous) => {
 					if (options?.background && previous.status === "ready") {
 						return previous;

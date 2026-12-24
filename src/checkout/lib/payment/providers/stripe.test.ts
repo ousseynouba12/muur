@@ -127,13 +127,13 @@ describe("getStripeClientSecret", () => {
 });
 
 describe("getStripeTransactionError", () => {
-	it("returns webhook guidance for authorization failures", () => {
+	it("returns the shop's wording for an authorization failure, never the app's text", () => {
 		expect(
 			getStripeTransactionError({
 				transactionEvent: { type: "AUTHORIZATION_FAILURE", message: "Failed to delivery request." },
 				transaction: { id: "tx-1" },
 			}),
-		).toMatch(/Stripe app webhook/i);
+		).toBe("The payment did not go through. Please try again.");
 	});
 });
 

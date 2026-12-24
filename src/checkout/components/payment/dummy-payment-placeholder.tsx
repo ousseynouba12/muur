@@ -14,10 +14,11 @@ export interface DummyPaymentPlaceholderProps {
  * Minimal payment UI for Saleor Dummy Payment test checkouts.
  * No card fields or method picker — the gateway is chosen server-side on Pay.
  */
-export const DummyPaymentPlaceholder: FC<DummyPaymentPlaceholderProps> = ({ gatewayName }) => {
+export const DummyPaymentPlaceholder: FC<DummyPaymentPlaceholderProps> = () => {
 	const tSteps = useTranslations("checkout.steps");
 	const paymentMessages = useCheckoutPaymentMessages();
-	const label = gatewayName?.trim() || paymentMessages.dummyGateway;
+	// The shop's own label: the payment app's name (e.g. "Dummy Payment App") is never shown.
+	const label = paymentMessages.dummyGateway;
 
 	return (
 		<section className="space-y-3">
