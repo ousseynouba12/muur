@@ -70,6 +70,22 @@ describe("checkCapability", () => {
 		});
 	});
 
+	it("delivery fees on request: payments role with MANAGE_ORDERS and MANAGE_SHIPPING only", () => {
+		const both = new Set(["MANAGE_ORDERS", "MANAGE_SHIPPING"] as const);
+		const cashier = { permissions: both, roles: new Set(["payments"] as const), secondsSinceAuth: null };
+		expect(checkCapability(cashier, "orders.deliveryQuote")).toEqual({ allowed: true });
+		// Preparation staff (no payments role) never change a delivery fee, even with both permissions.
+		expect(checkCapability({ ...cashier, roles: new Set<never>() }, "orders.deliveryQuote")).toEqual({
+			allowed: false,
+			reason: "missing_role",
+		});
+		// The payments role without Saleor's MANAGE_SHIPPING cannot list the pricing twin.
+		expect(checkCapability({ ...cashier, permissions: orders }, "orders.deliveryQuote")).toEqual({
+			allowed: false,
+			reason: "missing_permission",
+		});
+	});
+
 	it("recording money needs Saleor's HANDLE_PAYMENTS and the payments role", () => {
 		const payments = new Set(["MANAGE_ORDERS", "HANDLE_PAYMENTS"] as const);
 		const cashier = { permissions: payments, roles: new Set(["payments"] as const), secondsSinceAuth: null };

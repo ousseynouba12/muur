@@ -1,0 +1,316 @@
+# « Livraison » (Ma vitrine). Saleor holds names, fees, delivery times, free-delivery thresholds and
+# whether an area is active (channel listing); the channel's `murideen.delivery` metadata holds the
+# destinations, the order and the pickup texts. Contract: src/lib/merchant-settings/delivery.ts.
+# Reads need MANAGE_SHIPPING (zones, listings, private metadata) and MANAGE_CHANNELS.
+
+fragment DeliveryMethod on ShippingMethodType {
+	id
+	name
+	type
+	minimumDeliveryDays
+	maximumDeliveryDays
+	metadata {
+		key
+		value
+	}
+	privateMetadata {
+		key
+		value
+	}
+	channelListings {
+		channel {
+			id
+			slug
+		}
+		price {
+			amount
+			currency
+		}
+		minimumOrderPrice {
+			amount
+		}
+		maximumOrderPrice {
+			amount
+		}
+	}
+}
+
+fragment DeliveryAddress on Address {
+	companyName
+	streetAddress1
+	streetAddress2
+	city
+	postalCode
+	phone
+	country {
+		code
+	}
+}
+
+query DeliveryState($slug: String!, $channelId: ID!) {
+	channel(slug: $slug) {
+		id
+		slug
+		name
+		currencyCode
+		defaultCountry {
+			code
+		}
+		settings: metafield(key: "murideen.delivery")
+		warehouses {
+			id
+			name
+			isPrivate
+			clickAndCollectOption
+			address {
+				...DeliveryAddress
+			}
+		}
+	}
+	shippingZones(first: 100, filter: { channels: [$channelId] }) {
+		edges {
+			node {
+				id
+				name
+				metadata {
+					key
+					value
+				}
+				countries {
+					code
+				}
+				warehouses {
+					id
+				}
+				shippingMethods {
+					...DeliveryMethod
+				}
+			}
+		}
+	}
+}
+
+query DeliveryChannel($slug: String!) {
+	channel(slug: $slug) {
+		id
+	}
+}
+
+mutation DeliveryZoneCreate($input: ShippingZoneCreateInput!) {
+	shippingZoneCreate(input: $input) {
+		shippingZone {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation DeliveryZoneUpdate($id: ID!, $input: ShippingZoneUpdateInput!) {
+	shippingZoneUpdate(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation DeliveryMethodCreate($input: ShippingPriceInput!) {
+	shippingPriceCreate(input: $input) {
+		shippingMethod {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation DeliveryMethodUpdate($id: ID!, $input: ShippingPriceInput!) {
+	shippingPriceUpdate(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation DeliveryMethodDelete($id: ID!) {
+	shippingPriceDelete(id: $id) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation DeliveryListingUpdate($id: ID!, $input: ShippingMethodChannelListingInput!) {
+	shippingMethodChannelListingUpdate(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation DeliveryMetadata($id: ID!, $public: [MetadataInput!]!, $private: [MetadataInput!]!) {
+	updateMetadata(id: $id, input: $public) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+	updatePrivateMetadata(id: $id, input: $private) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation DeliverySettingsWrite($id: ID!, $input: [MetadataInput!]!) {
+	updateMetadata(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation DeliveryWarehouseUpdate($id: ID!, $input: WarehouseUpdateInput!) {
+	updateWarehouse(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Studio's delivery-area check on an order (src/lib/delivery/hold.ts).
+query DeliveryOrderCheck($slug: String!) {
+	channel(slug: $slug) {
+		settings: metafield(key: "murideen.delivery")
+	}
+}
+
+mutation DeliveryZoneDelete($id: ID!) {
+	shippingZoneDelete(id: $id) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# « Tarif sur devis »: the order's delivery as Saleor holds it (method, fee, totals) and Studio's
+# private pricing record. Read on the server only; amounts are never rendered for staff without
+# finance access.
+query DeliveryOrderQuote($id: ID!) {
+	order(id: $id) {
+		id
+		number
+		status
+		created
+		channel {
+			slug
+		}
+		deliveryMethod {
+			__typename
+			... on ShippingMethod {
+				id
+				name
+			}
+			... on Warehouse {
+				id
+			}
+		}
+		shippingMethodName
+		undiscountedShippingPrice {
+			amount
+			currency
+		}
+		shippingPrice {
+			gross {
+				amount
+				currency
+			}
+		}
+		subtotal {
+			gross {
+				amount
+				currency
+			}
+		}
+		total {
+			gross {
+				amount
+				currency
+			}
+		}
+		discounts {
+			amount {
+				amount
+				currency
+			}
+		}
+		quote: privateMetafield(key: "murideen.delivery.quote")
+		quoteFlag: metafield(key: "murideen_delivery_quote")
+		snapshotAreaId: metafield(key: "murideen_delivery_area_id")
+	}
+}
+
+# Set the agreed fee: the order (unconfirmed, still editable) moves to the area's hidden pricing
+# twin, listed at that fee for the duration of the call. Saleor recomputes the total.
+mutation DeliveryOrderUpdateShipping($order: ID!, $method: ID) {
+	orderUpdateShipping(order: $order, input: { shippingMethod: $method }) {
+		order {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Delivery requests still open (unconfirmed, flagged by the storefront): an area is not deleted
+# while one of them uses its methods.
+query DeliveryOpenRequests($channelId: ID!) {
+	orders(
+		first: 100
+		where: {
+			channelId: { eq: $channelId }
+			status: { eq: UNCONFIRMED }
+			metadata: { key: "murideen_delivery_quote", value: { eq: "1" } }
+		}
+	) {
+		edges {
+			node {
+				number
+				snapshotAreaId: metafield(key: "murideen_delivery_area_id")
+				quote: privateMetafield(key: "murideen.delivery.quote")
+				deliveryMethod {
+					__typename
+					... on ShippingMethod {
+						id
+					}
+				}
+			}
+		}
+	}
+}

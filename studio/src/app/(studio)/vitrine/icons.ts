@@ -1,4 +1,14 @@
-import { AtSign, BookOpen, Image, Layers, Megaphone, Sparkles, Wallet, type LucideIcon } from "lucide-react";
+import {
+	AtSign,
+	BookOpen,
+	Image,
+	Layers,
+	Megaphone,
+	Sparkles,
+	Truck,
+	Wallet,
+	type LucideIcon,
+} from "lucide-react";
 
 export const VITRINE_ICONS: Record<string, LucideIcon> = {
 	banniere: Image,
@@ -8,4 +18,5 @@ export const VITRINE_ICONS: Record<string, LucideIcon> = {
 	"a-propos": BookOpen,
 	contact: AtSign,
 	reglement: Wallet,
+	livraison: Truck,
 };

@@ -77,6 +77,24 @@ export const CAPABILITIES = {
 		role: "owner",
 		recentAuthSeconds: RECENT_AUTH_SECONDS,
 	},
+	// Livraison (Ma vitrine): delivery areas are Saleor shipping methods (MANAGE_SHIPPING) and their
+	// destinations live in the channel's metadata (MANAGE_CHANNELS). Not owner-only.
+	"livraison.view": { permissions: ["MANAGE_SHIPPING"] },
+	"livraison.manage": { permissions: ["MANAGE_SHIPPING", "MANAGE_CHANNELS"] },
+	// Pickup is Saleor click & collect on the channel's warehouse: editing its address and turning
+	// pickup on or off is a warehouse update, which Saleor allows only with MANAGE_PRODUCTS.
+	"livraison.pickup": { permissions: ["MANAGE_SHIPPING", "MANAGE_CHANNELS", "MANAGE_PRODUCTS"] },
+	// An order whose delivery area does not cover its address is held (no payment confirmation,
+	// no shipment) until the payments role accepts it or cancels the order.
+	"orders.deliveryReview": { permissions: ["MANAGE_ORDERS"], role: "payments" },
+	// « Tarif sur devis »: setting and confirming a delivery request's fee. The order is updated
+	// (MANAGE_ORDERS) through the area's pricing twin, listed for the call (MANAGE_SHIPPING).
+	// Payments role only: preparation staff never change a delivery fee.
+	// Resending a customer e-mail from « Notifications de la cliente » (Saleor's plugin sends the same
+	// template again; nothing else is repeated). Payments role; preparation staff may resend only
+	// « Prête au retrait » (with orders.fulfill).
+	"orders.resendEmail": { permissions: ["MANAGE_ORDERS"], role: "payments" },
+	"orders.deliveryQuote": { permissions: ["MANAGE_ORDERS", "MANAGE_SHIPPING"], role: "payments" },
 	"giftcards.manage": { permissions: ["MANAGE_GIFT_CARD"] },
 	// Internal component gallery (off unless STUDIO_COMPONENT_GALLERY=true): owners only.
 	"gallery.view": { permissions: [], role: "owner" },

@@ -87,7 +87,32 @@ export type AuditEvent =
 	| "vitrine.settlement.updated"
 	| "vitrine.whatsapp.updated"
 	| "vitrine.action.rejected"
-	| "vitrine.action.failed";
+	| "vitrine.action.failed"
+	| "livraison.area.created"
+	| "livraison.area.updated"
+	| "livraison.area.activated"
+	| "livraison.area.deactivated"
+	| "livraison.area.deleted"
+	| "livraison.areas.reordered"
+	| "livraison.pickup.updated"
+	| "livraison.action.rejected"
+	| "livraison.action.failed"
+	| "livraison.pricing.listing_removed"
+	| "orders.delivery.held"
+	| "orders.delivery.accepted"
+	| "orders.delivery.quote.priced"
+	| "orders.delivery.quote.pricing_failed"
+	| "orders.delivery.quote.pricing_unverified"
+	| "orders.delivery.quote.rechecked"
+	| "orders.delivery.quote.agreed"
+	| "orders.delivery.quote.confirmed"
+	| "orders.delivery.quote.waived"
+	| "orders.delivery.quote.blocked"
+	| "orders.delivery.phone_missing"
+	| "orders.notification.sent"
+	| "orders.notification.failed"
+	| "orders.notification.resent"
+	| "orders.pickup.ready";
 
 export function audit(event: AuditEvent, fields: Record<string, unknown> = {}): void {
 	console.info(

@@ -43,6 +43,12 @@ export const capabilityLabels = {
 	"vitrine.contact": "Ma vitrine — contact et réseaux (propriétaire)",
 	"settlement.view": "Moyens de règlement — consultation (propriétaire)",
 	"settlement.manage": "Moyens de règlement — modification (propriétaire)",
+	"livraison.view": "Livraison — consultation",
+	"livraison.manage": "Livraison — zones, tarifs et délais",
+	"livraison.pickup": "Livraison — point de retrait",
+	"orders.deliveryReview": "Commandes — zone de livraison à vérifier",
+	"orders.deliveryQuote": "Commandes — frais de livraison sur devis",
+	"orders.resendEmail": "Commandes — renvoyer un e-mail à la cliente",
 	"giftcards.manage": "Cartes cadeaux",
 	"gallery.view": "Bibliothèque de composants (interne)",
 } as const;

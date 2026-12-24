@@ -1,4 +1,4 @@
-/** « Ma vitrine » sections (approved structure: seven cards, one editor each). */
+/** « Ma vitrine » sections (approved structure: eight cards, one editor each; « Livraison » has its own pages). */
 import type { Capability } from "@studio/lib/auth/permissions";
 
 export type VitrineSection = {
@@ -50,6 +50,12 @@ export const VITRINE_SECTIONS: readonly VitrineSection[] = [
 		title: "Moyens de règlement",
 		description: "Wave et Orange Money : numéros, titulaires et moyens activés.",
 		capability: "settlement.view",
+	},
+	{
+		slug: "livraison",
+		title: "Livraison",
+		description: "Zones, tarifs et délais.",
+		capability: "livraison.view",
 	},
 ];
 

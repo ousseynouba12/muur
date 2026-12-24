@@ -10,7 +10,15 @@ const STOREFRONT_ALLOWLIST = [
 	"ui/components/brand(?:/[a-z-]+)?",
 	"lib/fonts",
 	"lib/utils",
+	// « Livraison » delivery contract (pure: keys, parsing, matching, validation).
+	"lib/merchant-settings/delivery",
 	"lib/merchant-settings/settlement",
+	// The order e-mails' payment-instruction snapshot (pure), written by Studio once a delivery
+	// request's fee is confirmed — the same keys the storefront writes at checkout.
+	"lib/manual-settlement/email-snapshot",
+	"lib/manual-settlement/view",
+	// Payment-confirmation e-mail rules shared with the storefront's ORDER_FULLY_PAID handler (pure).
+	"lib/order-notifications/payment-confirmation",
 	// « Ma vitrine » storefront settings contract (pure: keys, parsing, limits).
 	"lib/merchant-settings/storefront",
 	// Pure content configuration (no data layer): the homepage merchandising the storefront

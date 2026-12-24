@@ -6,6 +6,7 @@ import { breadcrumbsFor } from "@studio/lib/navigation";
 import { visibleVitrineSections } from "@studio/lib/vitrine/sections";
 import { summarize } from "@studio/lib/vitrine/rules";
 import { readVitrineCollections, readVitrineState } from "@studio/lib/vitrine/service";
+import { readDeliveryState } from "@studio/lib/delivery/service";
 import { AccessDenied } from "@studio/ui/access-denied";
 import { studioButtonClassName } from "@studio/ui/button";
 import { Card } from "@studio/ui/card";
@@ -17,9 +18,19 @@ import { VITRINE_ICONS } from "./icons";
 export const metadata: Metadata = { title: "Ma vitrine" };
 
 export default async function VitrinePage() {
-	const { session, allowed } = await guardPage(["vitrine.view", "settlement.view"]);
+	const { session, allowed } = await guardPage(["vitrine.view", "settlement.view", "livraison.view"]);
 	const sections = visibleVitrineSections(session.capabilities);
-	const state = allowed ? await readVitrineState(session) : null;
+	const vitrineAccess = session.can("vitrine.view").allowed || session.can("settlement.view").allowed;
+	const state = allowed && vitrineAccess ? await readVitrineState(session) : null;
+	const delivery = allowed && session.can("livraison.view").allowed ? await readDeliveryState(session) : null;
+	const deliverySummary =
+		delivery?.status === "ok"
+			? delivery.data.areas.length === 0
+				? delivery.data.settings?.pickup.enabled
+					? "Aucune zone · retrait proposé"
+					: "Aucune zone configurée"
+				: `${delivery.data.areas.length} zone${delivery.data.areas.length > 1 ? "s" : ""}, ${delivery.data.areas.filter((area) => area.active).length} active${delivery.data.areas.filter((area) => area.active).length > 1 ? "s" : ""}${delivery.data.settings?.pickup.enabled ? " · retrait proposé" : ""}`
+			: "Indisponible pour le moment";
 	const collections =
 		state?.status === "ok" &&
 		state.data.settings.hero?.destination.type === "collection" &&
@@ -53,7 +64,7 @@ export default async function VitrinePage() {
 			/>
 			{!allowed ? (
 				<AccessDenied />
-			) : state?.status !== "ok" ? (
+			) : vitrineAccess && state?.status !== "ok" ? (
 				<ErrorState
 					description={state?.status === "unavailable" ? state.message : "Ma vitrine est indisponible."}
 				/>
@@ -61,11 +72,16 @@ export default async function VitrinePage() {
 				<ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 					{sections.map((section) => {
 						const Icon = VITRINE_ICONS[section.slug];
-						const summary = summarize(section.slug, {
-							settings: state.data.settings,
-							settlement: state.data.settlement,
-							collectionName,
-						});
+						const summary =
+							section.slug === "livraison"
+								? deliverySummary
+								: state?.status === "ok"
+									? summarize(section.slug, {
+											settings: state.data.settings,
+											settlement: state.data.settlement,
+											collectionName,
+										})
+									: "";
 						return (
 							<li key={section.slug}>
 								<Link
