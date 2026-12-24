@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ExternalLink } from "lucide-react";
 import { guardPage } from "@studio/lib/auth/guard";
 import { breadcrumbsFor } from "@studio/lib/navigation";
-import { visibleVitrineSections } from "@studio/lib/vitrine";
+import { visibleVitrineSections } from "@studio/lib/vitrine/sections";
+import { summarize } from "@studio/lib/vitrine/rules";
+import { readVitrineCollections, readVitrineState } from "@studio/lib/vitrine/service";
 import { AccessDenied } from "@studio/ui/access-denied";
+import { studioButtonClassName } from "@studio/ui/button";
 import { Card } from "@studio/ui/card";
+import { ErrorState } from "@studio/ui/error-state";
 import { PageHeader } from "@studio/ui/page-header";
 import { StatusBadge } from "@studio/ui/status-badge";
 import { VITRINE_ICONS } from "./icons";
@@ -13,19 +17,55 @@ import { VITRINE_ICONS } from "./icons";
 export const metadata: Metadata = { title: "Ma vitrine" };
 
 export default async function VitrinePage() {
-	const { session, allowed } = await guardPage(["vitrine.manage", "settlement.view"]);
+	const { session, allowed } = await guardPage(["vitrine.view", "settlement.view"]);
 	const sections = visibleVitrineSections(session.capabilities);
+	const state = allowed ? await readVitrineState(session) : null;
+	const collections =
+		state?.status === "ok" &&
+		state.data.settings.hero?.destination.type === "collection" &&
+		session.can("vitrine.merchandising").allowed
+			? await readVitrineCollections(session, state.data.channel.id)
+			: null;
+	const collectionName = (id: string) =>
+		collections?.status === "ok"
+			? (collections.data.find((collection) => collection.id === id)?.name ?? null)
+			: "Une collection";
+
 	return (
 		<>
 			<PageHeader
 				title="Ma vitrine"
 				description="Ce que vos clientes et clients voient en arrivant sur la boutique."
 				breadcrumbs={breadcrumbsFor("/vitrine")}
+				actions={
+					state?.status === "ok" && state.data.storefrontHome ? (
+						<a
+							href={state.data.storefrontHome}
+							target="_blank"
+							rel="noopener noreferrer"
+							className={studioButtonClassName({ variant: "outline-solid" })}
+						>
+							<ExternalLink className="h-4 w-4" aria-hidden="true" />
+							Voir ma boutique
+						</a>
+					) : null
+				}
 			/>
-			{allowed ? (
+			{!allowed ? (
+				<AccessDenied />
+			) : state?.status !== "ok" ? (
+				<ErrorState
+					description={state?.status === "unavailable" ? state.message : "Ma vitrine est indisponible."}
+				/>
+			) : (
 				<ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 					{sections.map((section) => {
 						const Icon = VITRINE_ICONS[section.slug];
+						const summary = summarize(section.slug, {
+							settings: state.data.settings,
+							settlement: state.data.settlement,
+							collectionName,
+						});
 						return (
 							<li key={section.slug}>
 								<Link
@@ -39,14 +79,20 @@ export default async function VitrinePage() {
 													<Icon className="h-5 w-5 text-foreground" strokeWidth={1.75} aria-hidden="true" />
 												) : null}
 											</span>
-											{section.capability === "settlement.view" ? (
+											{section.capability === "settlement.view" || section.slug === "contact" ? (
 												<StatusBadge tone="pending">Propriétaire</StatusBadge>
 											) : null}
 										</div>
 										<span className="font-semibold text-foreground">{section.title}</span>
-										<span className="mt-1 flex-1 text-sm text-muted-foreground">{section.description}</span>
+										<span className="mt-1 text-sm text-muted-foreground">{section.description}</span>
+										<span
+											className="mt-3 line-clamp-2 flex-1 break-words text-sm font-medium text-foreground"
+											data-testid={`summary-${section.slug}`}
+										>
+											{summary}
+										</span>
 										<span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-hibiscus">
-											Ouvrir
+											Modifier
 											<ArrowRight
 												className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
 												aria-hidden="true"
@@ -58,8 +104,6 @@ export default async function VitrinePage() {
 						);
 					})}
 				</ul>
-			) : (
-				<AccessDenied />
 			)}
 		</>
 	);

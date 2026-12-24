@@ -7,6 +7,7 @@ import { MobileTopBar } from "@studio/ui/shell/mobile-top-bar";
 import { Sidebar } from "@studio/ui/shell/sidebar";
 import { ToastProvider } from "@studio/ui/toast";
 import { signOutAction } from "./actions";
+import { storefrontHome } from "@studio/lib/vitrine/service";
 
 // Per-request authentication: never prerendered or cached.
 export const dynamic = "force-dynamic";
@@ -21,7 +22,13 @@ export default async function StudioLayout({ children }: { children: ReactNode }
 	const staffName =
 		[session.identity.firstName, session.identity.lastName].filter(Boolean).join(" ") ||
 		session.identity.email;
-	const shell = { navigation, staffName, storefrontUrl: getStudioEnv().storefrontUrl, signOutAction };
+	// « Voir ma boutique »: the storefront home of the Studio channel (not another channel's).
+	const shell = {
+		navigation,
+		staffName,
+		storefrontUrl: storefrontHome(getStudioEnv().channel),
+		signOutAction,
+	};
 
 	return (
 		<ToastProvider>
