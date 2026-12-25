@@ -1,0 +1,40 @@
+<!-- Gift card (Saleor "send_gift_card"), installed on the XOF channel only (« F CFA »). Sent by Saleor when it issues a card bought in the shop
+     (the order became fully paid), when MURIDEEN Studio creates a card, and on « Renvoyer ».
+     Payload: gift_card.code / .balance / .currency, resending, recipient_email (no order, no
+     metadata). The balance is printed as Saleor sends it (« 50000 F CFA »): the payload has no
+     formatted label, and Saleor's price helper formats in English. The code is plain text, large
+     and spaced, so it can be read aloud or copied; no image. -->
+<tr><td class="px" style="background-color:#FFFAF8;padding:32px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
+<p style="margin:0 0 6px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Carte cadeau</p>
+<h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">{{#if resending}}Voici à nouveau votre carte cadeau.{{else}}Votre carte cadeau MURIDEEN est prête.{{/if}}</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6;">{{#if user.first_name}}Bonjour {{user.first_name}},{{else}}Bonjour,{{/if}}</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">{{#if resending}}Comme demandé, voici de nouveau votre carte cadeau MURIDEEN. Son solde est celui du jour de cet envoi.{{else}}Voici votre carte cadeau MURIDEEN. Vous pouvez l'utiliser sur la boutique en ligne, ou la transmettre à la personne de votre choix.{{/if}}</p>
+</td></tr>
+<tr><td class="px" style="background-color:#FFFAF8;padding:8px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
+<!-- Same composition as the card drawn on the product page (wordmark, « Carte cadeau », « Le plaisir
+     d'offrir », amount), in tables and inline styles only: Gmail removes inline SVG, so the
+     signature motif is left out rather than sent as an image. -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#48152E;border-radius:16px;">
+<tr><td style="padding:26px 26px 0;font-family:Georgia,'Times New Roman',serif;font-size:30px;line-height:1;color:#FFFAF8;">murideen<span style="color:#D7A1B6;">.</span></td></tr>
+<tr><td style="padding:10px 26px 22px;font-size:12px;letter-spacing:3px;text-transform:uppercase;color:#EBD3DC;">Carte cadeau</td></tr>
+<tr><td style="padding:0 26px 4px;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:17px;line-height:1.3;color:#EBD3DC;">Le plaisir d'offrir</td></tr>
+<tr><td style="padding:0 26px 18px;font-family:Georgia,'Times New Roman',serif;font-size:30px;line-height:1.2;color:#FFFAF8;">{{gift_card.balance}} {{#if gift_card.currency}}F CFA{{/if}}</td></tr>
+<tr><td style="padding:14px 26px 4px;border-top:1px solid #6B2D48;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#EBD3DC;">Code</td></tr>
+<tr><td style="padding:0 26px 26px;font-family:'Courier New',Courier,monospace;font-size:24px;font-weight:bold;letter-spacing:3px;color:#FFFAF8;">{{gift_card.code}}</td></tr>
+</table>
+</td></tr>
+<tr><td class="px" style="background-color:#FFFAF8;padding:16px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
+<p style="margin:0 0 8px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Comment l'utiliser</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td valign="top" style="padding:4px 10px 4px 0;font-size:14px;font-weight:bold;color:#982653;">1.</td><td style="padding:4px 0;font-size:14px;line-height:1.6;">Choisissez vos articles sur la boutique MURIDEEN.</td></tr>
+<tr><td valign="top" style="padding:4px 10px 4px 0;font-size:14px;font-weight:bold;color:#982653;">2.</td><td style="padding:4px 0;font-size:14px;line-height:1.6;">Au moment de payer, saisissez le code ci-dessus dans « Code promo ou carte cadeau ».</td></tr>
+<tr><td valign="top" style="padding:4px 10px 4px 0;font-size:14px;font-weight:bold;color:#982653;">3.</td><td style="padding:4px 0;font-size:14px;line-height:1.6;">Le montant est déduit de votre commande. S'il reste un montant à régler, vous le payez selon les instructions de paiement habituelles.</td></tr>
+</table>
+<p style="margin:12px 0 0;font-size:14px;line-height:1.6;">Le solde non utilisé reste disponible pour vos prochains achats. Cette carte n'a pas de date d'expiration.</p>
+</td></tr>
+<tr><td class="px" style="background-color:#FFFAF8;padding:16px 28px 32px;border-radius:0 0 20px 20px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="border:1px solid #48152E;border-radius:999px;"><a href="__STOREFRONT_URL__" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:bold;color:#48152E;text-decoration:none;">Découvrir la boutique</a></td>
+</tr></table>
+<p style="margin:12px 0 0;font-size:12px;line-height:1.5;color:#6E4A5A;">Gardez ce code pour vous ou pour la personne à qui vous l'offrez : toute personne qui le connaît peut l'utiliser. MURIDEEN ne vous le demandera jamais par téléphone ou par message.</p>
+</td></tr>

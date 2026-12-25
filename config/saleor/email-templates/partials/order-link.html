@@ -3,5 +3,5 @@
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
 <td style="border:1px solid #48152E;border-radius:999px;"><a href="__STOREFRONT_URL__/order/{{order.id}}" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:bold;color:#48152E;text-decoration:none;">Voir ma commande</a></td>
 </tr></table>
-<p style="margin:12px 0 0;font-size:12px;line-height:1.5;color:#6E4A5A;">Par sécurité, l'adresse e-mail de la commande vous sera demandée pour afficher les détails de livraison.</p>
+<p style="margin:12px 0 0;font-size:12px;line-height:1.5;color:#6E4A5A;">Par sécurité, l'adresse e-mail de la commande vous sera demandée pour afficher {{#if order.metadata.murideen_gift_card_order}}le détail de votre commande{{else}}les détails de livraison{{/if}}.</p>
 </td></tr>

@@ -67,10 +67,11 @@ export const EMAILS = [
 		subjectField: "order_fulfillment_confirmation_subject",
 		// Pickup orders (Saleor click & collect) are handed over, not shipped.
 		// Partial / final fulfilment: Studio's murideen_fulfil_partial / murideen_fulfil_final.
+		// Gift card orders (murideen_gift_card_order): Saleor fulfils them itself once fully paid.
 		subject:
-			"{{#if order.collection_point_name}}{{#if order.metadata.murideen_fulfil_partial}}Commande n° {{ order.number }} : retrait partiel — merci{{else}}Commande n° {{ order.number }} retirée — merci{{/if}}{{else}}{{#if order.metadata.murideen_fulfil_partial}}Une partie de votre commande n° {{ order.number }} est en route{{else}}{{#if order.metadata.murideen_fulfil_final}}La suite de votre commande n° {{ order.number }} est en route{{else}}Votre commande n° {{ order.number }} est en route{{/if}}{{/if}}{{/if}}",
+			"{{#if order.metadata.murideen_gift_card_order}}Votre carte cadeau est émise — commande n° {{ order.number }}{{else}}{{#if order.collection_point_name}}{{#if order.metadata.murideen_fulfil_partial}}Commande n° {{ order.number }} : retrait partiel — merci{{else}}Commande n° {{ order.number }} retirée — merci{{/if}}{{else}}{{#if order.metadata.murideen_fulfil_partial}}Une partie de votre commande n° {{ order.number }} est en route{{else}}{{#if order.metadata.murideen_fulfil_final}}La suite de votre commande n° {{ order.number }} est en route{{else}}Votre commande n° {{ order.number }} est en route{{/if}}{{/if}}{{/if}}{{/if}}",
 		preheader:
-			"{{#if order.collection_point_name}}Les articles de votre commande n° {{order.number}} vous ont été remis.{{else}}Les articles de votre commande n° {{order.number}} ont été expédiés.{{/if}}",
+			"{{#if order.metadata.murideen_gift_card_order}}Votre carte cadeau est émise : son code arrive dans un e-mail séparé.{{else}}{{#if order.collection_point_name}}Les articles de votre commande n° {{order.number}} vous ont été remis.{{else}}Les articles de votre commande n° {{order.number}} ont été expédiés.{{/if}}{{/if}}",
 	},
 	{
 		name: "order-pickup-ready",
@@ -101,6 +102,16 @@ export const EMAILS = [
 		subject:
 			"{{#if order.metadata.murideen_refund_full}}Remboursement — commande n° {{ order.number }}{{else}}Remboursement partiel — commande n° {{ order.number }}{{/if}}",
 		preheader: "Le remboursement de votre commande n° {{order.number}} a été enregistré.",
+	},
+	{
+		name: "gift-card",
+		label: "Carte cadeau",
+		templateField: "send_gift_card",
+		subjectField: "send_gift_card_subject",
+		// Issued after full payment, created in Studio, or resent (payload.resending).
+		subject:
+			"{{#if resending}}Votre carte cadeau MURIDEEN (nouvel envoi){{else}}Votre carte cadeau MURIDEEN{{/if}}",
+		preheader: "Le montant et le code de votre carte cadeau MURIDEEN.",
 	},
 	{
 		name: "account-confirmation",

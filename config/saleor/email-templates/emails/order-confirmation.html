@@ -1,7 +1,10 @@
 <!-- Order received. Sent by Saleor on checkoutComplete (order creation), paid or not.
      Delivery request (order.metadata.murideen_delivery_quote, « Tarif sur devis »): the delivery
      fee is not known yet — no payment instructions here; they are sent with « Commande
-     confirmée » once MURIDEEN has confirmed the fee. -->
+     confirmée » once MURIDEEN has confirmed the fee.
+     Gift card purchase (order.metadata.murideen_gift_card_order): same payment instructions as
+     any unpaid order; the card and its code follow by e-mail once the payment is confirmed.
+     No delivery block (see partials/customer.html). -->
 <tr><td class="px" style="background-color:#FFFAF8;padding:32px 28px 8px;font-family:Helvetica,Arial,sans-serif;color:#48152E;">
 <p style="margin:0 0 6px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6E4A5A;">Commande n° {{order.number}}</p>
 <h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">{{#if order.metadata.murideen_delivery_quote}}Merci pour votre demande.{{else}}Merci pour votre commande.{{/if}}</h1>
@@ -13,7 +16,11 @@
 <td style="background-color:#F6E8EC;border:1px solid #D7A1B6;border-radius:999px;padding:6px 14px;font-size:13px;color:#982653;font-weight:bold;">Frais de livraison à confirmer</td>
 </tr></table>
 {{else}}
+{{#if order.metadata.murideen_gift_card_order}}
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Votre commande de carte cadeau a bien été enregistrée. Vous recevrez votre carte cadeau et son code unique par e-mail dès que votre règlement aura été confirmé.</p>
+{{else}}
 <p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Votre commande a bien été enregistrée. Vous trouverez son récapitulatif ci-dessous.</p>
+{{/if}}
 {{#if order.metadata.murideen_settlement}}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;"><tr>
 <td style="background-color:#F6E8EC;border:1px solid #D7A1B6;border-radius:999px;padding:6px 14px;font-size:13px;color:#982653;font-weight:bold;">Statut du paiement : en attente de paiement</td>
