@@ -1,4 +1,6 @@
 fragment OrderFullDetails on Order {
+	# Gift card orders are digital: « Carte cadeau envoyée », never « Expédiée ».
+	isShippingRequired
 	id
 	number
 	created
@@ -26,6 +28,11 @@ fragment OrderFullDetails on Order {
 			amount
 			currency
 		}
+	}
+	# Negative while money is still owed: the remaining amount of a partly paid order.
+	totalBalance {
+		amount
+		currency
 	}
 	total {
 		gross {

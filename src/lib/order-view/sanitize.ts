@@ -15,7 +15,13 @@ type OrderViewSanitizable = {
 	totalCaptured?: unknown;
 };
 
-const QUOTE_FLAG_KEYS = ["murideen_delivery_quote", "murideen_delivery_quote_confirmed"] as const;
+const QUOTE_FLAG_KEYS = [
+	"murideen_delivery_quote",
+	"murideen_delivery_quote_confirmed",
+	// Gift card order flag and value of gift cards used: amounts, no personal data.
+	"murideen_gift_card_order",
+	"murideen_gift_card_label",
+] as const;
 
 function quoteFlagsOnly(info: unknown): Record<string, string> | null {
 	if (typeof info !== "object" || info === null) return null;
@@ -37,8 +43,8 @@ export function sanitizeOrderForClient<T extends OrderViewSanitizable>(order: T,
 			shippingAddress: null,
 			billingAddress: null,
 			deliveryMethod: null,
-			// Only the « fee to be confirmed » flags (no personal data): the public summary must never
-			// show an unconfirmed delivery fee as free.
+			// Only the « fee to be confirmed » and gift card flags (no personal data): the public summary
+			// must never show an unconfirmed delivery fee as free, nor a gift card order as shipped.
 			deliveryInfo: quoteFlagsOnly(order.deliveryInfo),
 			voucher: null,
 			fulfillments: [],

@@ -20,11 +20,12 @@ Rows are keyed by file and enclosing function, not line, so formatting does not 
 | mutate           | checkoutLinesAddDocument                 | —                                             | src/app/(checkout)/actions.ts › recoverOrphanedCheckout                                       |
 | mutate           | deliveryOptionsCalculateDocument         | —                                             | src/app/(checkout)/actions.ts › refreshDeliveryOptions                                        |
 | rawMutation      | —                                        | —                                             | src/app/(checkout)/actions.ts › registerCheckoutAccount                                       |
+| mutate           | checkoutRemovePromoCodeDocument          | —                                             | src/app/(checkout)/actions.ts › removeCheckoutGiftCard                                        |
 | mutate           | checkoutLinesDeleteDocument              | —                                             | src/app/(checkout)/actions.ts › removeCheckoutLines                                           |
 | mutate           | checkoutRemovePromoCodeDocument          | —                                             | src/app/(checkout)/actions.ts › removeCheckoutPromoCode                                       |
 | rawMutation      | —                                        | —                                             | src/app/(checkout)/actions.ts › requestCheckoutPasswordReset                                  |
 | mutate           | checkoutCompleteDocument                 | —                                             | src/app/(checkout)/actions.ts › runCheckoutComplete                                           |
-| mutate ×2        | checkoutMetadataUpdateDocument           | —                                             | src/app/(checkout)/actions.ts › runCheckoutComplete                                           |
+| mutate ×4        | checkoutMetadataUpdateDocument           | —                                             | src/app/(checkout)/actions.ts › runCheckoutComplete                                           |
 | liveQuery        | checkoutCollectionPointsDocument         | —                                             | src/app/(checkout)/actions.ts › selectCheckoutPickup                                          |
 | mutate           | checkoutDeliveryMethodUpdateDocument     | —                                             | src/app/(checkout)/actions.ts › selectCheckoutPickup                                          |
 | mutate           | userSetDefaultAddressDocument            | —                                             | src/app/(checkout)/actions.ts › setUserDefaultAddress                                         |
@@ -43,6 +44,8 @@ Rows are keyed by file and enclosing function, not line, so formatting does not 
 | mutate           | AccountAddressUpdateDocument             | —                                             | src/app/(storefront)/[locale]/[channel]/(main)/account/actions.ts › updateAddress             |
 | mutate           | AccountUpdateDocument                    | —                                             | src/app/(storefront)/[locale]/[channel]/(main)/account/actions.ts › updateProfile             |
 | mutate           | CheckoutAddLineDocument                  | —                                             | src/app/actions.ts › addVariantToCart                                                         |
+| mutate           | CheckoutDeleteLinesDocument              | —                                             | src/app/actions.ts › addVariantToCart                                                         |
+| mutate           | CheckoutLinesUpdateDocument              | —                                             | src/app/actions.ts › addVariantToCart                                                         |
 | mutate           | CheckoutDeleteLinesDocument              | —                                             | src/app/actions.ts › deleteCartLine                                                           |
 | mutate           | CheckoutLinesUpdateDocument              | —                                             | src/app/actions.ts › updateCartLineQuantity                                                   |
 | rawMutation      | —                                        | —                                             | src/app/api/auth/register/route.ts › POST                                                     |

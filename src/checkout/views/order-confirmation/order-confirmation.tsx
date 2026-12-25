@@ -127,13 +127,19 @@ export const OrderConfirmation = () => {
 	const shippingAddress = order.shippingAddress;
 	const billingLabel = billingCityCountry(order.billingAddress ?? null);
 	const email = order.userEmail || "";
+	// Gift card purchase (digital, no delivery): « Carte cadeau envoyée », never « Expédiée ».
+	const giftCardOrder =
+		!order.isShippingRequired &&
+		(order.deliveryInfo as Record<string, string | undefined> | null)?.murideen_gift_card_order === "1";
 	// Pickup orders are handed over, not shipped: « Retirée » rather than « Expédiée ».
 	const statusLabel =
-		order.deliveryMethod?.__typename === "Warehouse" && order.status === "FULFILLED"
-			? t("pickedUp")
-			: order.deliveryMethod?.__typename === "Warehouse" && order.status === "PARTIALLY_FULFILLED"
-				? t("partiallyPickedUp")
-				: getCustomerOrderStatusLabel(tStatus, order.status, order.statusDisplay);
+		giftCardOrder && order.status === "FULFILLED"
+			? t("giftCardSent")
+			: order.deliveryMethod?.__typename === "Warehouse" && order.status === "FULFILLED"
+				? t("pickedUp")
+				: order.deliveryMethod?.__typename === "Warehouse" && order.status === "PARTIALLY_FULFILLED"
+					? t("partiallyPickedUp")
+					: getCustomerOrderStatusLabel(tStatus, order.status, order.statusDisplay);
 	const method = order.deliveryMethod && "name" in order.deliveryMethod ? order.deliveryMethod : null;
 	const days = deliveryWindow(method);
 	// « Livraison » snapshot (texts as they were when the customer ordered).
@@ -200,7 +206,11 @@ export const OrderConfirmation = () => {
 							</h1>
 							{verified ? (
 								<p className="mt-3 text-foreground/80">
-									{quotePending ? t("quoteRegistered") : t("registered")}
+									{quotePending
+										? t("quoteRegistered")
+										: giftCardOrder
+											? t("giftCardRegistered")
+											: t("registered")}
 								</p>
 							) : null}
 							<dl className="mt-6 flex flex-wrap items-center justify-center gap-2 text-sm">
@@ -229,6 +239,24 @@ export const OrderConfirmation = () => {
 							</dl>
 						</section>
 
+						{giftCardOrder ? (
+							<section
+								className="rounded-card bg-card p-6 md:p-8"
+								aria-labelledby="gift-card-title"
+								data-testid="order-gift-card"
+							>
+								<h2 id="gift-card-title" className="font-display text-h3 text-foreground">
+									{order.status === "FULFILLED" ? t("giftCardSentTitle") : t("giftCardPendingTitle")}
+								</h2>
+								<p className="mt-3 text-sm text-foreground/80">
+									{order.status === "FULFILLED"
+										? t("giftCardSentBody")
+										: verified && email
+											? t("giftCardPendingBody", { email })
+											: t("giftCardPendingBodyNoEmail")}
+								</p>
+							</section>
+						) : null}
 						{verified && quotePending ? (
 							<section
 								className="rounded-card bg-card p-6 md:p-8"

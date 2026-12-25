@@ -341,8 +341,10 @@
 			"FULFILLED": "Wysłane"
 		},
 		"fulfillment": {
-			"orderConfirmed": "Zamówienie potwierdzone",
-			"orderConfirmedDescription": "Płatność potwierdzona i zamówienie złożone",
+			"orderPlaced": "Zamówienie złożone",
+			"orderPlacedDescription": "Twoje zamówienie zostało złożone",
+			"giftCardSent": "Karta podarunkowa wysłana",
+			"giftCardSentDescription": "Twoja karta podarunkowa została wysłana e-mailem",
 			"FULFILLED": "Wysłane",
 			"FULFILLEDDescription": "Twoje zamówienie zostało wysłane",
 			"CANCELED": "Realizacja anulowana",

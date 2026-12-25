@@ -341,8 +341,10 @@
 			"FULFILLED": "Lähetetty"
 		},
 		"fulfillment": {
-			"orderConfirmed": "Tilaus vahvistettu",
-			"orderConfirmedDescription": "Maksu vahvistettu ja tilaus tehty",
+			"orderPlaced": "Tilaus vastaanotettu",
+			"orderPlacedDescription": "Tilauksesi on vastaanotettu",
+			"giftCardSent": "Lahjakortti lähetetty",
+			"giftCardSentDescription": "Lahjakorttisi on lähetetty sähköpostitse",
 			"FULFILLED": "Lähetetty",
 			"FULFILLEDDescription": "Tilauksesi on lähetetty",
 			"CANCELED": "Toimitus peruutettu",

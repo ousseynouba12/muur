@@ -162,6 +162,10 @@ fragment CheckoutLineFragment on CheckoutLine {
 		}
 		product {
 			name
+			# Gift cards are bought on their own, and never with a code or another card.
+			productType {
+				kind
+			}
 			translation(languageCode: $languageCode) {
 				language {
 					code

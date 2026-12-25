@@ -11,6 +11,8 @@ import {
 } from "@/gql/graphql";
 import { emitCommerceEvent } from "@/lib/analytics/emit.server";
 import * as Checkout from "@/lib/checkout";
+import { cartComposition } from "@/lib/gift-cards/rules";
+import { CART_NOTICE_COOKIE, CART_NOTICE_GIFT_CARD_SEPARATE } from "@/lib/gift-cards/cart-notice";
 
 // Private state (session/cart cookies) lives in dynamic holes that read cookies at
 // request time — it is never in the shared cache, so there is nothing global to
@@ -132,6 +134,31 @@ export async function addVariantToCart(input: {
 
 	if (addResult.data.checkoutLinesAdd?.errors?.length) {
 		console.error("Add to cart failed:", addResult.data.checkoutLinesAdd.errors);
+		return;
+	}
+
+	// Gift cards are bought on their own: an addition that would mix them with other items is
+	// taken back, and the button says why (a one-minute notice read in the browser only).
+	const lines = addResult.data.checkoutLinesAdd?.checkout?.lines ?? [];
+	if (cartComposition(lines).mixed) {
+		const variantId = decodeURIComponent(input.variantId);
+		const added = lines.find((line) => line.variant.id === variantId);
+		if (added && added.quantity > 1) {
+			await mutate(CheckoutLinesUpdateDocument, {
+				variables: { checkoutId: checkout.id, lines: [{ lineId: added.id, quantity: added.quantity - 1 }] },
+			});
+		} else if (added) {
+			await mutate(CheckoutDeleteLinesDocument, {
+				variables: { checkoutId: checkout.id, lineIds: [added.id] },
+			});
+		}
+		(await cookies()).set(CART_NOTICE_COOKIE, CART_NOTICE_GIFT_CARD_SEPARATE, {
+			maxAge: 60,
+			path: "/",
+			sameSite: "lax",
+			httpOnly: false,
+		});
+		refresh();
 		return;
 	}
 

@@ -68,7 +68,9 @@
 			"selectedA11y": "selected",
 			"chooseOption": "Choose {label}",
 			"searchOptions": "Search {label}",
-			"noMatchingOptions": "No matching options"
+			"noMatchingOptions": "No matching options",
+			"amountLabel": "Amount",
+			"optionLabel": "Option"
 		},
 		"attributes": {
 			"description": "Description",
@@ -87,6 +89,19 @@
 			"previous": "Previous image",
 			"next": "Next image",
 			"counter": "{current} / {total}"
+		},
+		"giftCardSeparate": "Gift cards are ordered separately from other items. Complete your current cart first, or remove its items.",
+		"giftCard": {
+			"eyebrow": "Digital gift card",
+			"cardLabel": "Gift card",
+			"tagline": "The joy of giving",
+			"amountChoice": "Amount of your choice",
+			"howTitle": "How it works",
+			"stepChoose": "Choose an amount.",
+			"stepPay": "Pay for your order by following the payment instructions.",
+			"stepReceive": "As soon as your payment is confirmed, you receive the card and its code by email.",
+			"usage": "The code is used on the shop at checkout, in one or several purchases. It does not expire.",
+			"separate": "Gift cards are ordered separately from other items."
 		}
 	},
 	"plp": {
@@ -397,11 +412,14 @@
 			"CANCELED": "Cancelled",
 			"EXPIRED": "Expired",
 			"RETURNED": "Returned",
-			"PARTIALLY_RETURNED": "Partially returned"
+			"PARTIALLY_RETURNED": "Partially returned",
+			"GIFT_CARD_SENT": "Gift card sent"
 		},
 		"fulfillment": {
-			"orderConfirmed": "Order confirmed",
-			"orderConfirmedDescription": "Payment confirmed and order placed",
+			"orderPlaced": "Order placed",
+			"orderPlacedDescription": "Your order has been placed",
+			"giftCardSent": "Gift card sent",
+			"giftCardSentDescription": "Your gift card has been sent by email",
 			"FULFILLED": "Shipped",
 			"FULFILLEDDescription": "Your order has been shipped",
 			"CANCELED": "Fulfillment cancelled",
@@ -571,10 +589,16 @@
 			"shippingQuote": "To be confirmed",
 			"itemsTotal": "Items total",
 			"finalAmountPending": "Final amount: sent once the delivery fee is confirmed.",
-			"totalPlusDelivery": "{amount} + delivery"
+			"totalPlusDelivery": "{amount} + delivery",
+			"giftCard": "Gift card",
+			"giftCardsApplied": "Applied gift cards",
+			"giftCardCode": "Gift card •••• {code}",
+			"giftCardBalance": "Available balance: {amount}",
+			"giftCardRemove": "Remove gift card •••• {code}",
+			"giftCardRemoveFailed": "The gift card could not be removed. Please try again."
 		},
 		"promo": {
-			"placeholder": "Discount code",
+			"placeholder": "Promo code or gift card",
 			"apply": "Apply",
 			"applying": "Applying…",
 			"removeAriaLabel": "Remove discount code"
@@ -682,7 +706,14 @@
 			"quoteNoPayment": "Do not pay anything yet: the payment instructions are e-mailed once the fee is confirmed.",
 			"quoteWhatsapp": "Write to us on WhatsApp",
 			"quoteWhatsappMessage": "Hello, I am writing about my delivery request no. {number}.",
-			"quoteFee": "fee to be confirmed"
+			"quoteFee": "fee to be confirmed",
+			"giftCardSent": "Gift card sent",
+			"giftCardRegistered": "Your gift card order is registered.",
+			"giftCardPendingTitle": "Your gift card arrives by email",
+			"giftCardPendingBody": "As soon as your payment is confirmed, the card and its code are sent to {email}.",
+			"giftCardPendingBodyNoEmail": "As soon as your payment is confirmed, the card and its code are sent to you by email.",
+			"giftCardSentTitle": "Your gift card has been sent",
+			"giftCardSentBody": "Find its code in the email « Votre carte cadeau MURIDEEN ». Remember to check your spam folder."
 		},
 		"orderFind": {
 			"title": "Find your order",
@@ -735,7 +766,11 @@
 			"emailInvalid": "This email address is not valid.",
 			"postalCodeInvalid": "This postal code is not valid for this country.",
 			"promoCodeInvalid": "This promo code is not valid for this cart.",
-			"passwordTooWeak": "Choose a stronger password: at least 8 characters, not only numbers, and different from your name or email."
+			"passwordTooWeak": "Choose a stronger password: at least 8 characters, not only numbers, and different from your name or email.",
+			"giftCardMixed": "Gift cards are ordered separately. Remove the gift card or the other items from your cart to continue.",
+			"giftCardNoPromo": "A gift card is paid only by following the payment instructions: no promo code or other gift card can be used to buy it.",
+			"giftCardNoGiftCard": "A gift card cannot be paid with another gift card. Remove the applied gift card to continue.",
+			"giftCardDiscounted": "This gift card's price does not match its value. No order was created: please try again later."
 		},
 		"gateways": {
 			"noneTitle": "Payment unavailable",
@@ -823,6 +858,11 @@
 			"otherLocalityLabel": "Your neighbourhood or town",
 			"otherLocalityNote": "Delivery on request: we will tell you whether we deliver there and at what fee.",
 			"otherLocalityRequired": "Enter your neighbourhood or town."
+		},
+		"giftCard": {
+			"noticeTitle": "Your gift card arrives by email",
+			"noticeBody": "As soon as your payment is confirmed, the card and its code are sent to {email}.",
+			"noticeBodyNoEmail": "As soon as your payment is confirmed, the card and its code are sent to you by email."
 		}
 	},
 	"home": {

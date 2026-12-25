@@ -1,9 +1,12 @@
 "use client";
 
+import { useEffect } from "react";
+import { useTranslations } from "next-intl";
 import { cn, formatMoney } from "@/lib/utils";
 import { useIntlLocale } from "@/hooks/use-storefront-href";
 import { DiscountPercentLabel } from "@/ui/components/ui/sale-label";
 import { useVariantOptionLabels } from "@/ui/components/pdp/use-variant-option-labels";
+import { publishGiftCardAmount } from "@/ui/components/pdp/gift-card-amount-store";
 
 /**
  * Fallback selector for variants that have no structured attributes.
@@ -48,30 +51,57 @@ export function VariantNameSelector({
 	variants,
 	selectedVariantId,
 	onSelect,
-	label = "Variant",
+	label,
 	isPending,
 }: VariantNameSelectorProps) {
 	const intlLocale = useIntlLocale();
 	const labels = useVariantOptionLabels();
+	const t = useTranslations("pdp.variant");
+
+	// Variants named after their own price (MURIDEEN gift card amounts): an amount picker, with no
+	// second copy of the price on each option.
+	const compact = (text: string) => text.replace(/[\s\u00a0\u202f]/g, "").toLowerCase();
+	const amountPicker =
+		variants.length > 0 &&
+		variants.every((v) => {
+			const price = v.pricing?.price?.gross;
+			return price
+				? compact(v.name) === compact(formatMoney(price.amount, price.currency, intlLocale))
+				: false;
+		});
 
 	// Check if prices differ between variants (show price if so)
 	const prices = variants
 		.map((v) => v.pricing?.price?.gross?.amount)
 		.filter((p): p is number => p !== undefined && p !== null);
-	const showPrices = prices.length > 1 && new Set(prices).size > 1;
+	const showPrices = !amountPicker && prices.length > 1 && new Set(prices).size > 1;
+	const heading = label ?? (amountPicker ? t("amountLabel") : t("optionLabel"));
 
 	const selectedVariant = variants.find((v) => v.id === selectedVariantId);
+
+	// The drawn gift card shows the amount being chosen (optimistic, follows the click at once).
+	const selectedGross = amountPicker ? selectedVariant?.pricing?.price?.gross : undefined;
+	const selectedAmount = selectedGross?.amount;
+	const selectedCurrency = selectedGross?.currency;
+	useEffect(() => {
+		publishGiftCardAmount(
+			selectedAmount !== undefined && selectedCurrency
+				? { amount: selectedAmount, currency: selectedCurrency }
+				: null,
+		);
+	}, [selectedAmount, selectedCurrency]);
+	useEffect(() => () => publishGiftCardAmount(null), []);
 
 	return (
 		<div className="space-y-3">
 			<div className="flex items-center gap-2">
-				<span className="text-sm font-medium">{label}</span>
+				<span className="text-sm font-medium">{heading}</span>
 				{selectedVariant && <span className="text-sm text-muted-foreground">{selectedVariant.name}</span>}
 			</div>
 
 			<div
 				role="group"
-				aria-label={label}
+				aria-label={heading}
 				aria-busy={isPending}
 				className={cn(
 					"flex flex-wrap gap-3 transition-opacity duration-150",

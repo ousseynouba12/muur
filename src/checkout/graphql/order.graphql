@@ -70,6 +70,8 @@ fragment OrderFragment on Order {
 	status
 	statusDisplay
 	userEmail
+	# Gift card orders are digital: no delivery line.
+	isShippingRequired
 	isPaid
 	channel {
 		slug
@@ -106,6 +108,8 @@ fragment OrderFragment on Order {
 			"murideen_pickup_instructions"
 			"murideen_delivery_quote"
 			"murideen_delivery_quote_confirmed"
+			"murideen_gift_card_order"
+			"murideen_gift_card_label"
 		]
 	)
 	total {

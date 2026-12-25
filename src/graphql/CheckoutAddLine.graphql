@@ -6,9 +6,13 @@ mutation CheckoutAddLine($id: ID!, $productVariantId: ID!) {
 				id
 				quantity
 				variant {
+					id
 					name
 					product {
 						name
+						productType {
+							kind
+						}
 					}
 				}
 			}

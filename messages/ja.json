@@ -341,8 +341,10 @@
 			"FULFILLED": "発送済み"
 		},
 		"fulfillment": {
-			"orderConfirmed": "注文確定",
-			"orderConfirmedDescription": "支払いが確認され、注文が確定しました",
+			"orderPlaced": "注文受付",
+			"orderPlacedDescription": "ご注文を受け付けました",
+			"giftCardSent": "ギフトカード送信済み",
+			"giftCardSentDescription": "ギフトカードをメールでお送りしました",
 			"FULFILLED": "発送済み",
 			"FULFILLEDDescription": "ご注文商品を発送しました",
 			"CANCELED": "フルフィルメント取消",

@@ -7,6 +7,13 @@ query OrderPaymentNotificationState($id: ID!, $claimKey: String!) {
 		number
 		chargeStatus
 		userEmail
+		# Nothing to pay (gift cards or a free order): Saleor sends « Paiement confirmé » itself
+		# when it creates the order already paid.
+		total {
+			gross {
+				amount
+			}
+		}
 		channel {
 			slug
 		}

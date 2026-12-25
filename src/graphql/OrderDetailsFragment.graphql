@@ -2,6 +2,8 @@ fragment OrderDetails on Order {
 	id
 	number
 	created
+	# Gift card orders are digital: « Carte cadeau envoyée », never « Expédiée ».
+	isShippingRequired
 	total {
 		gross {
 			amount

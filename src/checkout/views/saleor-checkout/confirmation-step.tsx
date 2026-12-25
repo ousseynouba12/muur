@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FC } from "react";
-import { AlertTriangle, ChevronLeft, Smartphone } from "lucide-react";
+import { AlertTriangle, ChevronLeft, Gift, Smartphone } from "lucide-react";
+import { cartComposition, giftCardCoverage } from "@/lib/gift-cards/rules";
 import { useTranslations } from "next-intl";
 import { Button } from "@/ui/components/ui/button";
 import { type AddressFragment, type CheckoutFragment } from "@/checkout/graphql";
@@ -68,6 +69,17 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 	const tDelivery = useTranslations("checkout.delivery");
 	// Delivery request: the fee is confirmed later by the shop, then the payment instructions.
 	const isQuote = useIsQuoteDelivery(checkout.delivery?.shippingMethod?.id);
+	// Gift card purchase (digital): sent by e-mail once the payment is confirmed.
+	const giftCardsOnly = cartComposition(checkout.lines).giftCardsOnly;
+	const tGiftCard = useTranslations("checkout.giftCard");
+	const giftCardAmount =
+		checkout.giftCards.length > 0
+			? giftCardCoverage({
+					lineTotals: checkout.lines.map((line) => line.totalPrice?.gross?.amount ?? 0),
+					shipping: checkout.shippingPrice?.gross?.amount ?? 0,
+					total: checkout.totalPrice?.gross?.amount ?? 0,
+				})
+			: 0;
 	const { resolveBlankCountry } = useAvailableShippingCountries();
 	const defaultBillingCountry = resolveBlankCountry(
 		checkout.billingAddress?.country?.code ?? checkout.shippingAddress?.country?.code,
@@ -236,6 +248,18 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 							<dd>{getFormattedMoney(discount, true)}</dd>
 						</div>
 					) : null}
+					{giftCardAmount > 0 ? (
+						<div className="flex justify-between" data-testid="confirmation-gift-card">
+							<dt className="text-muted-foreground">{tSummary("giftCard")}</dt>
+							<dd>
+								-
+								{formatMoneyWithFallback({
+									amount: giftCardAmount,
+									currency: checkout.totalPrice?.gross?.currency ?? "XOF",
+								})}
+							</dd>
+						</div>
+					) : null}
 					{isShippingRequired ? (
 						<div className="flex justify-between">
 							<dt className="text-muted-foreground">{tSummary("shipping")}</dt>
@@ -259,6 +283,30 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 					{isQuote ? <p className="text-sm text-muted-foreground">{tSummary("finalAmountPending")}</p> : null}
 				</dl>
 			</section>
+
+			{giftCardsOnly ? (
+				<section
+					aria-labelledby="gift-card-title"
+					data-testid="gift-card-notice"
+					className="rounded-card border border-border bg-card p-5"
+				>
+					<div className="flex items-start gap-3">
+						<span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-mist text-hibiscus">
+							<Gift className="h-4 w-4" aria-hidden="true" />
+						</span>
+						<div className="min-w-0 space-y-2">
+							<h2 id="gift-card-title" className="font-semibold text-foreground">
+								{tGiftCard("noticeTitle")}
+							</h2>
+							<p className="text-sm text-foreground/80">
+								{checkout.email
+									? tGiftCard("noticeBody", { email: checkout.email })
+									: tGiftCard("noticeBodyNoEmail")}
+							</p>
+						</div>
+					</div>
+				</section>
+			) : null}
 
 			{isQuote ? (
 				<section

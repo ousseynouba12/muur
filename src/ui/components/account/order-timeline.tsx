@@ -22,17 +22,21 @@ export async function OrderTimeline({ order, localeSlug }: Props) {
 
 	const events: TimelineEvent[] = [];
 
+	// The order being placed, whatever its payment state (shown in the « Paiement » card): never
+	// « Paiement confirmé » for an order still awaiting payment.
 	events.push({
-		label: t("orderConfirmed"),
-		description: t("orderConfirmedDescription"),
+		label: t("orderPlaced"),
+		description: t("orderPlacedDescription"),
 		date: new Date(order.created),
 		isCurrent: false,
 	});
 
 	for (const fulfillment of order.fulfillments) {
 		const statusKey = fulfillment.status;
-		const label = t(statusKey);
-		const baseDescription = t(`${statusKey}Description`);
+		// A gift card purchase is fulfilled by issuing the card (sent by e-mail), never « Expédiée ».
+		const giftCard = !order.isShippingRequired && statusKey === "FULFILLED";
+		const label = giftCard ? t("giftCardSent") : t(statusKey);
+		const baseDescription = giftCard ? t("giftCardSentDescription") : t(`${statusKey}Description`);
 		const itemCount = fulfillment.lines?.reduce((sum, l) => sum + l.quantity, 0) ?? 0;
 		const description =
 			itemCount > 0

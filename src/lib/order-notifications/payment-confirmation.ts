@@ -56,6 +56,7 @@ export type PaymentNotificationOrderState = {
 	id: string;
 	chargeStatus: string;
 	userEmail?: string | null;
+	total?: { gross: { amount: number } } | null;
 	channel: { slug: string };
 	claim?: string | null;
 	events?: readonly ({ type?: string | null; emailType?: string | null } | null)[] | null;
@@ -65,7 +66,13 @@ export type PaymentConfirmationDecision =
 	| { send: true; channel: string }
 	| {
 			send: false;
-			reason: "order_not_found" | "not_fully_paid" | "no_recipient" | "already_sent" | "already_triggered";
+			reason:
+				| "order_not_found"
+				| "not_fully_paid"
+				| "no_recipient"
+				| "already_sent"
+				| "already_triggered"
+				| "paid_at_creation";
 	  };
 
 const FULLY_PAID = new Set(["FULL", "OVERCHARGED"]);
@@ -85,6 +92,9 @@ export function decidePaymentConfirmation(
 		(event) => event?.type === "EMAIL_SENT" && event.emailType === "PAYMENT_CONFIRMATION",
 	);
 	if (alreadySent) return { send: false, reason: "already_sent" };
+	// Nothing to pay (gift cards cover it, or a free order): Saleor created the order already paid
+	// and sends « Paiement confirmé » itself, possibly after this webhook — never a second one.
+	if (order.total && order.total.gross.amount <= 0.0005) return { send: false, reason: "paid_at_creation" };
 	if (order.claim) return { send: false, reason: "already_triggered" };
 	return { send: true, channel: order.channel.slug };
 }

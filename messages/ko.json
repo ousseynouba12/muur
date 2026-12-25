@@ -332,8 +332,10 @@
 			"FULFILLED": "배송됨"
 		},
 		"fulfillment": {
-			"orderConfirmed": "주문 확인됨",
-			"orderConfirmedDescription": "결제가 확인되어 주문이 접수되었습니다",
+			"orderPlaced": "주문 접수",
+			"orderPlacedDescription": "주문이 접수되었습니다",
+			"giftCardSent": "기프트 카드 발송됨",
+			"giftCardSentDescription": "기프트 카드가 이메일로 발송되었습니다",
 			"FULFILLED": "배송됨",
 			"FULFILLEDDescription": "주문하신 상품이 배송되었습니다",
 			"CANCELED": "처리 취소됨",

@@ -8,9 +8,11 @@ type Props = {
 	status: OrderStatus;
 	statusDisplay: string;
 	localeSlug: string;
+	/** Nothing to deliver (gift card order). */
+	digital?: boolean;
 };
 
-export async function OrderStatusBadge({ status, statusDisplay, localeSlug }: Props) {
+export async function OrderStatusBadge({ status, statusDisplay, localeSlug, digital = false }: Props) {
 	const tStatus = await getTranslations({ locale: localeSlug, namespace: "account.orderStatus" });
 	const config = orderStatusBadgeStyle[status] ?? {
 		icon: Circle,
@@ -23,7 +25,7 @@ export async function OrderStatusBadge({ status, statusDisplay, localeSlug }: Pr
 			className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium ${config.badgeClassName}`}
 		>
 			<Icon className="h-4 w-4" strokeWidth={1.75} />
-			{getCustomerOrderStatusLabel(tStatus, status, statusDisplay)}
+			{getCustomerOrderStatusLabel(tStatus, status, statusDisplay, digital)}
 		</span>
 	);
 }

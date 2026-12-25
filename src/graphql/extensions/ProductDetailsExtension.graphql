@@ -1,4 +1,8 @@
 # Fork-owned fields on the PDP shell. Add selections here; do not edit ProductDetails.graphql.
 fragment ProductDetailsExtension on Product {
 	__typename
+	# MURIDEEN gift cards (digital, no delivery): their own product page and buy box wording.
+	productType {
+		kind
+	}
 }

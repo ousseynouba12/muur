@@ -113,7 +113,8 @@ export function ProductAttributes({
 				</AccordionItemWithContext>
 			)}
 
-			<AccordionItemWithContext value="shipping" className="border-border">
+			{/* `pdp-shipping-policy`: hidden on gift card pages (nothing is delivered). */}
+			<AccordionItemWithContext value="shipping" className="pdp-shipping-policy border-border">
 				<AccordionTrigger className="py-4 text-sm font-medium hover:no-underline">
 					{t("shippingReturns")}
 				</AccordionTrigger>

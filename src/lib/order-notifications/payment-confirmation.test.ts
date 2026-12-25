@@ -21,6 +21,14 @@ describe("decidePaymentConfirmation", () => {
 		expect(decidePaymentConfirmation({ ...paid, chargeStatus: "OVERCHARGED" }).send).toBe(true);
 	});
 
+	it("never sends for an order paid at creation (gift cards or free): Saleor sends it itself", () => {
+		expect(decidePaymentConfirmation({ ...paid, total: { gross: { amount: 0 } } })).toEqual({
+			send: false,
+			reason: "paid_at_creation",
+		});
+		expect(decidePaymentConfirmation({ ...paid, total: { gross: { amount: 9000 } } }).send).toBe(true);
+	});
+
 	it("never sends for an unpaid or partially paid order, whatever the webhook said", () => {
 		expect(decidePaymentConfirmation({ ...paid, chargeStatus: "NONE" })).toEqual({
 			send: false,

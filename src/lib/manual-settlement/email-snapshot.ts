@@ -51,6 +51,11 @@ function formatMoney(money: Money, locale: string): string {
 	}
 }
 
+/** An amount as the e-mails print it (« 12 000 F CFA »); empty when unknown. */
+export function formatEmailMoney(money: Money): string {
+	return formatMoney(money, SETTLEMENT_EMAIL_LOCALE);
+}
+
 /** "+221 77 000 00 01" → "+221770000001" (empty when absent). */
 function toTel(display: string | undefined): string {
 	const digits = (display ?? "").replace(/\D/g, "");

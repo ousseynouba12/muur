@@ -341,8 +341,10 @@
 			"FULFILLED": "Sendt"
 		},
 		"fulfillment": {
-			"orderConfirmed": "Bestilling bekreftet",
-			"orderConfirmedDescription": "Betaling bekreftet og bestilling lagt inn",
+			"orderPlaced": "Bestilling mottatt",
+			"orderPlacedDescription": "Bestillingen din er mottatt",
+			"giftCardSent": "Gavekort sendt",
+			"giftCardSentDescription": "Gavekortet ditt er sendt på e-post",
 			"FULFILLED": "Sendt",
 			"FULFILLEDDescription": "Bestillingen din er sendt",
 			"CANCELED": "Levering kansellert",

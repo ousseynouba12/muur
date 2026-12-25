@@ -6,7 +6,12 @@ import { ProductThumbnail } from "@/ui/components/shared/product-thumbnail";
 import { Button } from "@/ui/components/ui/button";
 import { Input } from "@/ui/components/ui/input";
 import { cn } from "@/lib/utils";
-import { applyCheckoutPromoCode, removeCheckoutPromoCode } from "@/app/(checkout)/actions";
+import {
+	applyCheckoutPromoCode,
+	removeCheckoutGiftCard,
+	removeCheckoutPromoCode,
+} from "@/app/(checkout)/actions";
+import { giftCardCoverage } from "@/lib/gift-cards/rules";
 import { type CheckoutErrorFragment, type CheckoutFragment, type OrderFragment } from "@/checkout/graphql";
 import { useCheckoutData } from "@/checkout/providers/checkout-data";
 import { useTranslations } from "next-intl";
@@ -41,6 +46,12 @@ interface OrderSummaryData {
 	total: number;
 	/** Shipping applies but no delivery method is chosen yet — never show "free". */
 	shippingPending: boolean;
+	/** False for gift card orders (digital): no delivery line at all. */
+	shippingRequired: boolean;
+	/** Value covered by gift cards (deducted by Saleor from the total). */
+	giftCardAmount: number;
+	/** Gift cards on the checkout: last 4 characters only. */
+	giftCards: { id: string; display: string; balance: number }[];
 	editable?: boolean;
 }
 
@@ -139,6 +150,20 @@ function extractCheckoutData(checkout: CheckoutFragment): OrderSummaryData {
 		discount: checkout.discount?.amount || 0,
 		total: checkout.totalPrice?.gross?.amount || 0,
 		shippingPending: checkout.isShippingRequired && !checkout.delivery?.shippingMethod,
+		shippingRequired: checkout.isShippingRequired,
+		giftCardAmount:
+			checkout.giftCards.length > 0
+				? giftCardCoverage({
+						lineTotals: checkout.lines.map((line) => line.totalPrice?.gross?.amount || 0),
+						shipping: checkout.shippingPrice?.gross?.amount || 0,
+						total: checkout.totalPrice?.gross?.amount || 0,
+					})
+				: 0,
+		giftCards: checkout.giftCards.map((card) => ({
+			id: card.id,
+			display: card.displayCode,
+			balance: card.currentBalance.amount,
+		})),
 		editable: true,
 	};
 }
@@ -167,6 +192,13 @@ function extractOrderData(order: OrderFragment): OrderSummaryData {
 		discount,
 		total: order.total?.gross?.amount || 0,
 		shippingPending: false,
+		shippingRequired: order.isShippingRequired,
+		giftCardAmount: giftCardCoverage({
+			lineTotals: order.lines.map((line) => line.totalPrice?.gross?.amount || 0),
+			shipping: order.shippingPrice?.gross?.amount || 0,
+			total: order.total?.gross?.amount || 0,
+		}),
+		giftCards: [],
 		editable: false,
 	};
 }
@@ -212,7 +244,19 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 		return null;
 	}
 
-	const { lines, currency, subtotal, shipping, shippingPending, tax, discount, total } = data;
+	const {
+		lines,
+		currency,
+		subtotal,
+		shipping,
+		shippingPending,
+		shippingRequired,
+		tax,
+		discount,
+		total,
+		giftCardAmount,
+		giftCards,
+	} = data;
 	const quotePending = checkout ? checkoutQuote : Boolean(orderQuotePending);
 	// While the fee is not confirmed, show the merchandise only (an order Studio is pricing may
 	// already carry a fee in Saleor; it is not final until confirmed).
@@ -383,18 +427,20 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 								<dt className="text-muted-foreground">{quotePending ? t("itemsSubtotal") : t("subtotal")}</dt>
 								<dd>{formatMoney(subtotal)}</dd>
 							</div>
-							<div className="flex justify-between">
-								<dt className="text-muted-foreground">{t("shipping")}</dt>
-								<dd className={cn(!shippingPending && !quotePending && shipping === 0 && "text-hibiscus")}>
-									{quotePending
-										? t("shippingQuote")
-										: shippingPending
-											? t("shippingPending")
-											: shipping === 0
-												? tCommon("free")
-												: formatMoney(shipping)}
-								</dd>
-							</div>
+							{shippingRequired ? (
+								<div className="flex justify-between">
+									<dt className="text-muted-foreground">{t("shipping")}</dt>
+									<dd className={cn(!shippingPending && !quotePending && shipping === 0 && "text-hibiscus")}>
+										{quotePending
+											? t("shippingQuote")
+											: shippingPending
+												? t("shippingPending")
+												: shipping === 0
+													? tCommon("free")
+													: formatMoney(shipping)}
+									</dd>
+								</div>
+							) : null}
 							{tax > 0 && (
 								<div className="flex justify-between">
 									<dt className="text-muted-foreground">{t("taxVat")}</dt>
@@ -407,7 +453,21 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 									<dd>-{formatMoney(discount)}</dd>
 								</div>
 							)}
+							{giftCardAmount > 0 && (
+								<div className="flex justify-between" data-testid="summary-gift-card">
+									<dt className="text-muted-foreground">{t("giftCard")}</dt>
+									<dd>-{formatMoney(giftCardAmount)}</dd>
+								</div>
+							)}
 						</dl>
+						{isEditable && checkout && giftCards.length > 0 ? (
+							<GiftCardList
+								checkoutId={checkout.id}
+								cards={giftCards}
+								formatMoney={formatMoney}
+								onCheckoutChange={onCheckoutChange}
+							/>
+						) : null}
 
 						{/* Total */}
 						{quotePending ? (
@@ -565,5 +625,70 @@ function CheckoutPromoSection({ checkout, onCheckoutChange }: CheckoutPromoSecti
 				</p>
 			) : null}
 		</section>
+	);
+}
+
+type GiftCardListProps = {
+	checkoutId: string;
+	cards: { id: string; display: string; balance: number }[];
+	formatMoney: (amount: number) => string;
+	onCheckoutChange?: () => void;
+};
+
+/** Gift cards on the checkout (last 4 characters only), each removable. */
+function GiftCardList({ checkoutId, cards, formatMoney, onCheckoutChange }: GiftCardListProps) {
+	const t = useTranslations("checkout.summary");
+	const { setCheckout } = useCheckoutData();
+	const [busy, setBusy] = useState<string | null>(null);
+	const [error, setError] = useState<string | null>(null);
+
+	const remove = async (id: string) => {
+		if (busy) return;
+		setBusy(id);
+		setError(null);
+		try {
+			const result = await removeCheckoutGiftCard(checkoutId, id);
+			if (result.ok) {
+				setCheckout(result.checkout);
+				onCheckoutChange?.();
+			} else {
+				setError(result.error ?? t("giftCardRemoveFailed"));
+			}
+		} finally {
+			setBusy(null);
+		}
+	};
+
+	return (
+		<ul className="mt-3 space-y-2 text-sm" aria-label={t("giftCardsApplied")}>
+			{cards.map((card) => (
+				<li
+					key={card.id}
+					className="flex items-center justify-between gap-3 rounded-md bg-accent/30 px-3 py-2"
+				>
+					<span className="min-w-0">
+						<span className="font-medium text-foreground">{t("giftCardCode", { code: card.display })}</span>
+						<span className="block text-xs text-muted-foreground">
+							{t("giftCardBalance", { amount: formatMoney(card.balance) })}
+						</span>
+					</span>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						onClick={() => void remove(card.id)}
+						disabled={busy !== null}
+						aria-label={t("giftCardRemove", { code: card.display })}
+					>
+						<X className="h-4 w-4" aria-hidden="true" />
+					</Button>
+				</li>
+			))}
+			{error ? (
+				<li role="alert" className="text-destructive">
+					{error}
+				</li>
+			) : null}
+		</ul>
 	);
 }

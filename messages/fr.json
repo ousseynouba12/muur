@@ -68,7 +68,9 @@
 			"selectedA11y": "sélectionné",
 			"chooseOption": "Choisir {label}",
 			"searchOptions": "Rechercher {label}",
-			"noMatchingOptions": "Aucune option correspondante"
+			"noMatchingOptions": "Aucune option correspondante",
+			"amountLabel": "Montant",
+			"optionLabel": "Option"
 		},
 		"attributes": {
 			"description": "Description",
@@ -87,6 +89,19 @@
 			"previous": "Image précédente",
 			"next": "Image suivante",
 			"counter": "{current} / {total}"
+		},
+		"giftCardSeparate": "Les cartes cadeaux se commandent séparément des autres articles. Finalisez d’abord votre panier actuel, ou retirez-en les articles.",
+		"giftCard": {
+			"eyebrow": "Carte cadeau numérique",
+			"cardLabel": "Carte cadeau",
+			"tagline": "Le plaisir d’offrir",
+			"amountChoice": "Montant au choix",
+			"howTitle": "Comment ça marche",
+			"stepChoose": "Choisissez un montant.",
+			"stepPay": "Réglez votre commande en suivant les instructions de paiement.",
+			"stepReceive": "Dès que votre paiement est confirmé, vous recevez la carte et son code par e-mail.",
+			"usage": "Le code s’utilise sur la boutique au moment de payer, en une ou plusieurs fois. Il n’a pas de date d’expiration.",
+			"separate": "Les cartes cadeaux se commandent séparément des autres articles."
 		}
 	},
 	"plp": {
@@ -397,11 +412,14 @@
 			"CANCELED": "Annulée",
 			"EXPIRED": "Expirée",
 			"RETURNED": "Retournée",
-			"PARTIALLY_RETURNED": "Partiellement retournée"
+			"PARTIALLY_RETURNED": "Partiellement retournée",
+			"GIFT_CARD_SENT": "Carte cadeau envoyée"
 		},
 		"fulfillment": {
-			"orderConfirmed": "Commande confirmée",
-			"orderConfirmedDescription": "Paiement confirmé et commande passée",
+			"orderPlaced": "Commande enregistrée",
+			"orderPlacedDescription": "Votre commande a bien été enregistrée",
+			"giftCardSent": "Carte cadeau envoyée",
+			"giftCardSentDescription": "Votre carte cadeau a été envoyée par e-mail",
 			"FULFILLED": "Expédiée",
 			"FULFILLEDDescription": "Votre commande a été expédiée",
 			"CANCELED": "Expédition annulée",
@@ -571,10 +589,16 @@
 			"shippingQuote": "À confirmer",
 			"itemsTotal": "Total articles",
 			"finalAmountPending": "Montant final : communiqué après confirmation des frais de livraison.",
-			"totalPlusDelivery": "{amount} + livraison"
+			"totalPlusDelivery": "{amount} + livraison",
+			"giftCard": "Carte cadeau",
+			"giftCardsApplied": "Cartes cadeaux appliquées",
+			"giftCardCode": "Carte cadeau •••• {code}",
+			"giftCardBalance": "Solde disponible : {amount}",
+			"giftCardRemove": "Retirer la carte cadeau •••• {code}",
+			"giftCardRemoveFailed": "La carte cadeau n’a pas pu être retirée. Réessayez."
 		},
 		"promo": {
-			"placeholder": "Code promo",
+			"placeholder": "Code promo ou carte cadeau",
 			"apply": "Appliquer",
 			"applying": "Application…",
 			"removeAriaLabel": "Supprimer le code promo"
@@ -683,7 +707,14 @@
 			"quoteNoPayment": "Ne réglez rien pour l’instant : les instructions de règlement vous seront envoyées par e-mail une fois les frais confirmés.",
 			"quoteWhatsapp": "Nous écrire sur WhatsApp",
 			"quoteWhatsappMessage": "Bonjour, je vous écris au sujet de ma demande de livraison n° {number}.",
-			"quoteFee": "frais à confirmer"
+			"quoteFee": "frais à confirmer",
+			"giftCardSent": "Carte cadeau envoyée",
+			"giftCardRegistered": "Votre commande de carte cadeau est bien enregistrée.",
+			"giftCardPendingTitle": "Votre carte cadeau arrive par e-mail",
+			"giftCardPendingBody": "Dès que votre paiement est confirmé, la carte et son code sont envoyés à {email}.",
+			"giftCardPendingBodyNoEmail": "Dès que votre paiement est confirmé, la carte et son code vous sont envoyés par e-mail.",
+			"giftCardSentTitle": "Votre carte cadeau a été envoyée",
+			"giftCardSentBody": "Retrouvez son code dans l’e-mail « Votre carte cadeau MURIDEEN ». Pensez à vérifier vos courriers indésirables."
 		},
 		"orderFind": {
 			"title": "Retrouver votre commande",
@@ -736,7 +767,11 @@
 			"emailInvalid": "Cette adresse e-mail n’est pas valide.",
 			"postalCodeInvalid": "Ce code postal n’est pas valide pour ce pays.",
 			"promoCodeInvalid": "Ce code promo n’est pas valable pour ce panier.",
-			"passwordTooWeak": "Choisissez un mot de passe plus sûr : au moins 8 caractères, pas uniquement des chiffres, et différent de votre nom ou de votre e-mail."
+			"passwordTooWeak": "Choisissez un mot de passe plus sûr : au moins 8 caractères, pas uniquement des chiffres, et différent de votre nom ou de votre e-mail.",
+			"giftCardMixed": "Les cartes cadeaux se commandent séparément. Retirez la carte cadeau ou les autres articles de votre panier pour continuer.",
+			"giftCardNoPromo": "Une carte cadeau se règle uniquement selon les instructions de paiement : aucun code promo ni autre carte cadeau ne peut être utilisé pour l’acheter.",
+			"giftCardNoGiftCard": "Une carte cadeau ne peut pas être payée avec une autre carte cadeau. Retirez la carte cadeau appliquée pour continuer.",
+			"giftCardDiscounted": "Le prix de cette carte cadeau ne correspond pas à sa valeur. Aucune commande n’a été créée : réessayez plus tard."
 		},
 		"gateways": {
 			"noneTitle": "Paiement indisponible",
@@ -824,6 +859,11 @@
 			"otherLocalityLabel": "Votre quartier ou localité",
 			"otherLocalityNote": "Livraison sur devis : nous vous dirons si nous livrons cette localité et à quel tarif.",
 			"otherLocalityRequired": "Indiquez votre quartier ou votre localité."
+		},
+		"giftCard": {
+			"noticeTitle": "Votre carte cadeau arrive par e-mail",
+			"noticeBody": "Dès que votre paiement est confirmé, la carte et son code sont envoyés à {email}.",
+			"noticeBodyNoEmail": "Dès que votre paiement est confirmé, la carte et son code vous sont envoyés par e-mail."
 		}
 	},
 	"home": {

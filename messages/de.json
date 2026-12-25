@@ -341,8 +341,10 @@
 			"FULFILLED": "Versendet"
 		},
 		"fulfillment": {
-			"orderConfirmed": "Bestellung bestätigt",
-			"orderConfirmedDescription": "Zahlung bestätigt und Bestellung aufgegeben",
+			"orderPlaced": "Bestellung aufgegeben",
+			"orderPlacedDescription": "Ihre Bestellung ist eingegangen",
+			"giftCardSent": "Geschenkkarte versendet",
+			"giftCardSentDescription": "Ihre Geschenkkarte wurde per E-Mail versendet",
 			"FULFILLED": "Versendet",
 			"FULFILLEDDescription": "Ihre Bestellung wurde versendet",
 			"CANCELED": "Ausführung storniert",

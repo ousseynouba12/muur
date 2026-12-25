@@ -4,6 +4,7 @@ import { getDiscountInfo } from "@/lib/pricing";
 import { resolveChannelCurrency } from "@/lib/channels/resolve-channel-currency";
 import { getStorefrontContent } from "@/lib/content/server";
 import { addVariantToCart } from "@/app/actions";
+import { GIFT_CARD_KIND } from "@/lib/gift-cards/rules";
 import { getTranslations } from "next-intl/server";
 import { resolvePdpVariants } from "@/lib/catalog/get-product-data";
 import { pickTranslatedSlug } from "@/lib/saleor-translations";
@@ -105,8 +106,10 @@ export async function VariantSectionDynamic({
 			: null;
 
 	const freeShippingThreshold = content.policies.shipping.freeShippingThreshold;
+	// A gift card is digital: no delivery wording on its buy box.
+	const isGiftCard = product.productType?.kind === GIFT_CARD_KIND;
 	const freeShippingTrustLabel =
-		freeShippingThreshold != null
+		freeShippingThreshold != null && !isGiftCard
 			? `${content.surfaces.cart.trust.freeShippingPrefix} ${formatMoney(
 					freeShippingThreshold,
 					currency,

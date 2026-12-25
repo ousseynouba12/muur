@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useTranslations } from "next-intl";
 import { ShoppingBag } from "lucide-react";
@@ -8,6 +8,7 @@ import { bumpChromeVersion } from "@/lib/chrome-sync";
 import { Button } from "@/ui/components/ui/button";
 import { DiscountPercentLabel } from "@/ui/components/ui/sale-label";
 import { cn } from "@/lib/utils";
+import { CART_NOTICE_GIFT_CARD_SEPARATE, takeCartNotice } from "@/lib/gift-cards/cart-notice";
 
 interface AddToCartProps {
 	price: string;
@@ -33,12 +34,19 @@ function AddToCartButton({
 	// their cart chrome on next focus. Bump on the pending→idle edge — the form
 	// action API gives the client no other completion callback.
 	const wasPending = useRef(false);
+	const [notice, setNotice] = useState<string | null>(null);
 	useEffect(() => {
+		let next: string | null | undefined;
+		if (pending) next = null;
 		if (wasPending.current && !pending) {
 			bumpChromeVersion();
+			// The action takes back an addition that would mix gift cards with other items.
+			if (takeCartNotice() === CART_NOTICE_GIFT_CARD_SEPARATE) next = t("giftCardSeparate");
 		}
 		wasPending.current = pending;
-	}, [pending]);
+		// eslint-disable-next-line react-hooks/set-state-in-effect -- the form action has no completion callback: its one-minute notice is read on the pending→idle edge
+		if (next !== undefined) setNotice(next);
+	}, [pending, t]);
 
 	const getButtonText = () => {
 		if (pending) return t("adding");
@@ -48,15 +56,25 @@ function AddToCartButton({
 	};
 
 	return (
-		<Button
-			type="submit"
-			size="lg"
-			disabled={disabled || pending}
-			className={cn("h-14 w-full text-base font-medium transition-all duration-200", pending && "opacity-80")}
-		>
-			<ShoppingBag className={cn("mr-2 h-5 w-5 transition-transform", pending && "scale-90")} />
-			{getButtonText()}
-		</Button>
+		<>
+			<Button
+				type="submit"
+				size="lg"
+				disabled={disabled || pending}
+				className={cn(
+					"h-14 w-full text-base font-medium transition-all duration-200",
+					pending && "opacity-80",
+				)}
+			>
+				<ShoppingBag className={cn("mr-2 h-5 w-5 transition-transform", pending && "scale-90")} />
+				{getButtonText()}
+			</Button>
+			{notice ? (
+				<p role="alert" className="rounded-md border border-border bg-accent/30 p-3 text-sm text-foreground">
+					{notice}
+				</p>
+			) : null}
+		</>
 	);
 }
 

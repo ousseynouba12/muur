@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 
-export type BrandWordmarkSize = "sm" | "md" | "lg";
+/** `fluid` follows the parent font size (1em), e.g. inside a container-scaled card. */
+export type BrandWordmarkSize = "sm" | "md" | "lg" | "fluid";
 
 export interface BrandWordmarkProps {
 	className?: string;
@@ -15,6 +16,7 @@ const sizes: Record<BrandWordmarkSize, { word: string; sub: string }> = {
 	sm: { word: "text-[1.375rem]", sub: "text-[0.5rem] tracking-[0.32em]" },
 	md: { word: "text-[1.75rem]", sub: "text-[0.5625rem] tracking-[0.34em]" },
 	lg: { word: "text-[2.75rem] sm:text-[3.25rem]", sub: "text-[0.6875rem] tracking-[0.38em]" },
+	fluid: { word: "text-[length:1em]", sub: "text-[length:0.25em] tracking-[0.36em]" },
 };
 
 /**

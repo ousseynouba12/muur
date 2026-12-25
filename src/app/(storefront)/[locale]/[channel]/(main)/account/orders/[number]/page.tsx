@@ -18,6 +18,8 @@ import { getManualSettlement } from "@/lib/manual-settlement/server";
 import { getOrderPaymentState, needsSettlement } from "@/lib/order-payment-status";
 import { cn } from "@/lib/utils";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
+import { buttonClassName } from "@/ui/components/ui/button";
+import { PaymentBrandLogo } from "@/ui/components/settlement/payment-brand-logo";
 
 type Props = {
 	params: Promise<{ locale: string; channel: string; number: string }>;
@@ -66,10 +68,25 @@ async function OrderDetailContent({ params }: Props) {
 		paymentState === "awaiting" || paymentState === "partial" || paymentState === "paid"
 			? paymentState
 			: null;
-	const [tPayment, settlement] = await Promise.all([
+	const [tPayment, tSettlement, settlement] = await Promise.all([
 		getTranslations({ locale, namespace: "account.paymentStatus" }),
+		getTranslations({ locale, namespace: "checkout.settlement" }),
 		getManualSettlement(channel, locale),
 	]);
+	// Unpaid order (gift card purchase or not): remaining amount and the payment-proof button,
+	// as on the order confirmation page. Hidden once the order is fully paid.
+	const showSettlement = needsSettlement(paymentState) && settlement.enabled;
+	const amountDue =
+		paymentState === "partial" && order.totalBalance
+			? { amount: Math.abs(order.totalBalance.amount), currency: order.totalBalance.currency }
+			: order.total.gross;
+	const amountDueLabel = formatMoney(amountDue.amount, amountDue.currency, intlLocale);
+	const receiptLink = showSettlement
+		? buildWhatsAppLink(
+				settlement.whatsappNumber,
+				tSettlement("whatsappMessage", { number: order.number, amount: amountDueLabel }),
+			)
+		: null;
 	const helpLink = buildWhatsAppLink(
 		settlement.whatsappNumber,
 		t("helpWhatsappMessage", { number: order.number }),
@@ -83,7 +100,12 @@ async function OrderDetailContent({ params }: Props) {
 					<h1 className="text-balance text-h1">{tOrders("orderNumber", { number: order.number })}</h1>
 					<p className="mt-1 text-sm text-muted-foreground">{t("placedOn", { date: placedDate })}</p>
 				</div>
-				<OrderStatusBadge status={order.status} statusDisplay={order.statusDisplay} localeSlug={locale} />
+				<OrderStatusBadge
+					status={order.status}
+					statusDisplay={order.statusDisplay}
+					localeSlug={locale}
+					digital={!order.isShippingRequired}
+				/>
 			</div>
 
 			<div className="grid gap-6 lg:grid-cols-[1fr_320px]">
@@ -150,18 +172,21 @@ async function OrderDetailContent({ params }: Props) {
 										{formatMoney(order.subtotal.gross.amount, order.subtotal.gross.currency, intlLocale)}
 									</dd>
 								</div>
-								<div className="flex justify-between">
-									<dt className="text-muted-foreground">{t("shipping")}</dt>
-									<dd className="tabular-nums">
-										{order.shippingPrice.gross.amount === 0
-											? tCommon("free")
-											: formatMoney(
-													order.shippingPrice.gross.amount,
-													order.shippingPrice.gross.currency,
-													intlLocale,
-												)}
-									</dd>
-								</div>
+								{/* Gift card purchases are digital: no delivery line. */}
+								{order.isShippingRequired ? (
+									<div className="flex justify-between">
+										<dt className="text-muted-foreground">{t("shipping")}</dt>
+										<dd className="tabular-nums">
+											{order.shippingPrice.gross.amount === 0
+												? tCommon("free")
+												: formatMoney(
+														order.shippingPrice.gross.amount,
+														order.shippingPrice.gross.currency,
+														intlLocale,
+													)}
+										</dd>
+									</div>
+								) : null}
 								{order.total.tax.amount > 0 && (
 									<div className="flex justify-between">
 										<dt className="text-muted-foreground">{t("tax")}</dt>
@@ -200,8 +225,31 @@ async function OrderDetailContent({ params }: Props) {
 									{tPayment(paymentLabelKey)}
 								</span>
 							</div>
-							{needsSettlement(paymentState) && settlement.enabled ? (
-								<p className="mt-3 text-xs text-muted-foreground">{t("settlementHint")}</p>
+							{showSettlement ? (
+								<div data-testid="order-settlement">
+									<p className="mt-3 flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+										<span className="text-muted-foreground">{tSettlement("amountDueLabel")}</span>
+										<data value={amountDue.amount} className="font-semibold tabular-nums">
+											{amountDueLabel}
+										</data>
+									</p>
+									<p className="mt-3 text-xs text-muted-foreground">{t("settlementHint")}</p>
+									{receiptLink ? (
+										<>
+											<a
+												href={receiptLink}
+												target="_blank"
+												rel="noopener noreferrer"
+												className={buttonClassName({ className: "mt-4 w-full" })}
+											>
+												<PaymentBrandLogo brand="whatsapp" surface="dark" className="mr-2 h-5" />
+												{tSettlement("sendReceipt")}
+												<span className="sr-only"> {tSettlement("opensWhatsApp")}</span>
+											</a>
+											<p className="mt-2 text-xs text-muted-foreground">{tSettlement("attachHint")}</p>
+										</>
+									) : null}
+								</div>
 							) : null}
 						</div>
 					) : null}

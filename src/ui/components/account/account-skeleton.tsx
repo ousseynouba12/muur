@@ -15,9 +15,9 @@ export function AccountSkeleton() {
 						<div className="mb-8 h-4 w-36 animate-pulse rounded bg-muted" />
 						<div className="space-y-1">
 							<div className="h-10 w-full animate-pulse rounded-lg bg-muted" />
-							<div className="bg-muted/50 h-10 w-full animate-pulse rounded-lg" />
-							<div className="bg-muted/50 h-10 w-full animate-pulse rounded-lg" />
-							<div className="bg-muted/50 h-10 w-full animate-pulse rounded-lg" />
+							<div className="h-10 w-full animate-pulse rounded-lg bg-muted/50" />
+							<div className="h-10 w-full animate-pulse rounded-lg bg-muted/50" />
+							<div className="h-10 w-full animate-pulse rounded-lg bg-muted/50" />
 						</div>
 					</div>
 				</aside>
@@ -85,7 +85,7 @@ export function RecentOrdersSectionSkeleton() {
 			<div className="mb-4 h-6 w-32 animate-pulse rounded bg-muted" />
 			<div className="space-y-2">
 				{[1, 2, 3].map((i) => (
-					<div key={i} className="bg-muted/30 h-16 animate-pulse rounded-lg border" />
+					<div key={i} className="h-16 animate-pulse rounded-lg border bg-muted/30" />
 				))}
 			</div>
 		</section>
@@ -101,7 +101,7 @@ export function AccountOrdersListSkeleton() {
 			</div>
 			<div className="space-y-2">
 				{[1, 2, 3, 4].map((i) => (
-					<div key={i} className="bg-muted/30 h-16 animate-pulse rounded-lg border" />
+					<div key={i} className="h-16 animate-pulse rounded-lg border bg-muted/30" />
 				))}
 			</div>
 		</div>
@@ -119,8 +119,8 @@ export function AccountOrderDetailSkeleton() {
 				<div className="h-6 w-24 animate-pulse rounded-full bg-muted" />
 			</div>
 			<div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-				<div className="bg-muted/20 h-64 animate-pulse rounded-xl border" />
-				<div className="bg-muted/20 h-40 animate-pulse rounded-xl border" />
+				<div className="h-64 animate-pulse rounded-xl border bg-muted/20" />
+				<div className="h-40 animate-pulse rounded-xl border bg-muted/20" />
 			</div>
 		</div>
 	);

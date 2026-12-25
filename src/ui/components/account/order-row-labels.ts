@@ -26,6 +26,11 @@ export function buildOrderRowLabels(
 	return {
 		orderNumber: t("orders.orderNumber", { number: order.number }),
 		itemCount: t("common.itemCount", { count: itemCount }),
-		statusLabel: getCustomerOrderStatusLabel(tStatus, order.status, order.statusDisplay),
+		statusLabel: getCustomerOrderStatusLabel(
+			tStatus,
+			order.status,
+			order.statusDisplay,
+			!order.isShippingRequired,
+		),
 	};
 }

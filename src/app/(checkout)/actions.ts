@@ -104,6 +104,14 @@ import * as Checkout from "@/lib/checkout";
 import { saveCheckoutId } from "@/app/actions";
 import { setOrderViewCookie, signOrderViewToken } from "@/lib/order-view";
 import { getManualSettlement } from "@/lib/manual-settlement/server";
+import { formatEmailMoney } from "@/lib/manual-settlement/email-snapshot";
+import {
+	GIFT_CARD_METADATA_KEYS,
+	cartComposition,
+	giftCardCheckoutProblem,
+	giftCardCoverage,
+	type GiftCardCheckoutProblem,
+} from "@/lib/gift-cards/rules";
 import {
 	SETTLEMENT_METADATA_KEY,
 	SETTLEMENT_METADATA_MANUAL,
@@ -980,9 +988,74 @@ const ORDER_LINE_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
 	"PRODUCT_UNAVAILABLE_FOR_PURCHASE",
 ]);
 
+const GIFT_CARD_PROBLEM_MESSAGES: Record<
+	GiftCardCheckoutProblem,
+	"giftCardMixed" | "giftCardNoPromo" | "giftCardNoGiftCard" | "giftCardDiscounted"
+> = {
+	mixed: "giftCardMixed",
+	"promo-code": "giftCardNoPromo",
+	"gift-card": "giftCardNoGiftCard",
+	discounted: "giftCardDiscounted",
+};
+
+/**
+ * Before an order is created: a gift card is bought on its own, with no code, promotion or other
+ * gift card (see `@/lib/gift-cards/rules`). Returns the order markers to record: they are always
+ * written (empty when not applicable), so a value a customer wrote on the checkout never survives.
+ */
+async function guardGiftCardsBeforeCompletion(
+	checkoutId: string,
+): Promise<
+	| { ok: true; markers: { key: string; value: string }[]; nothingToPay: boolean }
+	| { ok: false; error: string }
+> {
+	const { server: t } = await getCheckoutServerTranslations();
+	const live = await fetchCheckoutOnServer(checkoutId);
+	if (!live.ok || !live.checkout) return { ok: false, error: t("serviceUnavailable") };
+	const checkout = live.checkout;
+	const problem = giftCardCheckoutProblem(checkout);
+	if (problem) return { ok: false, error: t(GIFT_CARD_PROBLEM_MESSAGES[problem]) };
+	const currency = checkout.totalPrice?.gross.currency ?? "XOF";
+	const used =
+		checkout.giftCards.length > 0
+			? giftCardCoverage({
+					lineTotals: checkout.lines.map((line) => line.totalPrice?.gross.amount ?? 0),
+					shipping: checkout.shippingPrice?.gross.amount ?? 0,
+					total: checkout.totalPrice?.gross.amount ?? 0,
+				})
+			: 0;
+	return {
+		ok: true,
+		// Fully paid by gift cards: Saleor records the order as paid; no payment instructions.
+		nothingToPay: (checkout.totalPrice?.gross.amount ?? 0) <= 0.0005 && checkout.giftCards.length > 0,
+		markers: [
+			{ key: GIFT_CARD_METADATA_KEYS.order, value: cartComposition(checkout.lines).giftCardsOnly ? "1" : "" },
+			{
+				key: GIFT_CARD_METADATA_KEYS.usedLabel,
+				value: used > 0 ? formatEmailMoney({ amount: used, currency }) : "",
+			},
+			{ key: GIFT_CARD_METADATA_KEYS.usedAmount, value: used > 0 ? String(used) : "" },
+		],
+	};
+}
+
 export async function runCheckoutComplete(checkoutId: string): Promise<CheckoutCompleteActionResult> {
+	const giftCards = await guardGiftCardsBeforeCompletion(checkoutId);
+	if (!giftCards.ok) return { ok: false, error: giftCards.error };
 	const delivery = await guardDeliveryBeforeCompletion(checkoutId);
 	if (!delivery.ok) return { ok: false, error: delivery.error };
+	// The e-mail templates read these (« Carte cadeau » line, gift card order wording); Saleor
+	// builds the « Commande reçue » e-mail inside checkoutComplete, so they are written first.
+	const marked = await mutate(checkoutMetadataUpdateDocument, {
+		variables: { id: checkoutId, input: giftCards.markers },
+		maxRetries: 0,
+	});
+	if (!marked.ok || (marked.data.updateMetadata?.errors?.length ?? 0) > 0) {
+		// Without them a gift card order could receive delivery wording: nothing is created.
+		console.warn("[gift-cards] could not record the gift card markers", checkoutId);
+		const { server: t } = await getCheckoutServerTranslations();
+		return { ok: false, error: t("serviceUnavailable") };
+	}
 	if (delivery.snapshot.length > 0) {
 		// Saleor copies checkout metadata onto the order: the area, delay and pickup texts as they
 		// were when the customer ordered (Studio's area check and the confirmation page read them).
@@ -1000,7 +1073,30 @@ export async function runCheckoutComplete(checkoutId: string): Promise<CheckoutC
 
 	// Before complete — Saleor copies checkout (and line) public metadata onto the order.
 	await enrichCheckoutCommerceContext(checkoutId);
-	if (manualCheckout && !delivery.quote) {
+	if (giftCards.nothingToPay) {
+		// Nothing left to pay (gift cards cover the order): no settlement tag, and a value a customer
+		// wrote on the checkout is cleared (checkout metadata is customer-writable).
+		// The e-mails still print French totals: the total labels are written, the payment details blanked.
+		const snapshot = manualCheckout
+			? buildSettlementEmailSnapshot(manualCheckout.settlement, manualCheckout.totals)
+			: [];
+		const totals = new Set<string>([
+			SETTLEMENT_EMAIL_METADATA_KEYS.totalLabel,
+			SETTLEMENT_EMAIL_METADATA_KEYS.subtotalLabel,
+			SETTLEMENT_EMAIL_METADATA_KEYS.shippingLabel,
+			SETTLEMENT_EMAIL_METADATA_KEYS.discountLabel,
+		]);
+		await mutate(checkoutMetadataUpdateDocument, {
+			variables: {
+				id: checkoutId,
+				input: [
+					{ key: SETTLEMENT_METADATA_KEY, value: "" },
+					...snapshot.map((entry) => (totals.has(entry.key) ? entry : { key: entry.key, value: "" })),
+				],
+			},
+			maxRetries: 0,
+		});
+	} else if (manualCheckout && !delivery.quote) {
 		await tagManualSettlementCheckout(checkoutId, manualCheckout);
 	} else if (delivery.quote) {
 		// Delivery request: no payment instructions until Studio confirms the agreed fee. Only the
@@ -1157,6 +1253,12 @@ export async function applyCheckoutPromoCode(
 	checkoutId: string,
 	promoCode: string,
 ): Promise<CheckoutActionResult> {
+	// A gift card is paid only by Wave or Orange Money: no code and no other gift card on it.
+	const current = await fetchCheckoutOnServer(checkoutId);
+	if (current.ok && current.checkout && cartComposition(current.checkout.lines).giftCards > 0) {
+		const { server: t } = await getCheckoutServerTranslations();
+		return { ok: false, error: t("giftCardNoPromo") };
+	}
 	const result = await mutate(checkoutAddPromoCodeDocument, {
 		variables: {
 			checkoutId,
@@ -1195,6 +1297,26 @@ export async function removeCheckoutPromoCode(
 		variables: {
 			checkoutId,
 			promoCode,
+			languageCode: await checkoutGraphqlLanguageCode(),
+		},
+	});
+
+	if (!result.ok) {
+		return { ok: false, error: await requestFailed(result.error) };
+	}
+
+	return await checkoutResult(result.data.checkoutRemovePromoCode);
+}
+
+/** Takes a gift card off the checkout by its id: the customer only ever sees its last 4 characters. */
+export async function removeCheckoutGiftCard(
+	checkoutId: string,
+	giftCardId: string,
+): Promise<CheckoutActionResult> {
+	const result = await mutate(checkoutRemovePromoCodeDocument, {
+		variables: {
+			checkoutId,
+			promoCodeId: giftCardId,
 			languageCode: await checkoutGraphqlLanguageCode(),
 		},
 	});
