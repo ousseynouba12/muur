@@ -40,6 +40,9 @@ query OrdersList(
 				# Pickup: « Prête au retrait » (Studio state; the handover is Saleor's fulfilment).
 				collectionPointName
 				pickupReady: metafield(key: "murideen_pickup_ready")
+				# Gift card purchase (digital) and order-linked restoration claim.
+				isShippingRequired
+				giftCardRestorations: privateMetafield(key: "murideen.giftcard.restorations")
 				billingAddress {
 					firstName
 					lastName
@@ -62,6 +65,40 @@ query OrdersList(
 				# Server-side only, for every staff member: tells whether a paid order was refunded in
 				# full (then it can no longer be prepared). Reduced to a yes/no before rendering; the
 				# amounts never reach preparation staff's browser.
+				# « Écart carte cadeau » (`@studio/lib/giftcards/discrepancy`): Saleor's totals and the cards'
+				# « used in order » events, read server-side for every staff member (MANAGE_ORDERS suffices)
+				# and reduced to a state before rendering; amounts never reach preparation staff's browser.
+				gapSubtotal: subtotal {
+					gross {
+						amount
+					}
+				}
+				gapShipping: shippingPrice {
+					gross {
+						amount
+					}
+				}
+				gapTotal: total {
+					gross {
+						amount
+					}
+				}
+				gapCards: giftCards {
+					id
+					events(filter: { type: USED_IN_ORDER }) {
+						type
+						orderId
+						balance {
+							currentBalance {
+								amount
+							}
+							oldCurrentBalance {
+								amount
+							}
+						}
+					}
+				}
+				giftCardDiscrepancy: privateMetafield(key: "murideen.giftcards.discrepancy")
 				preparationCharged: totalCharged {
 					amount
 				}

@@ -3,7 +3,8 @@
  * Credentials and tokens are always redacted; e-mail addresses are masked; callers pass
  * only what the audit needs (ids, outcome), never customer data.
  */
-const SECRET_KEY = /token|password|secret|authorization|cookie/i;
+// Gift card codes are never passed to the audit; any field named like one is redacted anyway.
+const SECRET_KEY = /token|password|secret|authorization|cookie|giftcardcode|fullcode|^code$/i;
 
 export function maskEmail(email: string): string {
 	const [local = "", domain = ""] = email.trim().toLowerCase().split("@");
@@ -33,6 +34,30 @@ export type AuditEvent =
 	| "auth.session.refreshed"
 	| "auth.session.refresh_failed"
 	| "authz.denied"
+	| "giftcards.created"
+	| "giftcards.create.duplicate"
+	| "giftcards.code_revealed"
+	| "giftcards.resent"
+	| "giftcards.deactivated"
+	| "giftcards.activated"
+	| "giftcards.restored"
+	| "giftcards.restore.duplicate"
+	| "giftcards.restore.uncertain"
+	| "giftcards.refund.card_deactivated"
+	| "giftcards.refund.card_zeroed"
+	| "giftcards.refund.recorded"
+	| "giftcards.refund.unclear"
+	| "giftcards.refund.amount_reduced"
+	| "giftcards.restore.unclear"
+	| "giftcards.resolve.restore_confirmed"
+	| "giftcards.resolve.restore_applied"
+	| "giftcards.resolve.refund_movement"
+	| "giftcards.resolve.refund_restart"
+	| "giftcards.gap.blocked"
+	| "giftcards.gap.paid"
+	| "giftcards.gap.loss"
+	| "giftcards.gap.refunded"
+	| "giftcards.gap.duplicate"
 	| "orders.confirmed"
 	| "orders.canceled"
 	| "orders.fulfilled"

@@ -17,6 +17,11 @@ fragment StudioOrder on Order {
 	updatedAt
 	status
 	chargeStatus
+	# Gift card orders are digital (only MURIDEEN gift cards are): no preparation, no shipment.
+	isShippingRequired
+	# Order-linked gift card restoration and gift card refund claims (`@studio/lib/giftcards`).
+	giftCardRestorations: privateMetafield(key: "murideen.giftcard.restorations")
+	giftCardRefund: privateMetafield(key: "murideen.giftcard.refund")
 	origin
 	userEmail
 	customerNote
@@ -85,6 +90,11 @@ fragment StudioOrder on Order {
 		variant {
 			id
 			trackInventory
+			product {
+				productType {
+					kind
+				}
+			}
 			attributes(variantSelection: VARIANT_SELECTION) {
 				attribute {
 					name
@@ -164,6 +174,40 @@ fragment StudioOrder on Order {
 			currency
 		}
 	}
+	# « Écart carte cadeau » (`@studio/lib/giftcards/discrepancy`): Saleor's totals and the cards'
+	# « used in order » events, read server-side for every staff member (MANAGE_ORDERS suffices)
+	# and reduced to a state before rendering; amounts never reach preparation staff's browser.
+	gapSubtotal: subtotal {
+		gross {
+			amount
+		}
+	}
+	gapShipping: shippingPrice {
+		gross {
+			amount
+		}
+	}
+	gapTotal: total {
+		gross {
+			amount
+		}
+	}
+	gapCards: giftCards {
+		id
+		events(filter: { type: USED_IN_ORDER }) {
+			type
+			orderId
+			balance {
+				currentBalance {
+					amount
+				}
+				oldCurrentBalance {
+					amount
+				}
+			}
+		}
+	}
+	giftCardDiscrepancy: privateMetafield(key: "murideen.giftcards.discrepancy")
 	# Server-side only, for every staff member: « refunded in full » blocks preparation and
 	# shipping. Reduced to a yes/no; never rendered for preparation staff.
 	preparationCharged: totalCharged {

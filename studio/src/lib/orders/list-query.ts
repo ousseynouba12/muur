@@ -36,6 +36,12 @@ export const QUICK_VIEWS = {
 	expediees: { label: "Expédiées", chip: "Expédiées", finance: false },
 	annulees: { label: "Annulées", chip: "Annulées", finance: false },
 	"a-rembourser": { label: "À rembourser", chip: "À rembourser", finance: true },
+	// Gift cards: purchases; unpaid orders holding a card balance; cancelled ones to restore.
+	"cartes-cadeaux": { label: "Cartes cadeaux achetées", chip: "Cartes cadeaux", finance: false },
+	"carte-retenue": { label: "Carte cadeau retenue", chip: "Carte retenue", finance: true },
+	"a-recrediter": { label: "Carte cadeau à recréditer", chip: "À recréditer", finance: true },
+	// Gift card value counted as paid that no card was debited for: preparation blocked.
+	"ecart-carte": { label: "Écart carte cadeau à régulariser", chip: "Écart carte", finance: false },
 } as const;
 export type QuickView = keyof typeof QUICK_VIEWS;
 
@@ -82,7 +88,10 @@ export function quickViewPlan(view: QuickView, withMoney: boolean): Plan {
 				// Saleor may read an order refunded in full as FULL: never « à préparer ». A pickup order
 				// already marked « Prête au retrait » is prepared (its own view).
 				keep: (row) =>
-					!isRefundedInFull(row) && !(row.pickup && row.pickupReady && row.status === "UNFULFILLED"),
+					!row.giftCard &&
+					!row.giftCardGapBlocked &&
+					!isRefundedInFull(row) &&
+					!(row.pickup && row.pickupReady && row.status === "UNFULFILLED"),
 			};
 		case "pret-retrait":
 			return {
@@ -93,7 +102,37 @@ export function quickViewPlan(view: QuickView, withMoney: boolean): Plan {
 				],
 			};
 		case "expediees":
-			return { where: [{ status: { eq: "FULFILLED" } }] };
+			return { where: [{ status: { eq: "FULFILLED" } }], keep: (row) => !row.giftCard };
+		case "cartes-cadeaux":
+			// Storefront flag (display only); the order page decides from the product types.
+			return { where: [{ metadata: { key: "murideen_gift_card_order", value: { eq: "1" } } }] };
+		case "carte-retenue":
+			// Saleor deducts the card when the order is placed, paid or not.
+			return {
+				where: [
+					{ status: { oneOf: ["UNCONFIRMED", "UNFULFILLED"] } },
+					{ chargeStatus: { oneOf: ["NONE", "PARTIAL"] } },
+					{ isGiftCardUsed: true },
+				],
+			};
+		case "a-recrediter":
+			return {
+				where: [{ status: { oneOf: ["CANCELED", "EXPIRED"] } }, { isGiftCardUsed: true }],
+				keep: (row) => !row.giftCardRestored,
+			};
+		case "ecart-carte":
+			// Saleor narrows to open orders paid with a card; Studio compares counted and debited value.
+			return {
+				where: [
+					{
+						status: {
+							oneOf: ["UNCONFIRMED", "UNFULFILLED", "PARTIALLY_FULFILLED", "FULFILLED", "PARTIALLY_RETURNED"],
+						},
+					},
+					{ isGiftCardUsed: true },
+				],
+				keep: (row) => Boolean(row.giftCardGapBlocked),
+			};
 		case "annulees":
 			return { where: [{ status: { eq: "CANCELED" } }] };
 		case "a-rembourser":

@@ -94,10 +94,12 @@ describe("filter plans", () => {
 	});
 
 	it("exact filters stay on Saleor's cursor pagination", () => {
-		const p = plan({ preparation: "expediee", par: "50" });
+		const p = plan({ preparation: "retournee", par: "50" });
 		expect(p.keep).toBeUndefined();
 		expect(p.variables).toMatchObject({ first: 50 });
-		expect(JSON.stringify(p.variables.where)).toContain("FULFILLED");
+		expect(JSON.stringify(p.variables.where)).toContain("RETURNED");
+		// « Expédiée » is narrowed (gift card purchases are FULFILLED too: « Carte émise »).
+		expect(plan({ preparation: "expediee", par: "50" }).keep).toBeDefined();
 		// « À préparer » is narrowed by Studio (orders refunded in full can read FULL).
 		const ready = plan({ preparation: "a-preparer", par: "50" });
 		expect(ready.keep).toBeDefined();
@@ -111,6 +113,8 @@ describe("filter plans", () => {
 			"pret-retrait",
 			"expediees",
 			"annulees",
+			"cartes-cadeaux",
+			"ecart-carte",
 		]);
 		const p = plan({ reglement: "a-rembourser", vue: "a-rembourser" }, false);
 		expect(p.keep).toBeUndefined();

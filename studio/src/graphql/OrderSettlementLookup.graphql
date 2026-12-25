@@ -10,3 +10,16 @@ query OrderSettlementLookup($channelId: ID!, $key: String!) {
 		}
 	}
 }
+
+# Gap payment (« Écart carte cadeau ») already recorded under this reference on an order of the
+# store channel: Studio indexes the reference in the order's public metadata.
+query OrderGapReferenceLookup($channelId: ID!, $key: String!) {
+	orders(first: 5, where: { channelId: { eq: $channelId }, metadata: { key: $key } }) {
+		edges {
+			node {
+				id
+				number
+			}
+		}
+	}
+}

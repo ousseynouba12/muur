@@ -95,7 +95,51 @@ export const CAPABILITIES = {
 	// « Prête au retrait » (with orders.fulfill).
 	"orders.resendEmail": { permissions: ["MANAGE_ORDERS"], role: "payments" },
 	"orders.deliveryQuote": { permissions: ["MANAGE_ORDERS", "MANAGE_SHIPPING"], role: "payments" },
-	"giftcards.manage": { permissions: ["MANAGE_GIFT_CARD"] },
+	// Gift cards (Phase 8A). Payment staff: view, resend to the original recipient, restore what a
+	// cancelled order used, refund a purchased card. Owner only (recent sign-in): create a card,
+	// reveal a full code, send to another address, deactivate or reactivate. No free balance change.
+	"giftcards.view": { permissions: ["MANAGE_GIFT_CARD"], role: "payments" },
+	"giftcards.resend": { permissions: ["MANAGE_GIFT_CARD"], role: "payments" },
+	"giftcards.restore": { permissions: ["MANAGE_GIFT_CARD", "MANAGE_ORDERS"], role: "payments" },
+	"giftcards.refund": {
+		permissions: ["MANAGE_GIFT_CARD", "MANAGE_ORDERS", "HANDLE_PAYMENTS"],
+		role: "payments",
+	},
+	"giftcards.create": {
+		permissions: ["MANAGE_GIFT_CARD"],
+		role: "owner",
+		recentAuthSeconds: RECENT_AUTH_SECONDS,
+	},
+	"giftcards.revealCode": {
+		permissions: ["MANAGE_GIFT_CARD"],
+		role: "owner",
+		recentAuthSeconds: RECENT_AUTH_SECONDS,
+	},
+	"giftcards.resendOther": {
+		permissions: ["MANAGE_GIFT_CARD"],
+		role: "owner",
+		recentAuthSeconds: RECENT_AUTH_SECONDS,
+	},
+	"giftcards.toggle": {
+		permissions: ["MANAGE_GIFT_CARD"],
+		role: "owner",
+		recentAuthSeconds: RECENT_AUTH_SECONDS,
+	},
+	// An interrupted restoration or refund whose outcome Saleor's history does not show without
+	// doubt is never repeated automatically: the owner checks the card history and decides.
+	"giftcards.resolve": {
+		permissions: ["MANAGE_GIFT_CARD", "MANAGE_ORDERS", "HANDLE_PAYMENTS"],
+		role: "owner",
+		recentAuthSeconds: RECENT_AUTH_SECONDS,
+	},
+	// « Écart carte cadeau »: recording that the customer paid the uncovered amount is a money
+	// operation (payments role); accepting the loss is the owner's decision (recent sign-in).
+	"giftcards.gap.settle": { permissions: ["MANAGE_ORDERS", "HANDLE_PAYMENTS"], role: "payments" },
+	"giftcards.gap.writeoff": {
+		permissions: ["MANAGE_ORDERS", "HANDLE_PAYMENTS"],
+		role: "owner",
+		recentAuthSeconds: RECENT_AUTH_SECONDS,
+	},
 	// Internal component gallery (off unless STUDIO_COMPONENT_GALLERY=true): owners only.
 	"gallery.view": { permissions: [], role: "owner" },
 } as const satisfies Record<string, Requirement>;

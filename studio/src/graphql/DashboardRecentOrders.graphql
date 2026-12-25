@@ -12,6 +12,8 @@ query DashboardRecentOrders($channelId: ID!, $first: Int!) {
 				created
 				status
 				chargeStatus
+				# Gift card purchase (digital): « Carte émise », never « Expédiée ».
+				isShippingRequired
 				total {
 					gross {
 						amount

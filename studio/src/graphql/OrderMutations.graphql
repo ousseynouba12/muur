@@ -164,3 +164,13 @@ mutation StudioOrderNotify($channel: String!, $orderId: ID!, $type: String!, $ex
 		}
 	}
 }
+
+mutation StudioOrderMetadataDelete($id: ID!, $keys: [String!]!) {
+	deleteMetadata(id: $id, keys: $keys) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}

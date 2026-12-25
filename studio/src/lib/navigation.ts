@@ -94,7 +94,7 @@ export const NAVIGATION: readonly NavItem[] = [
 		label: "Cartes cadeaux",
 		href: "/cartes-cadeaux",
 		icon: "giftcards",
-		anyOf: ["giftcards.manage"],
+		anyOf: ["giftcards.view"],
 	},
 	{
 		key: "statistics",

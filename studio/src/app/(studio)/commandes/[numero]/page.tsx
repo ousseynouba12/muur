@@ -44,11 +44,19 @@ import { StatusBadge } from "@studio/ui/status-badge";
 import { loadQuote } from "@studio/lib/delivery/quote-operations";
 import { recoverPricingListings } from "@studio/lib/delivery/operations";
 import { PricingRecoveryNotice } from "../../vitrine/livraison/pricing-recovery-notice";
+import { OrderGiftCards, isGiftCardPurchase } from "./order-gift-cards";
 import { QUOTE_BLOCK_MESSAGES, quoteAllowsSettlement, waitingSince } from "@studio/lib/delivery/quote";
 import { notificationLogInput, parsePickupReady } from "@studio/lib/orders/notifications";
 import { buildNotificationLog } from "@studio/lib/orders/notification-log";
 import { NotificationsCard } from "./notifications-card";
 import { PickupReadyButton } from "./pickup-ready-button";
+import { GapLossDialog, GapPaymentDialog, GapRefundDialog } from "./gap-buttons";
+import {
+	gapBlocks,
+	gapFromOrder,
+	gapRefundState,
+	parseGapResolution,
+} from "@studio/lib/giftcards/discrepancy";
 import { ConfirmQuoteDialog, QuoteFeeDialog, RecheckQuoteButton, WaiveQuoteDialog } from "./quote-panel";
 import {
 	AcceptDeliveryButton,
@@ -115,17 +123,31 @@ function AddressBlock({ address }: { address: StudioAddressFragment | null | und
 	);
 }
 
-function Notice({ tone, children }: { tone: "warning" | "info"; children: React.ReactNode }) {
-	const Icon = tone === "warning" ? AlertTriangle : Info;
+function Notice({
+	tone,
+	children,
+	testId,
+}: {
+	tone: "warning" | "info" | "danger";
+	children: React.ReactNode;
+	testId?: string;
+}) {
+	const Icon = tone === "info" ? Info : AlertTriangle;
+	const frame =
+		tone === "danger"
+			? "border-destructive/40 bg-destructive/5 text-foreground"
+			: tone === "warning"
+				? "border-warning/30 bg-warning/5 text-foreground"
+				: "bg-surface border-border text-foreground";
+	const iconColor =
+		tone === "danger" ? "text-destructive" : tone === "warning" ? "text-warning" : "text-hibiscus";
 	return (
 		<div
-			className={`mb-4 flex items-start gap-2.5 rounded-lg border p-3 text-sm ${tone === "warning" ? "border-warning/30 bg-warning/5 text-foreground" : "bg-surface border-border text-foreground"}`}
+			data-testid={testId}
+			className={`mb-4 flex items-start gap-2.5 rounded-lg border p-3 text-sm ${frame}`}
 		>
-			<Icon
-				className={`mt-0.5 h-4 w-4 shrink-0 ${tone === "warning" ? "text-warning" : "text-hibiscus"}`}
-				aria-hidden="true"
-			/>
-			<div>{children}</div>
+			<Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} aria-hidden="true" />
+			<div className="min-w-0 flex-1">{children}</div>
 		</div>
 	);
 }
@@ -180,7 +202,10 @@ export default async function OrderPage({ params }: Params) {
 	const quoteStatus = quote?.state.status ?? (quoteLoaded === "error" ? "unreadable" : "none");
 	const quoteBlocked = !quoteAllowsSettlement(quoteStatus);
 	// « Notifications de la cliente »: expected e-mails and what Saleor reported for each.
-	const notificationRows = buildNotificationLog(notificationLogInput(order));
+	// Gift card purchases: Saleor's automatic fulfilment e-mail says the card is issued.
+	const notificationRows = buildNotificationLog(notificationLogInput(order)).map((row) =>
+		row.kind === "shipment" && isGiftCardPurchase(order) ? { ...row, label: "Carte cadeau émise" } : row,
+	);
 	// A leftover delivery-pricing listing is withdrawn here too (authorized staff only).
 	const recovery = await recoverPricingListings(session, "auto:order");
 	const isPickup = order.deliveryMethod?.__typename === "Warehouse";
@@ -190,10 +215,13 @@ export default async function OrderPage({ params }: Params) {
 	const currency = order.channel.currencyCode;
 	// Amount-free: lets preparation staff see that an order was refunded in full.
 	const refundedInFull = refundedInFullFrom(order.preparationCharged, order.preparationRefunded);
+	// A gap payment (held by Studio) owed back after a cancellation.
+	const gapRefund = gapRefundState(order);
 	const payment = paymentBadge({
 		status: order.status,
 		chargeStatus: order.chargeStatus,
 		refundedInFull,
+		gapRefundDue: gapRefund.state === "due",
 		money:
 			money && order.totalBalance
 				? { held: money.held, refunded: money.refunded, balance: order.totalBalance.amount }
@@ -201,14 +229,22 @@ export default async function OrderPage({ params }: Params) {
 	});
 	// Pickup orders: En préparation → Prête au retrait (Studio state) → Retirée (Saleor fulfilment).
 	const pickupReady = parsePickupReady(order.pickupReady);
+	// Gift card purchase: Saleor issues the cards once fully paid; nothing to prepare or ship.
+	const giftCardPurchase = isGiftCardPurchase(order);
 	const fulfilment = fulfilmentBadge({
 		status: order.status,
 		chargeStatus: order.chargeStatus,
 		refundedInFull,
 		pickup: order.deliveryMethod?.__typename === "Warehouse",
 		pickupReady: Boolean(pickupReady),
+		giftCard: giftCardPurchase,
+		giftCardGapBlocked: gapBlocks(gapFromOrder(order)),
 	});
 	const env = getStudioEnv();
+	// « Écart carte cadeau »: preparation, shipment, pickup readiness and handover wait (the server
+	// refuses them too). Amounts only for finance staff.
+	const gap = gapFromOrder(order);
+	const gapBlocked = gapBlocks(gap);
 
 	const enabledMethods: SettlementMethod[] = [
 		channel.settlement.wave.enabled ? "wave" : null,
@@ -220,14 +256,21 @@ export default async function OrderPage({ params }: Params) {
 	const showSettle =
 		can("orders.confirmPayment") && Boolean(settleCheck?.ok) && !deliveryHeld && !quoteBlocked;
 	const refundCheck = finance ? refundEligibility(finance) : null;
-	const mayRefund = can("orders.refund") && Boolean(refundCheck?.ok);
+	// A purchased gift card is refunded through « Rembourser la carte cadeau » (deactivated first).
+	const mayRefund = can("orders.refund") && Boolean(refundCheck?.ok) && !giftCardPurchase;
 	const showRefund = mayRefund && env.refundsEnabled;
 	const fulfilCheck = fulfilmentEligibility({
 		status: order.status,
 		chargeStatus: order.chargeStatus,
 		refundedInFull,
 	});
-	const showFulfil = can("orders.fulfill") && fulfilCheck.ok && !deliveryHeld && !quoteBlocked;
+	const showFulfil =
+		can("orders.fulfill") &&
+		fulfilCheck.ok &&
+		!deliveryHeld &&
+		!quoteBlocked &&
+		!giftCardPurchase &&
+		!gapBlocked;
 	const showCancel =
 		can("orders.cancel") && cancelEligibility({ status: order.status, fulfillments: order.fulfillments }).ok;
 	const refundReasons = showRefund ? await readRefundReasons(session) : null;
@@ -283,7 +326,54 @@ export default async function OrderPage({ params }: Params) {
 				}),
 			)
 		: [];
-	const history = buildHistory(order.events, paymentEvents);
+	// « Écart carte cadeau » settled: who decided, when, and how (amounts for finance staff only).
+	const gapRecord = parseGapResolution(order.giftCardDiscrepancy);
+	const gapEntry = gapRecord
+		? {
+				id: "gift-card-gap",
+				at: gapRecord.at,
+				actor: gapRecord.byName ?? undefined,
+				tone: "info" as const,
+				title:
+					gapRecord.kind === "paid"
+						? "Écart carte cadeau réglé par la cliente"
+						: "Écart carte cadeau : perte acceptée",
+				detail: withMoney
+					? gapRecord.kind === "paid"
+						? `${formatMoney(gapRecord.amount, order.channel.currencyCode)} · ${gapRecord.method === "wave" ? "Wave" : "Orange Money"} · référence ${gapRecord.reference}`
+						: `${formatMoney(gapRecord.amount, order.channel.currencyCode)} · ${gapRecord.reason}`
+					: undefined,
+			}
+		: null;
+	const gapRefundEntry =
+		gapRecord?.kind === "paid" && gapRecord.refund
+			? {
+					id: "gift-card-gap-refund",
+					at: gapRecord.refund.at,
+					actor: gapRecord.refund.byName ?? undefined,
+					tone: "info" as const,
+					title: "Remboursement de l'écart carte cadeau enregistré",
+					detail: withMoney
+						? `${formatMoney(gapRecord.refund.amount, order.channel.currencyCode)} · ${gapRecord.refund.method === "wave" ? "Wave" : "Orange Money"} · référence ${gapRecord.refund.reference}`
+						: undefined,
+				}
+			: null;
+	// Gift card purchases: Saleor's fulfilment is the card's issue, never a shipment.
+	const history = [
+		...buildHistory(order.events, paymentEvents),
+		...(gapEntry ? [gapEntry] : []),
+		...(gapRefundEntry ? [gapRefundEntry] : []),
+	]
+		.sort((a, b) => b.at.localeCompare(a.at))
+		.map((entry) =>
+			!giftCardPurchase
+				? entry
+				: entry.title === "Articles expédiés"
+					? { ...entry, title: "Carte cadeau émise" }
+					: entry.title === "E-mail envoyé : Commande expédiée"
+						? { ...entry, title: "E-mail envoyé : Carte cadeau émise" }
+						: entry,
+		);
 	const movements = paymentEvents
 		.filter((event) => event.type === "CHARGE_SUCCESS" || event.type === "REFUND_SUCCESS")
 		.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -319,7 +409,16 @@ export default async function OrderPage({ params }: Params) {
 						{fulfilment ? <StatusBadge tone={fulfilment.tone}>{fulfilment.label}</StatusBadge> : null}
 					</div>
 					{showCancel ? (
-						<CancelOrderButton orderNumber={order.number} held={money?.held ?? 0} currency={currency} />
+						<CancelOrderButton
+							orderNumber={order.number}
+							held={money?.held ?? 0}
+							gapPaid={
+								withMoney && gap.state === "resolved" && gap.resolution.kind === "paid"
+									? gap.resolution.amount
+									: 0
+							}
+							currency={currency}
+						/>
 					) : null}
 				</div>
 			</div>
@@ -402,6 +501,75 @@ export default async function OrderPage({ params }: Params) {
 					cliente par Wave ou Orange Money, puis enregistrez le remboursement.
 				</Notice>
 			) : null}
+			{gap.state === "open" || gap.state === "unreadable" ? (
+				<Notice tone="danger" testId="gift-card-gap">
+					<strong className="font-semibold">Écart carte cadeau à régulariser.</strong>{" "}
+					{gap.state === "unreadable"
+						? "Les cartes cadeaux de cette commande ne peuvent pas être vérifiées pour le moment : la préparation reste bloquée. Rechargez la page."
+						: withMoney
+							? `Cette commande compte ${formatMoney(gap.counted, currency)} de carte cadeau, mais les cartes n'ont été débitées que de ${formatMoney(gap.debited, currency)}. ${formatMoney(gap.uncovered, currency)} ne sont couverts par aucune carte.`
+							: "Une partie de cette commande n'est couverte par aucune carte cadeau."}{" "}
+					Préparation, expédition, retrait et remise sont bloqués jusqu&apos;au règlement de l&apos;écart
+					{withMoney ? " : faites régler ce montant à la cliente, ou annulez la commande." : "."}
+					{gap.state === "open" && (can("giftcards.gap.settle") || can("giftcards.gap.writeoff")) ? (
+						<span className="mt-3 grid gap-2 sm:grid-cols-2">
+							{can("giftcards.gap.settle") ? (
+								<GapPaymentDialog orderNumber={order.number} uncovered={gap.uncovered} currency={currency} />
+							) : null}
+							{can("giftcards.gap.writeoff") ? (
+								<GapLossDialog orderNumber={order.number} uncovered={gap.uncovered} currency={currency} />
+							) : null}
+						</span>
+					) : null}
+				</Notice>
+			) : null}
+			{gap.state === "resolved" ? (
+				<Notice tone="info" testId="gift-card-gap-resolved">
+					<strong className="font-semibold">Écart carte cadeau régularisé.</strong>{" "}
+					{gap.resolution.kind === "paid"
+						? `${withMoney ? `${formatMoney(gap.resolution.amount, currency)} réglés` : "Réglé"} par la cliente (${gap.resolution.method === "wave" ? "Wave" : "Orange Money"}${withMoney ? `, référence ${gap.resolution.reference}` : ""}) le ${formatDateTime(gap.resolution.at)}${gap.resolution.byName ? `, enregistré par ${gap.resolution.byName}` : ""}.`
+						: `Perte${withMoney ? ` de ${formatMoney(gap.resolution.amount, currency)}` : ""} acceptée le ${formatDateTime(gap.resolution.at)}${gap.resolution.byName ? ` par ${gap.resolution.byName}` : ""}${withMoney ? ` : « ${gap.resolution.reason} »` : ""}.`}{" "}
+					La préparation est possible.
+					{withMoney && gap.resolution.kind === "paid" ? (
+						<span className="mt-1 block text-muted-foreground">
+							Ce règlement est noté dans l&apos;historique, hors des règlements de la commande : en cas
+							d&apos;annulation, remboursez-le à part.
+						</span>
+					) : null}
+				</Notice>
+			) : null}
+			{withMoney && gapRefund.state === "due" ? (
+				<Notice tone="warning" testId="gift-card-gap-refund-due">
+					<strong className="font-semibold">
+						Remboursement de l&apos;écart carte cadeau à effectuer : {formatMoney(gapRefund.amount, currency)}
+						.
+					</strong>{" "}
+					La cliente avait réglé cet écart à part (
+					{gapRefund.payment.method === "wave" ? "Wave" : "Orange Money"}, référence{" "}
+					{gapRefund.payment.reference}, le {formatDateTime(gapRefund.payment.at)}). Ce montant n&apos;est pas
+					dans les règlements de la commande : remboursez-le à part par Wave ou Orange Money, puis enregistrez
+					ce remboursement. La commande reste dans « À rembourser » jusque-là.
+					{can("orders.refund") ? (
+						<span className="mt-3 block sm:max-w-sm">
+							<GapRefundDialog
+								orderNumber={order.number}
+								amount={gapRefund.amount}
+								currency={currency}
+								paidWith={`par ${gapRefund.payment.method === "wave" ? "Wave" : "Orange Money"}, référence ${gapRefund.payment.reference}, le ${formatDateTime(gapRefund.payment.at)}`}
+							/>
+						</span>
+					) : null}
+				</Notice>
+			) : null}
+			{withMoney && gapRefund.state === "refunded" ? (
+				<Notice tone="info" testId="gift-card-gap-refunded">
+					<strong className="font-semibold">Écart carte cadeau remboursé.</strong>{" "}
+					{formatMoney(gapRefund.refund.amount, currency)} rendus par{" "}
+					{gapRefund.refund.method === "wave" ? "Wave" : "Orange Money"} (référence{" "}
+					{gapRefund.refund.reference}), enregistré le {formatDateTime(gapRefund.refund.at)}
+					{gapRefund.refund.byName ? ` par ${gapRefund.refund.byName}` : ""}.
+				</Notice>
+			) : null}
 			{money && money.overpaid > 0 ? (
 				<Notice tone="warning">
 					<strong className="font-semibold">Trop-perçu de {formatMoney(money.overpaid, currency)}.</strong> La
@@ -417,7 +585,9 @@ export default async function OrderPage({ params }: Params) {
 								const variant = variantLabel(line);
 								const quantities = [
 									`Quantité : ${line.quantity}`,
-									line.quantityFulfilled > 0 ? `expédié ${line.quantityFulfilled}` : null,
+									line.quantityFulfilled > 0
+										? `${giftCardPurchase ? "émise" : "expédié"} ${line.quantityFulfilled}`
+										: null,
 									line.quantityToFulfill > 0 && line.quantityFulfilled > 0 && !cancelled
 										? `reste ${line.quantityToFulfill}`
 										: null,
@@ -469,14 +639,16 @@ export default async function OrderPage({ params }: Params) {
 										value={`−${formatMoney(discount.amount.amount, currency)}`}
 									/>
 								))}
-								<Row
-									label="Livraison"
-									value={
-										quoteStatus === "pending" || quoteStatus === "locked"
-											? "À chiffrer"
-											: formatMoney(order.shippingPrice.gross.amount, currency)
-									}
-								/>
+								{giftCardPurchase ? null : (
+									<Row
+										label="Livraison"
+										value={
+											quoteStatus === "pending" || quoteStatus === "locked"
+												? "À chiffrer"
+												: formatMoney(order.shippingPrice.gross.amount, currency)
+										}
+									/>
+								)}
 								<Row
 									label="Total de la commande"
 									value={formatMoney(order.total.gross.amount, currency)}
@@ -525,13 +697,25 @@ export default async function OrderPage({ params }: Params) {
 								</span>
 							</div>
 							{cancelled ? (
-								<p className="mt-1 text-xs text-muted-foreground">
-									{money.held > 0
-										? "Commande annulée : rendez cette somme à la cliente, puis enregistrez le remboursement."
-										: money.refunded > 0
-											? "Commande annulée et entièrement remboursée."
-											: "Commande annulée : aucun règlement n'avait été reçu."}
-								</p>
+								<>
+									<p className="mt-1 text-xs text-muted-foreground">
+										{money.held > 0
+											? "Commande annulée : rendez cette somme à la cliente, puis enregistrez le remboursement."
+											: gapRefund.state === "due"
+												? "Aucun règlement de la commande à rendre ; l'écart carte cadeau réglé à part reste à rembourser (ci-dessus)."
+												: money.refunded > 0
+													? "Commande annulée et entièrement remboursée."
+													: gapRefund.state === "refunded"
+														? "Commande annulée : l'écart carte cadeau réglé à part a été remboursé."
+														: "Commande annulée : aucun règlement n'avait été reçu."}
+									</p>
+									{money.held > 0 && gapRefund.state === "due" ? (
+										<p className="mt-1 text-xs text-warning">
+											S&apos;y ajoute l&apos;écart carte cadeau réglé à part :{" "}
+											{formatMoney(gapRefund.amount, currency)} (ci-dessus).
+										</p>
+									) : null}
+								</>
 							) : null}
 
 							<div className="mt-4 space-y-2">
@@ -609,6 +793,13 @@ export default async function OrderPage({ params }: Params) {
 							)}
 						</CardSection>
 					) : null}
+
+					<OrderGiftCards
+						session={session}
+						order={order}
+						currency={currency}
+						held={money ? money.held : null}
+					/>
 				</div>
 
 				<div className="space-y-6">
@@ -667,9 +858,11 @@ export default async function OrderPage({ params }: Params) {
 
 					<CardSection title={isPickup ? "Retrait" : "Livraison"} icon={Truck}>
 						<p className="mb-2 text-sm font-medium text-foreground">
-							{deliveryName ?? "Mode de livraison non renseigné"}
+							{giftCardPurchase
+								? "Aucune livraison : carte cadeau envoyée par e-mail"
+								: (deliveryName ?? "Mode de livraison non renseigné")}
 						</p>
-						<AddressBlock address={order.shippingAddress} />
+						{giftCardPurchase ? null : <AddressBlock address={order.shippingAddress} />}
 						<h3 className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
 							Facturation
 						</h3>
@@ -682,134 +875,143 @@ export default async function OrderPage({ params }: Params) {
 						)}
 					</CardSection>
 
-					<CardSection
-						title={isPickup ? "Préparation et retrait" : "Préparation et expédition"}
-						icon={Package}
-					>
-						{cancelled ? (
-							<p className="text-sm text-foreground">
-								Commande {order.status === "EXPIRED" ? "expirée" : "annulée"} : aucun article ne sera expédié.
-								{order.lines.some((l) => l.quantityToFulfill > 0) ? (
-									<span className="block text-muted-foreground">
-										{order.lines.reduce((sum, l) => sum + l.quantityToFulfill, 0)} article(s) annulé(s)
-										{order.lines.some((l) => l.quantityFulfilled > 0)
-											? `, ${order.lines.reduce((sum, l) => sum + l.quantityFulfilled, 0)} déjà expédié(s) avant l'annulation.`
-											: "."}
-									</span>
-								) : null}
-							</p>
-						) : remainingCount === 0 ? (
-							<p className="text-sm text-success">
-								Tous les articles sont {isPickup ? "remis" : "expédiés"}.
-							</p>
-						) : (
-							<p className="text-sm text-foreground">
-								{remainingCount} article{remainingCount > 1 ? "s" : ""} à {isPickup ? "remettre" : "expédier"}
-								.
-								{deliveryHeld ? (
-									<span className="block text-muted-foreground">
-										En attente de la vérification de la zone de livraison.
-									</span>
-								) : quoteBlocked ? (
-									<span className="block text-muted-foreground">
-										En attente de la confirmation des frais de livraison.
-									</span>
-								) : null}
-								{!fulfilCheck.ok ? (
-									<span className="block text-muted-foreground">{fulfilReason(fulfilCheck.reason)}</span>
-								) : null}
-							</p>
-						)}
+					{giftCardPurchase ? null : (
+						<CardSection
+							title={isPickup ? "Préparation et retrait" : "Préparation et expédition"}
+							icon={Package}
+						>
+							{cancelled ? (
+								<p className="text-sm text-foreground">
+									Commande {order.status === "EXPIRED" ? "expirée" : "annulée"} : aucun article ne sera
+									expédié.
+									{order.lines.some((l) => l.quantityToFulfill > 0) ? (
+										<span className="block text-muted-foreground">
+											{order.lines.reduce((sum, l) => sum + l.quantityToFulfill, 0)} article(s) annulé(s)
+											{order.lines.some((l) => l.quantityFulfilled > 0)
+												? `, ${order.lines.reduce((sum, l) => sum + l.quantityFulfilled, 0)} déjà expédié(s) avant l'annulation.`
+												: "."}
+										</span>
+									) : null}
+								</p>
+							) : remainingCount === 0 ? (
+								<p className="text-sm text-success">
+									Tous les articles sont {isPickup ? "remis" : "expédiés"}.
+								</p>
+							) : (
+								<p className="text-sm text-foreground">
+									{remainingCount} article{remainingCount > 1 ? "s" : ""} à{" "}
+									{isPickup ? "remettre" : "expédier"}.
+									{deliveryHeld ? (
+										<span className="block text-muted-foreground">
+											En attente de la vérification de la zone de livraison.
+										</span>
+									) : quoteBlocked ? (
+										<span className="block text-muted-foreground">
+											En attente de la confirmation des frais de livraison.
+										</span>
+									) : gapBlocked ? (
+										<span className="block text-destructive" data-testid="fulfil-gap-blocked">
+											Bloquée : écart carte cadeau à régulariser.
+										</span>
+									) : null}
+									{!fulfilCheck.ok ? (
+										<span className="block text-muted-foreground">{fulfilReason(fulfilCheck.reason)}</span>
+									) : null}
+								</p>
+							)}
 
-						{isPickup && pickupReady && !cancelled && remainingCount > 0 ? (
-							<p className="mt-2 text-sm text-foreground" data-testid="pickup-ready">
-								Prête au retrait depuis le {formatDateTime(pickupReady.at)}.{" "}
-								<span className="text-muted-foreground">
-									{pickupReady.email === "sent"
-										? "La cliente a été prévenue par e-mail."
-										: pickupReady.email === "unknown"
-											? "Envoi de l'e-mail non confirmé."
-											: "L'e-mail n'a pas été envoyé."}
-								</span>
-							</p>
-						) : null}
-						{!cancelled && remainingCount > 0 ? (
-							<div className="mt-4 space-y-2">
-								{isPickup && showFulfil && (!pickupReady || pickupReady.email !== "sent") ? (
-									<PickupReadyButton orderNumber={order.number} resend={Boolean(pickupReady)} />
-								) : null}
-								{showFulfil ? (
-									<FulfilDialog
-										pickup={isPickup}
-										orderNumber={order.number}
-										lines={remainingLines.map((line) => ({
-											id: line.id,
-											name: line.productName,
-											variant: variantLabel(line),
-											remaining: line.quantityToFulfill,
-										}))}
-									/>
-								) : (
-									<button
-										type="button"
-										disabled
-										className="inline-flex h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-md border border-border bg-card text-sm font-medium text-muted-foreground"
-									>
-										<PackageCheck className="h-4 w-4" aria-hidden="true" />
-										Préparer la commande
-									</button>
-								)}
-								{/* Unpaid orders are confirmed with their first settlement; a paid order that is
+							{isPickup && pickupReady && !cancelled && remainingCount > 0 ? (
+								<p className="mt-2 text-sm text-foreground" data-testid="pickup-ready">
+									Prête au retrait depuis le {formatDateTime(pickupReady.at)}.{" "}
+									<span className="text-muted-foreground">
+										{pickupReady.email === "sent"
+											? "La cliente a été prévenue par e-mail."
+											: pickupReady.email === "unknown"
+												? "Envoi de l'e-mail non confirmé."
+												: "L'e-mail n'a pas été envoyé."}
+									</span>
+								</p>
+							) : null}
+							{!cancelled && remainingCount > 0 ? (
+								<div className="mt-4 space-y-2">
+									{isPickup && showFulfil && (!pickupReady || pickupReady.email !== "sent") ? (
+										<PickupReadyButton orderNumber={order.number} resend={Boolean(pickupReady)} />
+									) : null}
+									{showFulfil ? (
+										<FulfilDialog
+											pickup={isPickup}
+											orderNumber={order.number}
+											lines={remainingLines.map((line) => ({
+												id: line.id,
+												name: line.productName,
+												variant: variantLabel(line),
+												remaining: line.quantityToFulfill,
+											}))}
+										/>
+									) : (
+										<button
+											type="button"
+											disabled
+											className="inline-flex h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-md border border-border bg-card text-sm font-medium text-muted-foreground"
+										>
+											<PackageCheck className="h-4 w-4" aria-hidden="true" />
+											Préparer la commande
+										</button>
+									)}
+									{/* Unpaid orders are confirmed with their first settlement; a paid order that is
 								    still unconfirmed needs this explicit step before preparation. */}
-								{showConfirm && paidInFull ? <ConfirmOrderButton orderNumber={order.number} primary /> : null}
-							</div>
-						) : null}
+									{showConfirm && paidInFull ? (
+										<ConfirmOrderButton orderNumber={order.number} primary />
+									) : null}
+								</div>
+							) : null}
 
-						{order.fulfillments.length > 0 ? (
-							<ul className="mt-4 divide-y divide-border rounded-md border border-border">
-								{order.fulfillments.map((f) => (
-									<li key={f.id} className="px-3 py-2.5 text-sm">
-										<span className="flex flex-wrap items-center gap-2 font-medium text-foreground">
-											{isPickup ? "Remise" : "Expédition"} n° {f.fulfillmentOrder}
-											<StatusBadge
-												tone={
-													f.status === "CANCELED"
-														? "danger"
-														: f.status === "FULFILLED"
-															? "success"
-															: "neutral"
-												}
-											>
-												{f.status === "FULFILLED"
-													? isPickup
-														? "Remise"
-														: "Expédiée"
-													: f.status === "CANCELED"
-														? "Annulée"
-														: f.status === "RETURNED"
-															? "Retournée"
-															: "En attente"}
-											</StatusBadge>
-										</span>
-										<span className="block text-xs text-muted-foreground">
-											{[
-												formatDateTime(f.created),
-												f.warehouse?.name,
-												f.trackingNumber ? `suivi ${f.trackingNumber}` : null,
-											]
-												.filter(Boolean)
-												.join(" · ")}
-										</span>
-										<span className="block text-xs text-muted-foreground">
-											{(f.lines ?? [])
-												.map((l) => `${l.quantity} × ${l.orderLine?.productName ?? "article"}`)
-												.join(", ")}
-										</span>
-									</li>
-								))}
-							</ul>
-						) : null}
-					</CardSection>
+							{order.fulfillments.length > 0 ? (
+								<ul className="mt-4 divide-y divide-border rounded-md border border-border">
+									{order.fulfillments.map((f) => (
+										<li key={f.id} className="px-3 py-2.5 text-sm">
+											<span className="flex flex-wrap items-center gap-2 font-medium text-foreground">
+												{isPickup ? "Remise" : "Expédition"} n° {f.fulfillmentOrder}
+												<StatusBadge
+													tone={
+														f.status === "CANCELED"
+															? "danger"
+															: f.status === "FULFILLED"
+																? "success"
+																: "neutral"
+													}
+												>
+													{f.status === "FULFILLED"
+														? isPickup
+															? "Remise"
+															: "Expédiée"
+														: f.status === "CANCELED"
+															? "Annulée"
+															: f.status === "RETURNED"
+																? "Retournée"
+																: "En attente"}
+												</StatusBadge>
+											</span>
+											<span className="block text-xs text-muted-foreground">
+												{[
+													formatDateTime(f.created),
+													f.warehouse?.name,
+													f.trackingNumber ? `suivi ${f.trackingNumber}` : null,
+												]
+													.filter(Boolean)
+													.join(" · ")}
+											</span>
+											<span className="block text-xs text-muted-foreground">
+												{(f.lines ?? [])
+													.map((l) => `${l.quantity} × ${l.orderLine?.productName ?? "article"}`)
+													.join(", ")}
+											</span>
+										</li>
+									))}
+								</ul>
+							) : null}
+						</CardSection>
+					)}
 				</div>
 			</div>
 

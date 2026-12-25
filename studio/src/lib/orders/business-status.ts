@@ -78,7 +78,13 @@ export type FulfilmentStatusKey =
 	| "en-preparation"
 	| "prete-retrait"
 	| "partiellement-retiree"
-	| "retiree";
+	| "retiree"
+	// Gift card purchase (digital): Saleor issues the cards itself once the order is fully paid.
+	| "carte-en-attente"
+	| "carte-a-emettre"
+	| "carte-emise"
+	// « Écart carte cadeau »: paid on paper, but gift card value was counted that no card paid.
+	| "ecart-carte";
 
 export const FULFILMENT_STATUSES: Record<FulfilmentStatusKey, { label: string; tone: StatusTone }> = {
 	"non-preparee": { label: "Non préparée", tone: "neutral" },
@@ -94,6 +100,10 @@ export const FULFILMENT_STATUSES: Record<FulfilmentStatusKey, { label: string; t
 	"prete-retrait": { label: "Prête au retrait", tone: "info" },
 	"partiellement-retiree": { label: "Partiellement retirée", tone: "info" },
 	retiree: { label: "Retirée", tone: "success" },
+	"carte-en-attente": { label: "Carte en attente du paiement", tone: "neutral" },
+	"carte-a-emettre": { label: "Carte à vérifier", tone: "warning" },
+	"carte-emise": { label: "Carte émise", tone: "success" },
+	"ecart-carte": { label: "Bloquée : écart carte cadeau", tone: "danger" },
 };
 
 const CLOSED = new Set(["CANCELED", "EXPIRED"]);
@@ -119,6 +129,14 @@ export type StatusInput = {
 	/** Pickup order (Saleor click & collect), and whether Studio marked it « Prête au retrait ». */
 	pickup?: boolean;
 	pickupReady?: boolean;
+	/** Gift card purchase (nothing to deliver): never prepared or shipped by staff. */
+	giftCard?: boolean;
+	/** Cancelled order whose gift card amounts Studio has restored (claims all settled). */
+	giftCardRestored?: boolean;
+	/** « Écart carte cadeau » not settled (or not checkable): preparation is blocked. */
+	giftCardGapBlocked?: boolean;
+	/** Closed order whose gift card gap payment (held by Studio, not Saleor) is still owed back. */
+	gapRefundDue?: boolean;
 };
 
 /** Nothing held any more and something refunded (from Saleor's charged / refunded totals). */
@@ -134,6 +152,8 @@ export const isRefundedInFull = (input: StatusInput): boolean =>
 
 /** Preparation or shipping is possible: open, not shipped, fully paid, not refunded in full. */
 export const preparable = (input: StatusInput): boolean =>
+	!input.giftCard &&
+	!input.giftCardGapBlocked &&
 	["UNCONFIRMED", "UNFULFILLED", "PARTIALLY_FULFILLED"].includes(input.status) &&
 	PAID.has(input.chargeStatus) &&
 	!isRefundedInFull(input);
@@ -143,7 +163,8 @@ export function paymentStatusKey(input: StatusInput): PaymentStatusKey | null {
 	if (status === "DRAFT") return null;
 	if (CLOSED.has(status)) {
 		if (!money) return chargeStatus === "NONE" ? "aucun" : null; // no amounts: say nothing more
-		if (money.held > EPS) return "a-rembourser";
+		// Every refund still owed keeps « Remboursement à faire »: Saleor's money and the gap payment.
+		if (money.held > EPS || input.gapRefundDue) return "a-rembourser";
 		if (money.refunded > EPS) return "remboursee";
 		return "aucun";
 	}
@@ -159,6 +180,19 @@ export function paymentStatusKey(input: StatusInput): PaymentStatusKey | null {
 
 export function fulfilmentStatusKey(input: StatusInput): FulfilmentStatusKey | null {
 	const { status, chargeStatus } = input;
+	if (input.giftCard && !CLOSED.has(status) && status !== "DRAFT") {
+		if (status === "FULFILLED") return "carte-emise";
+		// Fully paid but not issued: Saleor issues on full payment, so this needs a look.
+		return PAID.has(chargeStatus) && !isRefundedInFull(input) ? "carte-a-emettre" : "carte-en-attente";
+	}
+	// Nothing may be prepared while gift card value is uncovered (never shown as « À préparer »).
+	if (
+		input.giftCardGapBlocked &&
+		(status === "UNCONFIRMED" || status === "UNFULFILLED") &&
+		PAID.has(chargeStatus) &&
+		!isRefundedInFull(input)
+	)
+		return "ecart-carte";
 	if (input.pickup) {
 		if (status === "FULFILLED") return "retiree";
 		if (status === "PARTIALLY_FULFILLED") return "partiellement-retiree";
@@ -261,7 +295,33 @@ export function fulfilmentCondition(key: FulfilmentStatusKey): Condition {
 		case "partielle":
 			return { where: [{ status: { eq: "PARTIALLY_FULFILLED" } }], exact: true };
 		case "expediee":
-			return { where: [{ status: { eq: "FULFILLED" } }], exact: true };
+			// Gift card purchases are FULFILLED too (« Carte émise »): Studio narrows.
+			return { where: [{ status: { eq: "FULFILLED" } }], exact: false };
+		case "carte-en-attente":
+			return {
+				where: [
+					{ status: { oneOf: ["UNCONFIRMED", "UNFULFILLED"] } },
+					{ metadata: { key: "murideen_gift_card_order", value: { eq: "1" } } },
+				],
+				exact: false,
+			};
+		case "carte-a-emettre":
+			return {
+				where: [
+					{ status: { oneOf: ["UNCONFIRMED", "UNFULFILLED"] } },
+					paid,
+					{ metadata: { key: "murideen_gift_card_order", value: { eq: "1" } } },
+				],
+				exact: false,
+			};
+		case "carte-emise":
+			return {
+				where: [
+					{ status: { eq: "FULFILLED" } },
+					{ metadata: { key: "murideen_gift_card_order", value: { eq: "1" } } },
+				],
+				exact: false,
+			};
 		case "annulee":
 			return { where: [{ status: { eq: "CANCELED" } }], exact: true };
 		case "expiree":
@@ -279,6 +339,11 @@ export function fulfilmentCondition(key: FulfilmentStatusKey): Condition {
 					{ isClickAndCollect: true },
 					{ metadata: { key: "murideen_pickup_ready", value: { eq: "1" } } },
 				],
+				exact: false,
+			};
+		case "ecart-carte":
+			return {
+				where: [{ status: { oneOf: ["UNCONFIRMED", "UNFULFILLED"] } }, paid, { isGiftCardUsed: true }],
 				exact: false,
 			};
 		case "partiellement-retiree":

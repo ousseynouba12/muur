@@ -112,6 +112,7 @@ query CustomerOrderHistory($id: ID!, $after: String, $withMoney: Boolean!) {
 					created
 					status
 					chargeStatus
+					isShippingRequired
 					channel {
 						id
 					}

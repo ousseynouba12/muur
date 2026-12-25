@@ -5,11 +5,14 @@ import type { Capability } from "@studio/lib/auth/permissions";
 import { parseAmountInput } from "@studio/lib/orders/money";
 import {
 	acceptDeliveryArea,
+	acceptGapLoss,
 	cancelOrder,
 	confirmOrder,
 	fulfilOrder,
 	markOrderReadyForPickup,
 	resendOrderNotification,
+	recordGapPayment,
+	recordGapRefund,
 	recordRefund,
 	recordSettlement,
 	type ActionResult,
@@ -22,6 +25,12 @@ import {
 	waiveQuoteFee,
 } from "@studio/lib/delivery/quote-operations";
 import type { StaffSession } from "@studio/lib/auth/session";
+import {
+	refundGiftCardPurchase,
+	resolveRefund,
+	resolveRestoration,
+	restoreOrderGiftCards,
+} from "@studio/lib/giftcards/operations";
 
 /**
  * Order mutations. Each action authorizes the capability on the server first, takes only
@@ -189,6 +198,104 @@ export async function resendNotificationAction(
 		resendOrderNotification(session, n, {
 			kind: text(input?.kind, 20),
 			ref: input?.ref ? text(input.ref, 120) : null,
+			requestId: text(input?.requestId, 64) || null,
+		}),
+	);
+}
+
+/** A cancelled order gives back exactly what it used of each gift card, once (payment staff). */
+export async function restoreGiftCardsAction(number: string): Promise<ActionResult> {
+	return guarded("giftcards.restore", number, (session, n) => restoreOrderGiftCards(session, n));
+}
+
+/** Refund of a purchased gift card: deactivated first, then its unused balance (payment staff). */
+export async function refundGiftCardAction(
+	number: string,
+	input: {
+		method: unknown;
+		reference: unknown;
+		reason: unknown;
+		reasonReferenceId: unknown;
+		confirmed: unknown;
+	},
+): Promise<ActionResult> {
+	return guarded("giftcards.refund", number, (session, n) =>
+		refundGiftCardPurchase(session, n, {
+			method: text(input.method, 40),
+			currency: "XOF",
+			reference: text(input.reference, 100),
+			reason: text(input.reason, 200),
+			reasonReferenceId: text(input.reasonReferenceId, 100),
+			confirmed: input.confirmed === true,
+		}),
+	);
+}
+
+/** Owner: settles a restoration whose outcome the card history does not show without doubt. */
+export async function resolveRestorationAction(
+	number: string,
+	cardId: unknown,
+	decision: unknown,
+): Promise<ActionResult> {
+	if (decision !== "applied" && decision !== "apply")
+		return { ok: false, message: "Choisissez une décision." };
+	return guarded("giftcards.resolve", number, (session, n) =>
+		resolveRestoration(session, n, text(cardId, 100), decision),
+	);
+}
+
+/** Owner: names the balance change that is the refund's zeroing, or restarts the zeroing. */
+export async function resolveRefundAction(
+	number: string,
+	cardId: unknown,
+	choice: unknown,
+): Promise<ActionResult> {
+	const value =
+		choice === "restart" ? "restart" : typeof choice === "number" && Number.isInteger(choice) ? choice : null;
+	if (value === null) return { ok: false, message: "Choisissez un mouvement." };
+	return guarded("giftcards.resolve", number, (session, n) =>
+		resolveRefund(session, n, text(cardId, 100), value),
+	);
+}
+
+/* « Écart carte cadeau »: the customer paid the uncovered amount (payments role). */
+export async function recordGapPaymentAction(
+	number: string,
+	input: { method: string; amount: string; reference: string; requestId: string },
+): Promise<ActionResult> {
+	return guarded("giftcards.gap.settle", number, (session, n) =>
+		recordGapPayment(session, n, {
+			method: text(input?.method, 20),
+			amount: text(input?.amount, 30),
+			reference: text(input?.reference, 80),
+			requestId: text(input?.requestId, 64) || null,
+		}),
+	);
+}
+
+/* « Écart carte cadeau »: the owner accepts the loss (reason required, recent sign-in). */
+export async function acceptGapLossAction(
+	number: string,
+	input: { reason: string; requestId: string },
+): Promise<ActionResult> {
+	return guarded("giftcards.gap.writeoff", number, (session, n) =>
+		acceptGapLoss(session, n, {
+			reason: text(input?.reason, 400),
+			requestId: text(input?.requestId, 64) || null,
+		}),
+	);
+}
+
+/* « Écart carte cadeau »: the merchant records the refund of a gap payment already made (cancelled order). */
+export async function recordGapRefundAction(
+	number: string,
+	input: { method: string; reference: string; confirmed: boolean; requestId: string },
+): Promise<ActionResult> {
+	return guarded("orders.refund", number, (session, n) =>
+		recordGapRefund(session, n, {
+			method: text(input?.method, 20),
+			reference: text(input?.reference, 80),
+			confirmed: input?.confirmed === true,
 			requestId: text(input?.requestId, 64) || null,
 		}),
 	);

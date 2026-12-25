@@ -1,0 +1,205 @@
+# MURIDEEN gift cards (Phase 8A). Every query and mutation here requires MANAGE_GIFT_CARD.
+# The full code is requested by one query only (StudioGiftCardCode, owner reveal): lists and
+# details carry the last 4 characters.
+
+fragment StudioGiftCardEvent on GiftCardEvent {
+	id
+	type
+	date
+	orderId
+	orderNumber
+	email
+	message
+	# The event's author needs MANAGE_USERS / MANAGE_STAFF: not requested (payment staff lack it).
+	balance {
+		currentBalance {
+			amount
+			currency
+		}
+		oldCurrentBalance {
+			amount
+			currency
+		}
+		initialBalance {
+			amount
+		}
+	}
+}
+
+fragment StudioGiftCardRow on GiftCard {
+	id
+	last4CodeChars
+	isActive
+	created
+	lastUsedOn
+	createdByEmail
+	usedByEmail
+	boughtInChannel
+	initialBalance {
+		amount
+		currency
+	}
+	currentBalance {
+		amount
+		currency
+	}
+	product {
+		id
+		name
+	}
+	recipient: privateMetafield(key: "murideen.recipient")
+}
+
+fragment StudioGiftCardDetail on GiftCard {
+	...StudioGiftCardRow
+	expiryDate
+	# `createdBy` (a customer account) needs MANAGE_USERS: `createdByEmail` is enough here.
+	events {
+		...StudioGiftCardEvent
+	}
+}
+
+query StudioGiftCards($first: Int!, $after: String, $filter: GiftCardFilterInput, $search: String) {
+	giftCards(
+		first: $first
+		after: $after
+		filter: $filter
+		search: $search
+		sortBy: { field: CREATED_AT, direction: DESC }
+	) {
+		totalCount
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				...StudioGiftCardRow
+			}
+		}
+	}
+}
+
+query StudioGiftCard($id: ID!) {
+	giftCard(id: $id) {
+		...StudioGiftCardDetail
+	}
+}
+
+# Owner only, on demand: never stored, logged or audited.
+query StudioGiftCardCode($id: ID!) {
+	giftCard(id: $id) {
+		id
+		code
+	}
+}
+
+# Cards linked to one order: those used to pay it, and those it bought (issued to its e-mail).
+query StudioOrderGiftCards($orderId: ID!, $email: String!) {
+	order(id: $orderId) {
+		id
+		giftCards {
+			...StudioGiftCardDetail
+		}
+	}
+	bought: giftCards(first: 50, filter: { createdByEmail: $email }) {
+		edges {
+			node {
+				...StudioGiftCardDetail
+			}
+		}
+	}
+}
+
+# Studio's own creation: `murideen_request` (public metadata, a random id) finds a card created by
+# an earlier, interrupted submission of the same form.
+query StudioGiftCardByRequest($request: String!) {
+	giftCards(first: 1, filter: { metadata: [{ key: "murideen_request", value: $request }] }) {
+		edges {
+			node {
+				id
+			}
+		}
+	}
+}
+
+mutation StudioGiftCardCreate($input: GiftCardCreateInput!) {
+	giftCardCreate(input: $input) {
+		giftCard {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioGiftCardActivate($id: ID!) {
+	giftCardActivate(id: $id) {
+		giftCard {
+			id
+			isActive
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioGiftCardDeactivate($id: ID!) {
+	giftCardDeactivate(id: $id) {
+		giftCard {
+			id
+			isActive
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioGiftCardResend($input: GiftCardResendInput!) {
+	giftCardResend(input: $input) {
+		giftCard {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Signed change of the current balance (native, under Saleor's row lock).
+mutation StudioGiftCardBalanceAdjust($id: ID!, $amount: Decimal!) {
+	giftCardBalanceAdjust(id: $id, amount: $amount) {
+		giftCard {
+			id
+			currentBalance {
+				amount
+			}
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioGiftCardPrivateMetadata($id: ID!, $input: [MetadataInput!]!) {
+	updatePrivateMetadata(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}

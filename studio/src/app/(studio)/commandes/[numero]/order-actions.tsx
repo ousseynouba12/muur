@@ -35,7 +35,7 @@ const BRAND: Record<SettlementMethod, "wave" | "orange_money"> = {
 	orange_money: "orange_money",
 };
 
-function InfoNote({ children }: { children: ReactNode }) {
+export function InfoNote({ children }: { children: ReactNode }) {
 	return (
 		<p className="flex items-start gap-2.5 rounded-md bg-accent/60 px-3 py-2.5 text-sm text-foreground">
 			<Info className="mt-0.5 h-4 w-4 shrink-0 text-hibiscus" aria-hidden="true" />
@@ -81,7 +81,7 @@ function Checkbox({
 }
 
 /** Wave / Orange Money cards with the merchant-supplied logos (radio semantics). */
-function MethodCards({
+export function MethodCards({
 	name,
 	legend,
 	methods,
@@ -665,10 +665,13 @@ export function AcceptDeliveryButton({ orderNumber, area }: { orderNumber: strin
 export function CancelOrderButton({
 	orderNumber,
 	held,
+	gapPaid = 0,
 	currency,
 }: {
 	orderNumber: string;
 	held: number;
+	/** « Écart carte cadeau » paid by the customer, held by Studio: to be refunded separately too. */
+	gapPaid?: number;
 	currency: string;
 }) {
 	const feedback = useActionFeedback();
@@ -688,6 +691,9 @@ export function CancelOrderButton({
 					{held > 0
 						? ` : ${formatMoney(held, currency)} déjà reçu restera à rembourser. Remboursez la cliente, puis enregistrez le remboursement.`
 						: "."}
+					{gapPaid > 0
+						? ` L'écart carte cadeau de ${formatMoney(gapPaid, currency)} réglé à part par la cliente sera aussi à rembourser, séparément.`
+						: ""}
 				</>
 			}
 			confirmLabel="Annuler la commande"

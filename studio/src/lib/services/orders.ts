@@ -150,6 +150,7 @@ export async function readRecentOrders(
 					createdAt: node.created,
 					status: node.status,
 					chargeStatus: node.chargeStatus,
+					giftCard: node.isShippingRequired === false,
 					customerName: name || null,
 					total: showAmounts
 						? { amount: node.total.gross.amount, currency: node.total.gross.currency }

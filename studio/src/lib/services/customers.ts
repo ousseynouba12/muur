@@ -297,6 +297,7 @@ export async function readCustomerProfile(
 			const input: StatusInput = {
 				status: order.status,
 				chargeStatus: order.chargeStatus,
+				giftCard: order.isShippingRequired === false,
 				money: rights.money
 					? {
 							held: order.totalCharged?.amount ?? 0,

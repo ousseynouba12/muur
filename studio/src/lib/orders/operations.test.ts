@@ -18,6 +18,9 @@ const {
 	confirmOrder,
 	markOrderReadyForPickup,
 	resendOrderNotification,
+	recordGapPayment,
+	acceptGapLoss,
+	recordGapRefund,
 	PAYMENT_CONFIRMATION_CLAIM_KEY,
 } = await import("./operations");
 const { readOrder } = await import("@studio/lib/services/order");
@@ -36,6 +39,8 @@ function fakeSaleor(
 		email?: string;
 		/** Pickup order (Saleor click & collect on warehouse W1). */
 		pickup?: boolean;
+		/** Gift card on the order: value Saleor counts, and what the card was debited for. */
+		giftCard?: { counted: number; debited: number; totalsUnreadable?: boolean };
 	} = {},
 ) {
 	const total = initial.total ?? 32_000;
@@ -101,6 +106,29 @@ function fakeSaleor(
 		shippingAddress: initial.delivery ? { city: initial.delivery.city } : null,
 		deliveryReview: state.privateMeta["murideen.delivery.review"] ?? null,
 		events: state.events,
+		...(initial.giftCard
+			? {
+					gapSubtotal: { gross: money(total + initial.giftCard.counted) },
+					gapShipping: { gross: money(0) },
+					gapTotal: initial.giftCard.totalsUnreadable ? null : { gross: money(total) },
+					gapCards: [
+						{
+							id: "G1",
+							events: [
+								{
+									type: "USED_IN_ORDER",
+									orderId: "O1",
+									balance: {
+										oldCurrentBalance: money(initial.giftCard.debited),
+										currentBalance: money(0),
+									},
+								},
+							],
+						},
+					],
+				}
+			: { gapCards: [] }),
+		giftCardDiscrepancy: state.privateMeta["murideen.giftcards.discrepancy"] ?? null,
 		fulfillments: [],
 		lines: [
 			{
@@ -151,6 +179,13 @@ function fakeSaleor(
 		}),
 		OrderDetail: (v) => ({ orders: { edges: [{ node: orderNode(v.withMoney) }] } }),
 		OrderSettlementLookup: () => ({ orders: { edges: [] } }),
+		OrderGapReferenceLookup: (v) => ({
+			orders: { edges: v.key in state.publicMeta ? [{ node: { id: "O1", number: "41" } }] : [] },
+		}),
+		StudioOrderMetadataDelete: (v) => {
+			for (const key of v.keys) delete state.publicMeta[key];
+			return { deleteMetadata: { errors: [] } };
+		},
 		// « Livraison » hold: a channel without delivery areas.
 		DeliveryOrderCheck: () => ({ channel: { settings: initial.delivery?.settings ?? null } }),
 		DeliveryOrderQuote: () => ({
@@ -873,5 +908,209 @@ describe("resend a customer e-mail", () => {
 		expect(JSON.parse(saleor.state.privateMeta["murideen.notifications.resends"]!).at(-1).outcome).toBe(
 			"refused",
 		);
+	});
+});
+
+describe("« Écart carte cadeau »", () => {
+	beforeEach(() => {
+		env = { ...testEnv };
+	});
+	const PREPARER = ["orders.view", "orders.fulfill"];
+	const fulfil = (lines: Record<string, number>) => ({
+		lines,
+		trackingNumber: "",
+		notifyCustomer: false,
+		requestId: null,
+	});
+	const paidOrder = async (giftCard: { counted: number; debited: number; totalsUnreadable?: boolean }) => {
+		const saleor = fakeSaleor({ status: "UNFULFILLED", email: "client@example.com", pickup: true, giftCard });
+		await recordSettlement(sessionWith(CASHIER, saleor.saleor), 41, settlement());
+		return saleor;
+	};
+	const gapPayment = (input: Partial<Parameters<typeof recordGapPayment>[2]> = {}) => ({
+		method: "wave",
+		amount: "5500",
+		reference: "ECART-0001",
+		requestId: null,
+		...input,
+	});
+
+	it("blocks preparation, pickup readiness, its e-mail and handover server-side", async () => {
+		const saleor = await paidOrder({ counted: 5500, debited: 0 });
+		const preparer = sessionWith(PREPARER, saleor.saleor);
+		expect(await fulfilOrder(preparer, 41, fulfil({ L1: 2 }))).toMatchObject({
+			ok: false,
+			message: expect.stringMatching(/Écart carte cadeau/),
+		});
+		expect((await markOrderReadyForPickup(preparer, 41, null)).ok).toBe(false);
+		const resend = await resendOrderNotification(sessionWith([...PREPARER], saleor.saleor), 41, {
+			kind: "pickup_ready",
+			ref: null,
+			requestId: null,
+		});
+		expect(resend.ok).toBe(false);
+		expect(saleor.state.calls).not.toContain("StudioOrderFulfill");
+		expect(saleor.state.notifications).toHaveLength(0);
+	});
+
+	it("never treats an insufficient card balance as a gap", async () => {
+		// Saleor counted only what the card held, and debited exactly that.
+		const saleor = await paidOrder({ counted: 5000, debited: 5000 });
+		expect((await fulfilOrder(sessionWith(PREPARER, saleor.saleor), 41, fulfil({ L1: 2 }))).ok).toBe(true);
+	});
+
+	it("fails closed when the order's totals cannot be read", async () => {
+		const saleor = await paidOrder({ counted: 5500, debited: 5500, totalsUnreadable: true });
+		expect(await fulfilOrder(sessionWith(PREPARER, saleor.saleor), 41, fulfil({ L1: 2 }))).toMatchObject({
+			ok: false,
+			message: expect.stringMatching(/vérifier les cartes/),
+		});
+	});
+
+	it("records the customer's payment of exactly the gap, once, then unblocks", async () => {
+		const saleor = await paidOrder({ counted: 5500, debited: 0 });
+		const cashier = sessionWith([...CASHIER, "giftcards.gap.settle"], saleor.saleor);
+		// Preparation staff cannot record money.
+		expect((await recordGapPayment(sessionWith(PREPARER, saleor.saleor), 41, gapPayment())).ok).toBe(false);
+		// Not the exact uncovered amount.
+		expect(await recordGapPayment(cashier, 41, gapPayment({ amount: "5000" }))).toMatchObject({
+			ok: false,
+			fieldErrors: { amount: expect.stringMatching(/exactement/) },
+		});
+		// A settlement reference cannot be reused for the gap.
+		expect((await recordGapPayment(cashier, 41, gapPayment({ reference: "WV-1001" }))).ok).toBe(false);
+		expect(await recordGapPayment(cashier, 41, gapPayment())).toMatchObject({ ok: true });
+		const record = JSON.parse(saleor.state.privateMeta["murideen.giftcards.discrepancy"]!);
+		expect(record).toMatchObject({ kind: "paid", amount: 5500, method: "wave", reference: "ECART-0001" });
+		expect(saleor.state.publicMeta["murideen_gap_ref.wave.ECART-0001"]).toBe("41");
+		// Nothing recorded as a Saleor payment (the order is not an overpayment to refund).
+		expect(saleor.state.transactions.reduce((sum, t) => sum + t.charged, 0)).toBe(32_000);
+		// A second submission changes nothing; the reference cannot serve as a settlement later.
+		expect((await recordGapPayment(cashier, 41, gapPayment())).ok).toBe(false);
+		expect((await recordSettlement(cashier, 41, settlement({ reference: "ECART-0001" }))).ok).toBe(false);
+		expect((await fulfilOrder(sessionWith(PREPARER, saleor.saleor), 41, fulfil({ L1: 2 }))).ok).toBe(true);
+	});
+
+	it("releases the reference when the record cannot be written", async () => {
+		const saleor = await paidOrder({ counted: 5500, debited: 0 });
+		saleor.state.failNext = "StudioOrderPrivateMetadataUpdate";
+		const cashier = sessionWith([...CASHIER, "giftcards.gap.settle"], saleor.saleor);
+		expect((await recordGapPayment(cashier, 41, gapPayment())).ok).toBe(false);
+		expect(saleor.state.publicMeta["murideen_gap_ref.wave.ECART-0001"]).toBeUndefined();
+		expect((await fulfilOrder(sessionWith(PREPARER, saleor.saleor), 41, fulfil({ L1: 2 }))).ok).toBe(false);
+	});
+
+	it("lets only the owner accept the loss, with a reason", async () => {
+		const saleor = await paidOrder({ counted: 5500, debited: 0 });
+		const cashier = sessionWith([...CASHIER, "giftcards.gap.settle"], saleor.saleor);
+		expect(
+			(await acceptGapLoss(cashier, 41, { reason: "Geste commercial accordé", requestId: null })).ok,
+		).toBe(false);
+		const owner = sessionWith([...CASHIER, "giftcards.gap.writeoff"], saleor.saleor);
+		expect(await acceptGapLoss(owner, 41, { reason: "court", requestId: null })).toMatchObject({
+			ok: false,
+			fieldErrors: { reason: expect.any(String) },
+		});
+		expect((await acceptGapLoss(owner, 41, { reason: "Geste commercial accordé", requestId: null })).ok).toBe(
+			true,
+		);
+		expect(JSON.parse(saleor.state.privateMeta["murideen.giftcards.discrepancy"]!)).toMatchObject({
+			kind: "loss",
+			amount: 5500,
+			by: "VXNlcjox",
+		});
+		expect((await markOrderReadyForPickup(sessionWith(PREPARER, saleor.saleor), 41, null)).ok).toBe(true);
+	});
+});
+
+describe("« Écart carte cadeau » refund after a cancellation", () => {
+	beforeEach(() => {
+		env = { ...testEnv };
+	});
+	const record = (saleor: ReturnType<typeof fakeSaleor>) =>
+		JSON.parse(saleor.state.privateMeta["murideen.giftcards.discrepancy"] ?? "null");
+	const refund = (input: Partial<Parameters<typeof recordGapRefund>[2]> = {}) => ({
+		method: "orange_money",
+		reference: "RB-ECART-01",
+		confirmed: true,
+		requestId: null,
+		...input,
+	});
+	async function cancelledWithGapPaid() {
+		const saleor = fakeSaleor({
+			status: "UNFULFILLED",
+			email: "client@example.com",
+			giftCard: { counted: 5500, debited: 0 },
+		});
+		const cashier = sessionWith([...CASHIER, "giftcards.gap.settle"], saleor.saleor);
+		await recordSettlement(cashier, 41, settlement());
+		expect(
+			(
+				await recordGapPayment(cashier, 41, {
+					method: "wave",
+					amount: "5500",
+					reference: "ECART-0001",
+					requestId: null,
+				})
+			).ok,
+		).toBe(true);
+		expect((await cancelOrder(cashier, 41)).ok).toBe(true);
+		return { saleor, cashier };
+	}
+
+	it("records a confirmed external refund once; Studio moves no money", async () => {
+		const { saleor, cashier } = await cancelledWithGapPaid();
+		// Confirmation that the refund was already made is required (server-side too).
+		expect(await recordGapRefund(cashier, 41, refund({ confirmed: false }))).toMatchObject({
+			ok: false,
+			fieldErrors: { confirmed: expect.any(String) },
+		});
+		// The gap payment's own reference, or any payment reference, is refused.
+		expect((await recordGapRefund(cashier, 41, refund({ reference: "ECART-0001" }))).ok).toBe(false);
+		expect((await recordGapRefund(cashier, 41, refund({ reference: "WV-1001" }))).ok).toBe(false);
+		expect(record(saleor).refund).toBeUndefined();
+		const callsBefore = saleor.state.calls.filter((c) => c === "StudioTransactionEventReport").length;
+		expect(await recordGapRefund(cashier, 41, refund())).toMatchObject({ ok: true });
+		expect(record(saleor).refund).toMatchObject({
+			amount: 5500,
+			method: "orange_money",
+			reference: "RB-ECART-01",
+			by: "VXNlcjox",
+		});
+		expect(saleor.state.publicMeta["murideen_gap_refund_ref.RB-ECART-01"]).toBe("41");
+		// No Saleor refund or transaction is created for it.
+		expect(saleor.state.calls.filter((c) => c === "StudioTransactionEventReport")).toHaveLength(callsBefore);
+		// A second recording changes nothing.
+		const first = record(saleor).refund.at;
+		expect(await recordGapRefund(cashier, 41, refund({ reference: "RB-ECART-02" }))).toMatchObject({
+			ok: true,
+			message: expect.stringMatching(/déjà enregistré/),
+		});
+		expect(record(saleor).refund).toMatchObject({ at: first, reference: "RB-ECART-01" });
+	});
+
+	it("a gap refund reference cannot be reused for a Saleor refund", async () => {
+		const { saleor, cashier } = await cancelledWithGapPaid();
+		await recordGapRefund(cashier, 41, refund());
+		const native = await recordRefund(cashier, 41, {
+			method: "wave",
+			amount: 32_000,
+			currency: "XOF",
+			reference: "RB-ECART-01",
+			reason: "Annulation",
+			reasonReferenceId: "",
+			confirmed: true,
+		});
+		expect(native).toMatchObject({ ok: false, message: expect.stringMatching(/déjà enregistrée/) });
+		expect(saleor.state.granted).toHaveLength(0);
+	});
+
+	it("preparation staff cannot record it; open orders have nothing to refund", async () => {
+		const { saleor } = await cancelledWithGapPaid();
+		expect(
+			(await recordGapRefund(sessionWith(["orders.view", "orders.fulfill"], saleor.saleor), 41, refund())).ok,
+		).toBe(false);
+		const open = fakeSaleor({ status: "UNFULFILLED", giftCard: { counted: 5500, debited: 0 } });
+		expect((await recordGapRefund(sessionWith(CASHIER, open.saleor), 41, refund())).ok).toBe(false);
 	});
 });

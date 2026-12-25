@@ -1,5 +1,8 @@
 import "server-only";
 
+import { gapBlocks, gapFromOrder, gapRefundState } from "@studio/lib/giftcards/discrepancy";
+import { parseRestorations } from "@studio/lib/giftcards/rules";
+
 import {
 	OrderDetailDocument,
 	OrdersListDocument,
@@ -41,6 +44,14 @@ export type OrderRow = {
 	quotePending: boolean;
 	pickup: boolean;
 	pickupReady: boolean;
+	/** Gift card purchase: nothing to deliver (only MURIDEEN gift cards are digital). */
+	giftCard: boolean;
+	/** Studio restored the gift cards this cancelled order used (every claim settled). */
+	giftCardRestored: boolean;
+	/** « Écart carte cadeau » not settled, or not checkable (yes/no only: no amounts). */
+	giftCardGapBlocked: boolean;
+	/** Cancelled order whose gap payment (held by Studio) is still owed back to the customer. */
+	gapRefundDue: boolean;
 };
 
 export type OrdersPage = {
@@ -75,6 +86,13 @@ function toRow(node: ListNode, withMoney: boolean): OrderRow {
 		quotePending: node.status === "UNCONFIRMED" && node.quoteFlag === "1" && node.quoteConfirmed !== "1",
 		pickup: Boolean(node.collectionPointName),
 		pickupReady: node.pickupReady === "1",
+		giftCard: node.isShippingRequired === false,
+		giftCardRestored: (() => {
+			const claims = parseRestorations(node.giftCardRestorations);
+			return claims.length > 0 && claims.every((claim) => claim.status === "done");
+		})(),
+		giftCardGapBlocked: gapBlocks(gapFromOrder(node)),
+		gapRefundDue: gapRefundState(node).state === "due",
 		customerName: name || null,
 		email: node.userEmail ?? null,
 		total:

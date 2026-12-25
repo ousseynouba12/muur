@@ -1,11 +1,13 @@
 import "server-only";
 
 import {
+	OrderGapReferenceLookupDocument,
 	OrderSettlementLookupDocument,
 	StudioOrderCancelDocument,
 	StudioOrderConfirmDocument,
 	StudioOrderFulfillDocument,
 	StudioOrderGrantRefundCreateDocument,
+	StudioOrderMetadataDeleteDocument,
 	StudioOrderMetadataUpdateDocument,
 	StudioOrderPrivateMetadataDeleteDocument,
 	StudioOrderPrivateMetadataUpdateDocument,
@@ -32,6 +34,17 @@ import { markPickupReady, notifyPartialPayment, resendNotification } from "./not
 import { RESENDABLE, type NotificationKind } from "./notification-log";
 import { refundedInFullFrom } from "./business-status";
 import {
+	GAP_BLOCK_MESSAGE,
+	GAP_RECORD_KEY,
+	GAP_UNREADABLE_MESSAGE,
+	gapFromOrder,
+	gapReferenceKey,
+	gapRefundReferenceKey,
+	gapRefundState,
+	type GapResolution,
+} from "@studio/lib/giftcards/discrepancy";
+import { compareMoney, parseAmountInput } from "./money";
+import {
 	cancelEligibility,
 	confirmEligibility,
 	fulfilmentEligibility,
@@ -39,6 +52,7 @@ import {
 	orderFinance,
 	planFulfilment,
 	referenceKey,
+	normalizeReference,
 	refundReferenceKey,
 	settlementContainer,
 	SETTLEMENT_METHOD_KEY,
@@ -301,6 +315,18 @@ export type FulfilInput = {
 	requestId: string | null;
 };
 
+/**
+ * « Écart carte cadeau »: gift card value counted on the order that no card was debited for.
+ * Preparation, shipment, pickup readiness and handover wait until it is settled (fail closed).
+ */
+function gapHold(session: StaffSession, loaded: LoadedOrder, action: string): ActionResult | null {
+	const gap = gapFromOrder(loaded.order);
+	if (gap.state === "unreadable") return { ok: false, message: GAP_UNREADABLE_MESSAGE };
+	if (gap.state !== "open") return null;
+	audit("giftcards.gap.blocked", { userId: session.identity.id, action, orderNumber: loaded.order.number });
+	return { ok: false, message: GAP_BLOCK_MESSAGE };
+}
+
 export function fulfilOrder(
 	session: StaffSession,
 	number: number,
@@ -309,8 +335,18 @@ export function fulfilOrder(
 	return onceForRequest(input.requestId, () =>
 		onFreshOrder(session, number, false, async (loaded) => {
 			const { order, channel } = loaded;
+			// A gift card is issued by Saleor itself once the order is fully paid: nothing to ship.
+			if (order.lines.some((line) => line.variant?.product?.productType?.kind === "GIFT_CARD"))
+				return rejected(
+					session,
+					"fulfil",
+					number,
+					"Une carte cadeau est émise automatiquement après le paiement : rien à expédier.",
+				);
 			const held = await deliveryHold(session, loaded, "fulfil");
 			if (held) return held;
+			const gapHeld = gapHold(session, loaded, "fulfil");
+			if (gapHeld) return gapHeld;
 			// Re-read under the lock: a refund recorded since the page was opened blocks shipping.
 			const eligibility = fulfilmentEligibility({
 				status: order.status,
@@ -415,6 +451,20 @@ async function referenceUsedElsewhere(
 	return other ? { number: other.number } : null;
 }
 
+/** An order of the store channel whose gap payment used this reference (public metadata index). */
+async function gapReferenceUse(
+	session: StaffSession,
+	loaded: LoadedOrder,
+	key: string,
+): Promise<{ number: string } | null | "error"> {
+	const result = await session.saleor(OrderGapReferenceLookupDocument, {
+		variables: { channelId: loaded.channel.id, key },
+	});
+	if (!result.ok) return "error";
+	const other = (result.data.orders?.edges ?? [])[0]?.node;
+	return other ? { number: other.number } : null;
+}
+
 /** The order's settlement transaction for a method, created once (race-safe: oldest wins). */
 async function ensureContainer(
 	session: StaffSession,
@@ -483,6 +533,23 @@ export function recordSettlement(
 				message: "Ce règlement est déjà enregistré sur cette commande : rien n'a été ajouté.",
 				fieldErrors: { reference: "Référence déjà enregistrée." },
 			};
+		}
+		// Already recorded as a gift card gap payment (any order) → refuse.
+		for (const method of SETTLEMENT_METHODS) {
+			const gapUse = await gapReferenceUse(session, loaded, gapReferenceKey(method, reference));
+			if (gapUse === "error") return SALEOR_DOWN;
+			if (gapUse) {
+				audit("orders.settlement.duplicate", {
+					userId: session.identity.id,
+					orderNumber: number,
+					otherOrder: gapUse.number,
+				});
+				return {
+					ok: false,
+					message: `Cette référence est déjà enregistrée comme règlement d'un écart carte cadeau (commande n° ${gapUse.number}).`,
+					fieldErrors: { reference: "Référence déjà utilisée." },
+				};
+			}
 		}
 		// Already on another order of the store → refuse.
 		for (const candidate of keys) {
@@ -639,10 +706,17 @@ export function recordSettlement(
 // Refund
 // ---------------------------------------------------------------------------
 
+/** Gift card purchase: lines of MURIDEEN's gift card product type (Saleor issues the cards). */
+const isGiftCardOrder = (order: StudioOrderFragment) =>
+	order.lines.length > 0 &&
+	order.lines.every((line) => line.variant?.product?.productType?.kind === "GIFT_CARD");
+
 export function recordRefund(
 	session: StaffSession,
 	number: number,
 	input: RefundInput,
+	/** Set only by « Rembourser la carte cadeau »: the card is deactivated and this balance zeroed. */
+	options: { giftCardRefund?: number } = {},
 ): Promise<ActionResult> {
 	if (!getStudioEnv().refundsEnabled) {
 		return Promise.resolve({
@@ -654,6 +728,29 @@ export function recordRefund(
 		const { order } = loaded;
 		const finance = financeInput(order);
 		if (!finance) return { ok: false, message: "Votre compte n'a pas accès aux montants de cette commande." };
+		// A purchased gift card is refunded only once deactivated, for its unused balance.
+		if (isGiftCardOrder(order) && options.giftCardRefund === undefined)
+			return rejected(
+				session,
+				"refund",
+				number,
+				"Pour une carte cadeau, utilisez « Rembourser la carte cadeau » : la carte est d'abord désactivée.",
+			);
+		if (
+			options.giftCardRefund !== undefined &&
+			Math.abs((input.amount ?? 0) - options.giftCardRefund) > 0.0005
+		)
+			return { ok: false, message: "Le montant ne correspond pas au solde non utilisé de la carte." };
+		// A retry of a refund already recorded (same reference) is recognised before any other check:
+		// once recorded, nothing may remain to refund, and the retry must still say so plainly.
+		const early = normalizeReference(input.reference);
+		if (
+			early &&
+			finance.transactions.some((t) => t.metadata.some((m) => m.key === refundReferenceKey(early)))
+		) {
+			audit("orders.refund.duplicate", { userId: session.identity.id, orderNumber: number });
+			return { ok: true, message: "Ce remboursement était déjà enregistré : rien n'a été ajouté." };
+		}
 		const reasons = await readRefundReasons(session);
 		if (reasons.status !== "ok") return SALEOR_DOWN;
 		const checked = validateRefund(input, finance, {
@@ -673,11 +770,13 @@ export function recordRefund(
 			return { ok: true, message: "Ce remboursement était déjà enregistré : rien n'a été ajouté." };
 		}
 		const elsewhere = await referenceUsedElsewhere(session, loaded, key);
-		if (elsewhere === "error") return SALEOR_DOWN;
-		if (elsewhere) {
+		const gapRefundUse = await gapReferenceUse(session, loaded, gapRefundReferenceKey(reference));
+		if (elsewhere === "error" || gapRefundUse === "error") return SALEOR_DOWN;
+		const usedOn = elsewhere ?? gapRefundUse;
+		if (usedOn) {
 			return {
 				ok: false,
-				message: `Cette référence de remboursement est déjà enregistrée sur la commande n° ${elsewhere.number}.`,
+				message: `Cette référence de remboursement est déjà enregistrée sur la commande n° ${usedOn.number}.`,
 				fieldErrors: { reference: "Référence déjà utilisée." },
 			};
 		}
@@ -763,6 +862,8 @@ export function markOrderReadyForPickup(
 		onFreshOrder(session, number, false, async (loaded) => {
 			const held = await deliveryHold(session, loaded, "pickup-ready");
 			if (held) return held;
+			const gapHeld = gapHold(session, loaded, "pickup-ready");
+			if (gapHeld) return gapHeld;
 			const refundedInFull = refundedInFullFrom(
 				loaded.order.preparationCharged,
 				loaded.order.preparationRefunded,
@@ -795,8 +896,304 @@ export function resendOrderNotification(
 			rejected(session, "resend-email", number, "Votre compte ne peut pas renvoyer cet e-mail."),
 		);
 	return onceForRequest(input.requestId, () =>
-		onFreshOrder(session, number, false, async (loaded) =>
-			resendNotification(session, loaded, kind, input.ref),
-		),
+		onFreshOrder(session, number, false, async (loaded) => {
+			// Telling the customer to come and collect is pickup readiness: blocked like it.
+			if (kind === "pickup_ready") {
+				const gapHeld = gapHold(session, loaded, "resend-pickup-ready");
+				if (gapHeld) return gapHeld;
+			}
+			return resendNotification(session, loaded, kind, input.ref);
+		}),
+	);
+}
+
+// ---------------------------------------------------------------------------
+// « Écart carte cadeau »: settle the uncovered amount (customer payment or accepted loss)
+// ---------------------------------------------------------------------------
+
+const GAP_NONE: ActionResult = {
+	ok: false,
+	message: "Aucun écart carte cadeau à régler sur cette commande : rien n'a été modifié.",
+};
+
+const staffName = (session: StaffSession) =>
+	[session.identity.firstName, session.identity.lastName].filter(Boolean).join(" ") || null;
+
+/**
+ * The customer paid the uncovered amount (Wave / Orange Money, checked by the merchant). Recorded by
+ * Studio (order private metadata + audit), not as a Saleor transaction: Saleor already counts this
+ * order as fully paid, so a transaction would read as an overpayment to refund.
+ */
+export function recordGapPayment(
+	session: StaffSession,
+	number: number,
+	input: { method: string; amount: string; reference: string; requestId: string | null },
+): Promise<ActionResult> {
+	if (!session.can("giftcards.gap.settle").allowed)
+		return Promise.resolve(
+			rejected(session, "gap-payment", number, "Votre compte ne peut pas enregistrer ce règlement."),
+		);
+	return onceForRequest(input.requestId, () =>
+		onFreshOrder(session, number, true, async (loaded) => {
+			const { order } = loaded;
+			const gap = gapFromOrder(order);
+			if (gap.state === "unreadable") return { ok: false, message: GAP_UNREADABLE_MESSAGE };
+			if (gap.state !== "open") return GAP_NONE;
+			const currency = order.channel.currencyCode;
+			const method = (SETTLEMENT_METHODS as readonly string[]).includes(input.method)
+				? (input.method as SettlementMethod)
+				: null;
+			const reference = normalizeReference(input.reference);
+			const amount = parseAmountInput(input.amount, currency);
+			const fieldErrors: Record<string, string> = {};
+			if (!method) fieldErrors.method = "Choisissez Wave ou Orange Money.";
+			if (!reference) fieldErrors.reference = "Référence de transaction invalide.";
+			if (amount === null) fieldErrors.amount = "Montant invalide.";
+			else if (compareMoney(amount, gap.uncovered, currency) !== 0)
+				fieldErrors.amount = `Le montant doit être exactement l'écart : ${formatMoney(gap.uncovered, currency)}.`;
+			if (!method || !reference || amount === null || Object.keys(fieldErrors).length > 0)
+				return { ok: false, message: "Vérifiez les champs signalés.", fieldErrors };
+
+			// A reference identifies one transfer: never on a settlement or another gap payment.
+			const finance = financeInput(order);
+			const settlementKeys = SETTLEMENT_METHODS.map((m) => referenceKey(m, reference));
+			if (finance?.transactions.some((t) => t.metadata.some((m) => settlementKeys.includes(m.key)))) {
+				audit("giftcards.gap.duplicate", { userId: session.identity.id, orderNumber: number });
+				return {
+					ok: false,
+					message: "Cette référence est déjà enregistrée comme règlement de cette commande.",
+					fieldErrors: { reference: "Référence déjà utilisée." },
+				};
+			}
+			for (const m of SETTLEMENT_METHODS) {
+				const elsewhere = await referenceUsedElsewhere(session, loaded, referenceKey(m, reference));
+				const gapUse = await gapReferenceUse(session, loaded, gapReferenceKey(m, reference));
+				if (elsewhere === "error" || gapUse === "error") return SALEOR_DOWN;
+				const other = elsewhere ?? gapUse;
+				if (other) {
+					audit("giftcards.gap.duplicate", {
+						userId: session.identity.id,
+						orderNumber: number,
+						otherOrder: other.number,
+					});
+					return {
+						ok: false,
+						message: `Cette référence est déjà enregistrée sur la commande n° ${other.number}.`,
+						fieldErrors: { reference: "Référence déjà utilisée." },
+					};
+				}
+			}
+
+			// Index first (claims the reference), then the record. A failed record releases the index.
+			const indexKey = gapReferenceKey(method, reference);
+			const indexed = await session.saleor(StudioOrderMetadataUpdateDocument, {
+				variables: { id: order.id, input: [{ key: indexKey, value: String(order.number) }] },
+			});
+			if (!indexed.ok || (indexed.data.updateMetadata?.errors.length ?? 0) > 0) return SALEOR_DOWN;
+			const resolution: GapResolution = {
+				kind: "paid",
+				amount: gap.uncovered,
+				method,
+				reference,
+				at: new Date().toISOString(),
+				by: session.identity.id,
+				byName: staffName(session),
+			};
+			const saved = await session.saleor(StudioOrderPrivateMetadataUpdateDocument, {
+				variables: { id: order.id, input: [{ key: GAP_RECORD_KEY, value: JSON.stringify(resolution) }] },
+			});
+			if (!saved.ok || (saved.data.updatePrivateMetadata?.errors.length ?? 0) > 0) {
+				await session.saleor(StudioOrderMetadataDeleteDocument, {
+					variables: { id: order.id, keys: [indexKey] },
+				});
+				return UNCERTAIN;
+			}
+			audit("giftcards.gap.paid", {
+				userId: session.identity.id,
+				orderNumber: number,
+				method,
+				amount: gap.uncovered,
+			});
+			return {
+				ok: true,
+				message: `Écart de ${formatMoney(gap.uncovered, currency)} réglé par ${METHOD_LABELS[method]} (référence ${reference}) : la préparation est débloquée.`,
+			};
+		}),
+	);
+}
+
+/** The owner accepts the loss of the uncovered amount (reason required, recent sign-in). */
+export function acceptGapLoss(
+	session: StaffSession,
+	number: number,
+	input: { reason: string; requestId: string | null },
+): Promise<ActionResult> {
+	const allowed = session.can("giftcards.gap.writeoff");
+	if (!allowed.allowed)
+		return Promise.resolve(
+			rejected(
+				session,
+				"gap-loss",
+				number,
+				allowed.reason === "reauthentication_required"
+					? "Reconnectez-vous pour confirmer cette décision."
+					: "Seule la propriétaire peut accepter cette perte.",
+			),
+		);
+	return onceForRequest(input.requestId, () =>
+		onFreshOrder(session, number, true, async (loaded) => {
+			const { order } = loaded;
+			const gap = gapFromOrder(order);
+			if (gap.state === "unreadable") return { ok: false, message: GAP_UNREADABLE_MESSAGE };
+			if (gap.state !== "open") return GAP_NONE;
+			const reason = input.reason.trim().replace(/\s+/g, " ");
+			if (reason.length < 10 || reason.length > 300 || /[<>]/.test(reason))
+				return {
+					ok: false,
+					message: "Vérifiez les champs signalés.",
+					fieldErrors: { reason: "Indiquez la raison (10 à 300 caractères)." },
+				};
+			const resolution: GapResolution = {
+				kind: "loss",
+				amount: gap.uncovered,
+				reason,
+				at: new Date().toISOString(),
+				by: session.identity.id,
+				byName: staffName(session),
+			};
+			const saved = await session.saleor(StudioOrderPrivateMetadataUpdateDocument, {
+				variables: { id: order.id, input: [{ key: GAP_RECORD_KEY, value: JSON.stringify(resolution) }] },
+			});
+			if (!saved.ok) return UNCERTAIN;
+			if ((saved.data.updatePrivateMetadata?.errors.length ?? 0) > 0) return SALEOR_DOWN;
+			audit("giftcards.gap.loss", {
+				userId: session.identity.id,
+				orderNumber: number,
+				amount: gap.uncovered,
+			});
+			return {
+				ok: true,
+				message: `Perte de ${formatMoney(gap.uncovered, order.channel.currencyCode)} acceptée : la préparation est débloquée.`,
+			};
+		}),
+	);
+}
+
+/**
+ * A cancelled order whose gap was paid to the shop: the merchant records that they have already
+ * given that money back by Wave / Orange Money. Studio moves no money; it records the merchant's
+ * confirmed external refund, once (order private metadata + audit), never as a Saleor refund.
+ */
+export function recordGapRefund(
+	session: StaffSession,
+	number: number,
+	input: { method: string; reference: string; confirmed: boolean; requestId: string | null },
+): Promise<ActionResult> {
+	if (!session.can("orders.refund").allowed)
+		return Promise.resolve(
+			rejected(session, "gap-refund", number, "Votre compte ne peut pas enregistrer de remboursement."),
+		);
+	return onceForRequest(input.requestId, () =>
+		onFreshOrder(session, number, true, async (loaded) => {
+			const { order } = loaded;
+			const currency = order.channel.currencyCode;
+			const state = gapRefundState(order);
+			if (state.state === "refunded") {
+				audit("giftcards.gap.duplicate", { userId: session.identity.id, orderNumber: number });
+				return {
+					ok: true,
+					message: "Le remboursement de cet écart est déjà enregistré : rien n'a été ajouté.",
+				};
+			}
+			if (state.state !== "due")
+				return {
+					ok: false,
+					message: "Aucun remboursement d'écart carte cadeau à enregistrer sur cette commande.",
+				};
+			const method = (SETTLEMENT_METHODS as readonly string[]).includes(input.method)
+				? (input.method as SettlementMethod)
+				: null;
+			const reference = normalizeReference(input.reference);
+			const fieldErrors: Record<string, string> = {};
+			if (!method) fieldErrors.method = "Choisissez Wave ou Orange Money.";
+			if (!reference) fieldErrors.reference = "Référence de transaction invalide.";
+			else if (reference === state.payment.reference)
+				fieldErrors.reference = "C'est la référence du paiement reçu : indiquez celle du remboursement.";
+			if (input.confirmed !== true)
+				fieldErrors.confirmed = "Confirmez que le remboursement a déjà été effectué.";
+			if (!method || !reference || Object.keys(fieldErrors).length > 0)
+				return { ok: false, message: "Vérifiez les champs signalés.", fieldErrors };
+
+			// One transfer, one record: never a reference already used for any payment or refund.
+			const finance = financeInput(order);
+			const ownKeys = [
+				...SETTLEMENT_METHODS.map((m) => referenceKey(m, reference)),
+				refundReferenceKey(reference),
+			];
+			if (finance?.transactions.some((t) => t.metadata.some((m) => ownKeys.includes(m.key)))) {
+				audit("giftcards.gap.duplicate", { userId: session.identity.id, orderNumber: number });
+				return {
+					ok: false,
+					message: "Cette référence est déjà enregistrée sur cette commande.",
+					fieldErrors: { reference: "Référence déjà utilisée." },
+				};
+			}
+			const lookups: Promise<{ number: string } | null | "error">[] = [
+				...ownKeys.map((key) => referenceUsedElsewhere(session, loaded, key)),
+				...SETTLEMENT_METHODS.map((m) => gapReferenceUse(session, loaded, gapReferenceKey(m, reference))),
+				gapReferenceUse(session, loaded, gapRefundReferenceKey(reference)),
+			];
+			const uses = await Promise.all(lookups);
+			if (uses.includes("error")) return SALEOR_DOWN;
+			const other = uses.find((use): use is { number: string } => Boolean(use));
+			if (other) {
+				audit("giftcards.gap.duplicate", {
+					userId: session.identity.id,
+					orderNumber: number,
+					otherOrder: other.number,
+				});
+				return {
+					ok: false,
+					message: `Cette référence est déjà enregistrée sur la commande n° ${other.number}.`,
+					fieldErrors: { reference: "Référence déjà utilisée." },
+				};
+			}
+
+			const indexKey = gapRefundReferenceKey(reference);
+			const indexed = await session.saleor(StudioOrderMetadataUpdateDocument, {
+				variables: { id: order.id, input: [{ key: indexKey, value: String(order.number) }] },
+			});
+			if (!indexed.ok || (indexed.data.updateMetadata?.errors.length ?? 0) > 0) return SALEOR_DOWN;
+			const record: GapResolution = {
+				...state.payment,
+				refund: {
+					amount: state.amount,
+					method,
+					reference,
+					at: new Date().toISOString(),
+					by: session.identity.id,
+					byName: staffName(session),
+				},
+			};
+			const saved = await session.saleor(StudioOrderPrivateMetadataUpdateDocument, {
+				variables: { id: order.id, input: [{ key: GAP_RECORD_KEY, value: JSON.stringify(record) }] },
+			});
+			if (!saved.ok || (saved.data.updatePrivateMetadata?.errors.length ?? 0) > 0) {
+				await session.saleor(StudioOrderMetadataDeleteDocument, {
+					variables: { id: order.id, keys: [indexKey] },
+				});
+				return UNCERTAIN;
+			}
+			audit("giftcards.gap.refunded", {
+				userId: session.identity.id,
+				orderNumber: number,
+				method,
+				amount: state.amount,
+			});
+			return {
+				ok: true,
+				message: `Remboursement de l'écart enregistré : ${formatMoney(state.amount, currency)} rendus par ${METHOD_LABELS[method]} (référence ${reference}).`,
+			};
+		}),
 	);
 }
