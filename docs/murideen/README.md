@@ -11,6 +11,8 @@ See also: [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) · [BRAND-ASSETS.md](BRAND-ASSETS
 [PRODUCTION.md](PRODUCTION.md) (production configuration checklist).
 
 Delivery areas, fees, delays, free delivery and pickup: see `DELIVERY.md` (Phase 7B).
+Gift cards (purchase, issuance, redemption, restoration, refunds, Studio): see `GIFT-CARDS.md`
+(Phase 8A).
 
 ## Architecture (what changed)
 

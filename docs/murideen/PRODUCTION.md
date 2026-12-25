@@ -293,6 +293,30 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
 - [ ] Edit a settlement number in the channel metadata. Check that the storefront updates
       without a redeploy.
 
+## 10. Gift cards (Phase 8A, `GIFT-CARDS.md`)
+
+- [ ] Product type « Carte cadeau MURIDEEN » (gift card kind, not shippable), category « Cartes
+      cadeaux », product with the approved amounts, **published and visible in listings** (Saleor
+      hides a product's variants from customers otherwise), untracked variants with a nominal stock
+      in the channel's warehouse.
+- [ ] Channel setting `automaticallyFulfillNonShippableGiftCard` on (issuance on full payment).
+- [ ] « User emails » plugin on the production channel: `send_gift_card` template and subject,
+      and the order templates rebuilt with the gift card branches.
+- [ ] MANAGE_GIFT_CARD for the owner and the payments group only (Studio's payments role adds
+      the rest); never for preparation staff.
+- [ ] Gift card expiry stays « never expire » unless a new decision is taken (global setting).
+- [ ] Do not adjust gift card balances in the Saleor Dashboard while Studio restores or refunds a
+      card: any other adjustment makes an interrupted operation « unclear » (owner decision).
+- [x] Residual Saleor race (order total set before the card is deducted): Option A decided —
+      « Écart carte cadeau » detection, server-side block of preparation, shipment, pickup
+      readiness and handover, filter and reconciliation (`GIFT-CARDS.md`). The 5-second wait stays.
+- [ ] Payments role and owner briefed on « Écart carte cadeau »: check the filter daily; a gap
+      payment is noted by Studio, not Saleor, so refund it separately if the order is cancelled.
+- [ ] Customer e-mail lifecycle: the native redundancy is accepted until Phase 10 (a unified
+      notification sender, before production; `EMAILS.md` « Accepted redundancy (until Phase 10) »).
+- [ ] Re-run the gift card tests after any Saleor upgrade (issuance, redemption locks,
+      `giftCardBalanceAdjust`, the gift card e-mail payload, the race scenarios).
+
 ## 9. Deployment constraints (Studio and notifications)
 
 - **Exactly one MURIDEEN Studio instance**: a single long-running `next start` process (one

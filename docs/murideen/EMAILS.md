@@ -416,6 +416,47 @@ need the fulfilment / refund details Saleor attaches only when the operation hap
 is claimed first in `murideen.notifications.resends`; the same e-mail cannot be resent again within
 two minutes, and a repeated submission returns the first answer.
 
+### Gift cards (Phase 8A)
+
+- **« Votre carte cadeau MURIDEEN »** (`send_gift_card`, `emails/gift-card.html`): sent by Saleor
+  when it issues a purchased card (order fully paid), when Studio creates a card, and on « Renvoyer »
+  (`resending`: « (nouvel envoi) »). Code in large spaced text, amount as Saleor sends it
+  (« 50000 F CFA »), how to use the code, no image. Recorded on the card (« sent » / « resent »).
+- Gift card orders (`murideen_gift_card_order`): « Commande reçue » says « Votre commande de carte
+  cadeau a bien été enregistrée. Vous recevrez votre carte cadeau et son code unique par e-mail dès
+  que votre règlement aura été confirmé. », then carries the same payment block as any unpaid order
+  (`partials/settlement.html`: exact amount, Wave / Orange Money from the order's snapshot,
+  « Envoyer mon justificatif sur WhatsApp » with the order number) and « Voir ma commande »; no
+  pickup or delivery column (`partials/customer.html`). « Paiement confirmé » says it is issued, Saleor's fulfilment e-mail reads « Votre carte cadeau est
+  émise » (never « en route »), « Commande annulée » says no card will be issued, and the totals
+  have no delivery row.
+- Orders paid with a card: « Carte cadeau −X » row and « Reste à régler »; fully covered orders get
+  no payment instructions and exactly one « Paiement confirmé » (Saleor's own).
+
+### Accepted redundancy (until Phase 10)
+
+Decision (Phase 8A): the native lifecycle stays as it is. Saleor 3.23.51 cannot skip three e-mails
+per order — « Paiement confirmé » on any payment completing an order (`handle_fully_paid_order`),
+the fulfilment e-mail of its automatic gift card issue (`notify_customer=True` is hard-coded) and
+« Commande reçue » — and its only off-switch is an empty template, i.e. for every order of the
+channel. So today:
+
+- gift card bought with one payment: « Commande reçue », « Commande confirmée », « Paiement
+  confirmé », « Votre carte cadeau est émise », « Votre carte cadeau MURIDEEN » (5);
+- order fully paid with gift cards at checkout: « Commande reçue » and « Paiement confirmé » (2);
+- any order: « Commande confirmée » goes out in the same second as the first payment e-mail
+  (Studio confirms the order explicitly just before recording it, to get that e-mail; Saleor would
+  otherwise confirm it silently, the channel auto-confirms on any recorded payment).
+
+**Phase 10 — unified notification architecture (before production).** One sender with per-order
+rules (Saleor SMTP App or a small MURIDEEN notification service fed by Saleor webhooks), the
+plugin turned off per channel at the cutover. Targets: gift card purchase in two e-mails (order
+received with payment instructions; the card with its code, amount, how to use it and the payment
+confirmation), card-funded orders in one, no « Commande confirmée » beside a payment e-mail, partial
+payments only when one is recorded; keep the claims, idempotency and « Notifications de la
+cliente » statuses; record every sending (the resend recording gap below disappears); replace the
+deprecated `externalNotificationTrigger`. Every template is re-tested in Mailpit.
+
 ### Reliability, honestly
 
 - No e-mail retry ever repeats a payment, a refund or a stock movement: Studio de-duplicates
