@@ -6,6 +6,7 @@ import {
 	checkPickup,
 	decideShippingMethod,
 	excludedShippingMethods,
+	nationalOfferConsistent,
 	formatDeliveryDelayFr,
 	isQuoteMethod,
 	methodInfo,
@@ -381,5 +382,174 @@ describe("delivery on request and international areas", () => {
 		expect(!fixedOthers.ok && fixedOthers.errors.acceptOthers).toBeTruthy();
 		const halfDelay = checkArea({ ...base, minDays: 3, maxDays: null }, [], { home: "SN" });
 		expect(!halfDelay.ok && halfDelay.errors.days).toBeTruthy();
+	});
+});
+
+describe("national free delivery in the delivery rule", () => {
+	const key = (n: number) => btoa(`ShippingMethodType:${n}`);
+	const checkoutId = (n: number) => btoa(`ShippingMethod:${n}`);
+	const settings = {
+		rev: "r",
+		home: "SN",
+		pickup: { enabled: false, warehouseId: null, name: "", hours: "", instructions: "" },
+		freeDelivery: { enabled: true, threshold: 25000, since: null },
+		areas: [
+			{
+				id: "dakar",
+				methodId: key(1),
+				freeMethodId: key(2),
+				destinations: ["Plateau"],
+				pricing: "fixed" as const,
+				countries: [],
+			},
+			{
+				id: "regions",
+				methodId: key(3),
+				freeMethodId: key(4),
+				quoteMethodId: key(5),
+				destinations: ["Saint-Louis"],
+				pricing: "quote" as const,
+				acceptOthers: true,
+				countries: [],
+			},
+			{
+				id: "intl",
+				methodId: key(6),
+				freeMethodId: null,
+				quoteMethodId: key(7),
+				destinations: [],
+				pricing: "quote" as const,
+				countries: ["FR"],
+			},
+		],
+	};
+	const below = { lines: [{ requiresShipping: true, total: 24999 }] };
+	const reached = { lines: [{ requiresShipping: true, total: 25000 }] };
+	const plateau = { city: "PLATEAU", country: "SN" };
+	const decide = (id: number, address: object, cart?: object, offered?: string[]) =>
+		decideShippingMethod(settings, checkoutId(id), address, cart as never, offered);
+
+	it("fixed area: the fee below the threshold, the free twin from it (never both)", () => {
+		expect(decide(1, plateau, below).allowed).toBe(true);
+		expect(decide(2, plateau, below)).toEqual({ allowed: false, reason: "not-eligible" });
+		expect(decide(1, plateau, reached)).toEqual({ allowed: false, reason: "free-applies" });
+		expect(decide(2, plateau, reached).allowed).toBe(true);
+	});
+
+	it("listed quote locality goes direct with free delivery; an unlisted one stays a request", () => {
+		const listed = { city: "SAINT-LOUIS", country: "SN" };
+		const unlisted = { city: "KEDOUGOU", country: "SN" };
+		expect(decide(4, listed, reached).allowed).toBe(true);
+		expect(decide(3, listed, reached)).toEqual({ allowed: false, reason: "free-applies" });
+		expect(decide(3, listed, below).allowed).toBe(true);
+		expect(decide(4, unlisted, reached)).toEqual({ allowed: false, reason: "not-eligible" });
+		expect(decide(3, unlisted, reached).allowed).toBe(true);
+	});
+
+	it("international delivery is independent", () => {
+		expect(decide(6, { city: "PARIS", country: "FR" }, reached).allowed).toBe(true);
+		expect(decide(2, { city: "PLATEAU", country: "FR" }, reached).allowed).toBe(false);
+	});
+
+	it("unknown lines are never free; policy off: fees only", () => {
+		expect(decide(2, plateau, { lines: null }).allowed).toBe(false);
+		expect(decide(1, plateau, { lines: null }).allowed).toBe(true);
+		const off = { ...settings, freeDelivery: { enabled: false, threshold: 25000, since: null } };
+		expect(decideShippingMethod(off, checkoutId(2), plateau, reached).allowed).toBe(false);
+		expect(decideShippingMethod(off, checkoutId(1), plateau, reached).allowed).toBe(true);
+	});
+
+	it("a free twin missing from Saleor's offer never leaves the customer without delivery", () => {
+		expect(decide(1, plateau, reached, [checkoutId(1)]).allowed).toBe(true);
+		expect(decide(1, plateau, reached, [checkoutId(1), checkoutId(2)]).allowed).toBe(false);
+	});
+
+	it("without a cart (Studio coverage check) only the area coverage is decided", () => {
+		expect(decide(2, plateau).allowed).toBe(true);
+		expect(decide(1, plateau).allowed).toBe(true);
+	});
+
+	it("never configured: the Phase 7B per-area rules are unchanged", () => {
+		const legacy = { ...settings, freeDelivery: undefined };
+		expect(decideShippingMethod(legacy, checkoutId(2), plateau, below).allowed).toBe(true);
+	});
+
+	it("the shipping filter answer follows the same rule", () => {
+		const ids = [checkoutId(1), checkoutId(2), checkoutId(3), checkoutId(4)];
+		expect(
+			excludedShippingMethods(settings, ids, plateau, reached).excluded_methods.map((m) => m.id),
+		).toEqual([checkoutId(1), checkoutId(3), checkoutId(4)]);
+	});
+});
+
+describe("national offer consistency (never advertise an inconsistent policy)", () => {
+	const key = (n: number) => btoa(`ShippingMethodType:${n}`);
+	const listed = (n: number, price: number, minimum: number | null = 0, maximum: number | null = null) => ({
+		id: btoa(`ShippingMethod:${n}`),
+		price,
+		minimum,
+		maximum,
+	});
+	const settings = {
+		rev: "r",
+		home: "SN",
+		pickup: { enabled: false, warehouseId: null, name: "", hours: "", instructions: "" },
+		freeDelivery: { enabled: true, threshold: 25000, since: null },
+		areas: [
+			{
+				id: "a",
+				methodId: key(1),
+				freeMethodId: key(2),
+				destinations: ["Plateau"],
+				pricing: "fixed" as const,
+				countries: [],
+			},
+			{
+				id: "b",
+				methodId: key(3),
+				freeMethodId: key(4),
+				destinations: ["Thiès"],
+				pricing: "fixed" as const,
+				countries: [],
+			},
+			{
+				id: "i",
+				methodId: key(5),
+				freeMethodId: null,
+				destinations: [],
+				pricing: "quote" as const,
+				countries: ["FR"],
+			},
+		],
+	};
+	it("consistent when every listed domestic fee has its unbounded free twin at 0", () => {
+		expect(
+			nationalOfferConsistent(settings, [listed(1, 1500), listed(2, 0), listed(3, 3500), listed(4, 0)]),
+		).toBe(true);
+	});
+	it("inconsistent when a twin is missing, priced or bounded, or a fee keeps a bound", () => {
+		expect(nationalOfferConsistent(settings, [listed(1, 1500), listed(2, 0), listed(3, 3500)])).toBe(false);
+		expect(
+			nationalOfferConsistent(settings, [listed(1, 1500), listed(2, 500), listed(3, 3500), listed(4, 0)]),
+		).toBe(false);
+		expect(
+			nationalOfferConsistent(settings, [
+				listed(1, 1500),
+				listed(2, 0, 25000),
+				listed(3, 3500),
+				listed(4, 0),
+			]),
+		).toBe(false);
+		expect(
+			nationalOfferConsistent(settings, [
+				listed(1, 1500, 0, 24999),
+				listed(2, 0),
+				listed(3, 3500),
+				listed(4, 0),
+			]),
+		).toBe(false);
+	});
+	it("an inactive (unlisted) area does not count", () => {
+		expect(nationalOfferConsistent(settings, [listed(1, 1500), listed(2, 0)])).toBe(true);
 	});
 });

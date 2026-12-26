@@ -1,0 +1,70 @@
+# MURIDEEN « Offre sur le panier » (src/lib/custom/auto-offer-sync.ts): automatic cart offers
+# applied by the storefront server as native Saleor whole-order vouchers. The channel's public
+# metadata lists non-secret descriptors; the codes are derived server-side and never sent to the
+# browser. Saleor computes eligibility and the discount.
+query ChannelPromotionSettingsLive($channel: String!) {
+	channel(slug: $channel) {
+		id
+		metafields(keys: ["murideen_auto_offers", "murideen_free_delivery_codes"])
+	}
+}
+
+query AutoOfferCheckout($id: ID!) {
+	checkout(id: $id) {
+		id
+		channel {
+			slug
+		}
+		voucherCode
+		discount {
+			amount
+		}
+		totalPrice {
+			gross {
+				amount
+			}
+		}
+		lines {
+			quantity
+			variant {
+				product {
+					productType {
+						kind
+					}
+				}
+			}
+		}
+	}
+}
+
+mutation AutoOfferApply($id: ID!, $code: String!) {
+	checkoutAddPromoCode(id: $id, promoCode: $code) {
+		checkout {
+			voucherCode
+			discount {
+				amount
+			}
+			totalPrice {
+				gross {
+					amount
+				}
+			}
+		}
+		errors {
+			code
+			field
+		}
+	}
+}
+
+mutation AutoOfferRemove($id: ID!, $code: String!) {
+	checkoutRemovePromoCode(id: $id, promoCode: $code) {
+		checkout {
+			voucherCode
+		}
+		errors {
+			code
+			field
+		}
+	}
+}

@@ -26,6 +26,7 @@ describe("CHECKOUT_FILTER_SHIPPING_METHODS handler", () => {
 			city: "PLATEAU",
 			country: "SN",
 			methodIds: [gid(10), gid(22)],
+			lines: null,
 		});
 		expect(readFilterShippingPayload([{ data: { event: payload("X") } }])?.city).toBe("X");
 		expect(readFilterShippingPayload({ checkout: {} })).toBeNull();
@@ -55,5 +56,33 @@ describe("CHECKOUT_FILTER_SHIPPING_METHODS handler", () => {
 		expect(
 			filterShippingResponse(readFilterShippingPayload(payload("PLATEAU", "{broken"))!).excluded_methods,
 		).toHaveLength(2);
+	});
+});
+
+describe("national free delivery through the signed payload", () => {
+	it("reads the original line totals and shipping requirement Saleor sends", () => {
+		const payload = readFilterShippingPayload({
+			checkout: {
+				channel: { slug: "studio-test", metafield: null },
+				shippingAddress: { city: "PLATEAU", country: { code: "SN" } },
+				lines: [
+					{ quantity: 1, requiresShipping: true, undiscountedTotalPrice: { amount: 9000, currency: "XOF" } },
+					{ quantity: 2, requiresShipping: true, undiscountedTotalPrice: { amount: 8000, currency: "XOF" } },
+				],
+			},
+			shippingMethods: [{ id: "a" }],
+		});
+		expect(payload?.lines).toEqual([
+			{ requiresShipping: true, total: 9000 },
+			{ requiresShipping: true, total: 8000 },
+		]);
+	});
+
+	it("a subscription without lines means unknown (never free)", () => {
+		const payload = readFilterShippingPayload({
+			checkout: { channel: { slug: "s", metafield: null }, shippingAddress: null },
+			shippingMethods: [],
+		});
+		expect(payload?.lines).toBeNull();
 	});
 });

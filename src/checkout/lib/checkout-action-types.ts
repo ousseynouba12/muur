@@ -4,8 +4,11 @@ import type { TransactionInitializePayload } from "@/checkout/lib/payment/types"
 
 export type CheckoutFieldError = Pick<CheckoutErrorFragment, "field" | "message" | "code">;
 
+/** « Offre sur le panier »: what happened to the automatic offer (its merchant-facing name). */
+export type AutoOfferNotice = { kind: "replaced" | "restored"; name: string };
+
 export type CheckoutActionResult =
-	| { ok: true; checkout: ServerCheckout }
+	| { ok: true; checkout: ServerCheckout; offerNotice?: AutoOfferNotice }
 	| { ok: false; error?: string; fieldErrors?: CheckoutFieldError[] };
 
 export type SimpleActionResult =

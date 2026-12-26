@@ -22,7 +22,7 @@ import { MobileStickyAction } from "./mobile-sticky-action";
 import { useCheckoutStepNumber } from "@/checkout/hooks/use-checkout-steps";
 import { useTranslations } from "next-intl";
 import { useManualSettlement } from "@/lib/manual-settlement";
-import { useCheckoutDelivery } from "@/checkout/providers/checkout-delivery";
+import { useCheckoutDelivery, useNationalFreeRequest } from "@/checkout/providers/checkout-delivery";
 import { deliveryDelayText } from "@/checkout/lib/delivery-delay";
 import { canonicalDestination, shippingMethodKey } from "@/lib/merchant-settings/delivery";
 import { PickupPoint } from "@/checkout/components/delivery/pickup-point";
@@ -44,10 +44,10 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 }) => {
 	const t = useTranslations("checkout");
 	const tActions = useTranslations("checkout.actions");
-	const tCommon = useTranslations("account.common");
 	const manualSettlement = useManualSettlement().enabled;
 	const tDelivery = useTranslations("checkout.delivery");
 	const delivery = useCheckoutDelivery();
+	const nationalFree = useNationalFreeRequest(checkout.lines, true);
 	const isPickup = checkout.deliveryMethod?.__typename === "Warehouse";
 	const shippingStep = useCheckoutStepNumber("SHIPPING", true);
 	const summaryLabels = useCheckoutSummaryLabels();
@@ -197,7 +197,9 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 							// A delivery request is listed at 0 in Saleor: it means « fee to be confirmed »,
 							// never free delivery.
 							const isQuote = delivery.quoteMethods.includes(shippingMethodKey(method.id) ?? "");
-							const isFree = !isQuote && method.price?.amount === 0;
+							// An unlisted locality whose cart qualifies: offered, still confirmed by the shop.
+							const offeredRequest = isQuote && nationalFree;
+							const isFree = (!isQuote && method.price?.amount === 0) || offeredRequest;
 
 							return (
 								<label
@@ -241,11 +243,17 @@ export const ShippingStep: FC<ShippingStepProps> = ({
 											</p>
 										) : null}
 										{isQuote ? (
-											<p className="text-sm text-muted-foreground">{tDelivery("quoteExplain")}</p>
+											<p className="text-sm text-muted-foreground">
+												{offeredRequest ? tDelivery("quoteOfferedExplain") : tDelivery("quoteExplain")}
+											</p>
 										) : null}
 									</div>
 									<span className={cn("text-right font-medium", isFree && "text-hibiscus")}>
-										{isQuote ? tDelivery("quotePrice") : formatShippingPrice(method.price, tCommon("free"))}
+										{offeredRequest
+											? tDelivery("offered")
+											: isQuote
+												? tDelivery("quotePrice")
+												: formatShippingPrice(method.price, tDelivery("offered"))}
 									</span>
 								</label>
 							);

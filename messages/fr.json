@@ -11,7 +11,8 @@
 			"continueShopping": "Continuer mes achats",
 			"removeItem": "Retirer {product}",
 			"decreaseQuantity": "Diminuer la quantité",
-			"increaseQuantity": "Augmenter la quantité"
+			"increaseQuantity": "Augmenter la quantité",
+			"shippingOfferedSenegal": "Offerte au Sénégal"
 		},
 		"page": {
 			"title": "Panier",
@@ -19,7 +20,17 @@
 			"variant": "Variante : {name}",
 			"yourTotal": "Votre total",
 			"shippingNote": "Livraison calculée à l'étape suivante",
-			"checkout": "Commander"
+			"checkout": "Commander",
+			"remove": "Supprimer",
+			"removing": "Suppression…",
+			"removeHint": "cet article du panier",
+			"shippingOfferedSenegal": "Livraison offerte au Sénégal"
+		},
+		"freeDelivery": {
+			"below": "Plus que {amount} pour profiter de la livraison offerte partout au Sénégal !",
+			"reached": "La livraison vous est offerte partout au Sénégal.",
+			"from": "Livraison offerte partout au Sénégal dès {amount}",
+			"progressLabel": "Progression vers la livraison offerte"
 		}
 	},
 	"productsListing": {
@@ -595,12 +606,20 @@
 			"giftCardCode": "Carte cadeau •••• {code}",
 			"giftCardBalance": "Solde disponible : {amount}",
 			"giftCardRemove": "Retirer la carte cadeau •••• {code}",
-			"giftCardRemoveFailed": "La carte cadeau n’a pas pu être retirée. Réessayez."
+			"giftCardRemoveFailed": "La carte cadeau n’a pas pu être retirée. Réessayez.",
+			"shippingOffered": "Offerte",
+			"finalAmountOffered": "Livraison offerte : ce montant sera à régler une fois la livraison confirmée."
 		},
 		"promo": {
 			"placeholder": "Code promo ou carte cadeau",
 			"apply": "Appliquer",
 			"applying": "Application…",
+			"autoOffer": "Offre : {name}",
+			"autoOfferAuto": "Appliquée automatiquement",
+			"autoOfferHint": "Vous avez un code promo ? Il remplacera cette offre : une seule réduction de ce type s’applique.",
+			"replacedOffer": "Votre code remplace l’offre « {name} ». Nouvelle réduction : {discount} · total : {total}.",
+			"restoredOffer": "L’offre « {name} » s’applique de nouveau : {discount} · total : {total}.",
+			"codeLabel": "Code {code}",
 			"removeAriaLabel": "Supprimer le code promo"
 		},
 		"shipping": {
@@ -714,7 +733,12 @@
 			"giftCardPendingBody": "Dès que votre paiement est confirmé, la carte et son code sont envoyés à {email}.",
 			"giftCardPendingBodyNoEmail": "Dès que votre paiement est confirmé, la carte et son code vous sont envoyés par e-mail.",
 			"giftCardSentTitle": "Votre carte cadeau a été envoyée",
-			"giftCardSentBody": "Retrouvez son code dans l’e-mail « Votre carte cadeau MURIDEEN ». Pensez à vérifier vos courriers indésirables."
+			"giftCardSentBody": "Retrouvez son code dans l’e-mail « Votre carte cadeau MURIDEEN ». Pensez à vérifier vos courriers indésirables.",
+			"quoteOfferedRegistered": "Votre demande est enregistrée. La livraison vous est offerte : nous vous confirmons qu’elle est possible à votre adresse.",
+			"quoteOfferedTitle": "Livraison offerte, à confirmer",
+			"quoteOfferedBody": "Votre commande bénéficie de la livraison offerte partout au Sénégal. Nous vérifions que nous livrons votre localité et revenons vers vous sur WhatsApp.",
+			"quoteOfferedFee": "livraison offerte, à confirmer",
+			"shippingOffered": "Offerte"
 		},
 		"orderFind": {
 			"title": "Retrouver votre commande",
@@ -760,6 +784,9 @@
 			"pickupUnavailable": "Le retrait n’est pas possible pour cette commande (retrait fermé ou articles indisponibles au point de retrait). Choisissez la livraison.",
 			"phoneRequired": "Indiquez votre numéro de téléphone : il sert à organiser la livraison ou le retrait.",
 			"phoneInvalid": "Ce numéro de téléphone n’est pas valide. Hors du Sénégal, commencez par l’indicatif du pays (par exemple +33).",
+			"freeDeliveryNeedsMethod": "Ce code offre la livraison : choisissez d’abord votre mode de livraison, puis saisissez-le à l’étape de confirmation.",
+			"freeDeliveryNotForQuote": "Ce code offre la livraison : il ne s’applique pas à une livraison sur devis, dont les frais restent à confirmer.",
+			"offerChanged": "L’offre sur le panier vient de changer. Vérifiez le nouveau total, puis confirmez votre commande.",
 			"giftCardNotForQuote": "Les cartes cadeaux ne peuvent pas être utilisées pour une livraison sur devis : les frais de livraison doivent d’abord être confirmés.",
 			"serviceUnavailable": "Le service est momentanément indisponible. Réessayez dans un instant.",
 			"fieldRequired": "Ce champ est obligatoire.",
@@ -858,7 +885,12 @@
 			"quoteSubmit": "Envoyer ma demande",
 			"otherLocalityLabel": "Votre quartier ou localité",
 			"otherLocalityNote": "Livraison sur devis : nous vous dirons si nous livrons cette localité et à quel tarif.",
-			"otherLocalityRequired": "Indiquez votre quartier ou votre localité."
+			"otherLocalityRequired": "Indiquez votre quartier ou votre localité.",
+			"offered": "Offerte",
+			"quoteOfferedExplain": "Livraison offerte partout au Sénégal. Nous vous confirmons sur WhatsApp que nous livrons votre localité, avant tout paiement.",
+			"quoteOfferedTitle": "Livraison offerte, à confirmer",
+			"quoteOfferedBody": "Votre commande bénéficie de la livraison offerte partout au Sénégal. Nous vérifions que nous livrons votre localité et revenons vers vous sur WhatsApp.",
+			"quoteOfferedNoPayment": "Aucun paiement n’est demandé maintenant : les instructions de règlement vous seront envoyées une fois la livraison confirmée."
 		},
 		"giftCard": {
 			"noticeTitle": "Votre carte cadeau arrive par e-mail",

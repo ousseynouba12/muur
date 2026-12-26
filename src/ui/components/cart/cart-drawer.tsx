@@ -20,6 +20,8 @@ import { CART_THUMBNAIL_IMAGE_SIZES, PRODUCT_IMAGE_QUALITY } from "@/lib/images"
 import { buildCheckoutPath } from "@paper/session-bridge";
 import type { CartContent, StorefrontPolicies } from "@/lib/content";
 import { formatContentLabel } from "@/lib/content/format-label";
+import type { CartFreeDelivery } from "@/lib/custom/free-delivery-status";
+import { FreeDeliveryProgress } from "./free-delivery-progress";
 
 interface CartLine {
 	id: string;
@@ -120,6 +122,8 @@ interface CartDrawerProps {
 	localeSlug: string;
 	cart: CartContent;
 	policies: StorefrontPolicies;
+	/** National free delivery (server-computed); replaces the content threshold once configured. */
+	freeDelivery: CartFreeDelivery;
 	deleteCartLine: DeleteCartLine;
 	updateCartLineQuantity: UpdateCartLineQuantity;
 }
@@ -131,6 +135,7 @@ export function CartDrawer({
 	localeSlug,
 	cart,
 	policies,
+	freeDelivery,
 	deleteCartLine,
 	updateCartLineQuantity,
 }: CartDrawerProps) {
@@ -138,6 +143,7 @@ export function CartDrawer({
 	const [isCartBusy, setIsCartBusy] = useState(false);
 	// Functional drawer chrome (totals, buttons, a11y labels) — code-owned i18n (ADR 0002).
 	const t = useTranslations("cart.drawer");
+	const tFree = useTranslations("cart.freeDelivery");
 
 	const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
 	const subtotal = totalPrice?.gross.amount ?? 0;
@@ -171,9 +177,14 @@ export function CartDrawer({
 
 	// Single source of truth: the same threshold drives the progress bar, the summary
 	// shipping row, and the trust signal — and matches the announcement bar copy.
-	const freeShippingThreshold = policies.shipping.freeShippingThreshold;
+	// « Livraison offerte partout au Sénégal », once configured, is the only source (original
+	// subtotal, computed on the server like the checkout); the content threshold is the fallback.
+	const national = freeDelivery.configured;
+	const freeShippingThreshold = national ? null : policies.shipping.freeShippingThreshold;
 	const freeShippingEnabled = freeShippingThreshold != null;
-	const qualifiesForFreeShipping = freeShippingEnabled && subtotal >= freeShippingThreshold;
+	const qualifiesForFreeShipping = national
+		? freeDelivery.status?.kind === "reached"
+		: freeShippingEnabled && subtotal >= freeShippingThreshold;
 	const progressToFreeShipping =
 		freeShippingEnabled && freeShippingThreshold > 0
 			? Math.min((subtotal / freeShippingThreshold) * 100, 100)
@@ -191,6 +202,16 @@ export function CartDrawer({
 					</div>
 					<SheetCloseButton className="static" />
 				</SheetHeader>
+
+				{/* National free delivery progress */}
+				{lines.length > 0 && national && (
+					<FreeDeliveryProgress
+						status={freeDelivery.status}
+						currency={currency}
+						intlLocale={intlLocale}
+						className="border-b border-border bg-card px-6 py-4"
+					/>
+				)}
 
 				{/* Free Shipping Progress */}
 				{lines.length > 0 && freeShippingEnabled && (
@@ -383,7 +404,13 @@ export function CartDrawer({
 							</div>
 							<div className="flex items-center justify-between text-sm">
 								<span className="text-muted-foreground">{t("shipping")}</span>
-								<span>{qualifiesForFreeShipping ? t("shippingFree") : t("shippingCalculated")}</span>
+								<span>
+									{qualifiesForFreeShipping
+										? national
+											? t("shippingOfferedSenegal")
+											: t("shippingFree")
+										: t("shippingCalculated")}
+								</span>
 							</div>
 							<div className="flex items-center justify-between border-t border-border pt-3 text-base font-semibold">
 								<span>{t("total")}</span>
@@ -427,6 +454,16 @@ export function CartDrawer({
 						</div>
 
 						{/* Trust signal — only when a free-shipping programme is configured (no implied returns policy). */}
+						{national && freeDelivery.status?.kind === "below" && (
+							<div className="flex items-center justify-center gap-6 border-t border-border px-6 pb-4 pt-4 text-xs text-muted-foreground">
+								<span className="flex items-center gap-1.5" data-testid="free-delivery-from">
+									<Truck className="h-4 w-4" aria-hidden="true" />
+									{tFree("from", {
+										amount: formatMoney(freeDelivery.status.threshold, currency, intlLocale),
+									})}
+								</span>
+							</div>
+						)}
 						{freeShippingEnabled && (
 							<div className="flex items-center justify-center gap-6 border-t border-border px-6 pb-4 pt-4 text-xs text-muted-foreground">
 								<span className="flex items-center gap-1.5">

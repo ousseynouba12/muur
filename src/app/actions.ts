@@ -13,6 +13,31 @@ import { emitCommerceEvent } from "@/lib/analytics/emit.server";
 import * as Checkout from "@/lib/checkout";
 import { cartComposition } from "@/lib/gift-cards/rules";
 import { CART_NOTICE_COOKIE, CART_NOTICE_GIFT_CARD_SEPARATE } from "@/lib/gift-cards/cart-notice";
+import { syncAutoOffer } from "@/lib/custom/auto-offer-sync";
+import { reconcileNationalDelivery } from "@/lib/custom/national-delivery-sync";
+
+/**
+ * « Offre sur le panier » and « Livraison offerte partout au Sénégal »: re-evaluated after every cart
+ * change (best effort; both are checked again before ordering).
+ */
+async function refreshAutoOffer(checkoutId: string) {
+	try {
+		await syncAutoOffer(checkoutId);
+	} catch (error) {
+		console.warn(
+			"[auto-offers] could not re-evaluate the cart offer",
+			error instanceof Error ? error.name : "unknown",
+		);
+	}
+	try {
+		await reconcileNationalDelivery(checkoutId);
+	} catch (error) {
+		console.warn(
+			"[delivery] could not reconcile the national free delivery",
+			error instanceof Error ? error.name : "unknown",
+		);
+	}
+}
 
 // Private state (session/cart cookies) lives in dynamic holes that read cookies at
 // request time — it is never in the shared cache, so there is nothing global to
@@ -78,6 +103,8 @@ export async function deleteCartLine(checkoutId: string, lineId: string) {
 		const checkout = result.data.checkoutLinesDelete?.checkout;
 		if (checkout && checkout.lines.length === 0) {
 			await Checkout.clearCheckoutCookie(checkout.channel.slug);
+		} else {
+			await refreshAutoOffer(checkoutId);
 		}
 	}
 
@@ -89,12 +116,13 @@ export async function updateCartLineQuantity(checkoutId: string, lineId: string,
 		return deleteCartLine(checkoutId, lineId);
 	}
 
-	await mutate(CheckoutLinesUpdateDocument, {
+	const updated = await mutate(CheckoutLinesUpdateDocument, {
 		variables: {
 			checkoutId,
 			lines: [{ lineId, quantity }],
 		},
 	});
+	if (updated.ok) await refreshAutoOffer(checkoutId);
 
 	refresh();
 }
@@ -161,6 +189,8 @@ export async function addVariantToCart(input: {
 		refresh();
 		return;
 	}
+
+	await refreshAutoOffer(checkout.id);
 
 	emitCommerceEvent({
 		name: "product_added_to_cart",

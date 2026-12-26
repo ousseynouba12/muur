@@ -10,13 +10,14 @@
  *
  * Everything needed arrives in the payload (subscription query in docs/murideen/DELIVERY.md):
  * the checkout's channel slug and `murideen.delivery` metadata, the shipping address city and
- * country, and
- * the candidate method ids. No Saleor request is made here: no recursion, no token, one fast
+ * country, the candidate method ids, and the cart lines' original totals and shipping requirement
+ * (national free delivery, src/lib/merchant-settings/free-delivery.ts). No Saleor request is made here: no recursion, no token, one fast
  * answer. Channels without delivery areas get no exclusion (default-channel is unchanged).
  *
  * Pure module.
  */
 import { excludedShippingMethods, parseDeliverySettings } from "@/lib/merchant-settings/delivery";
+import { checkoutEligibilityLines, type EligibilityLine } from "@/lib/merchant-settings/free-delivery";
 
 export type FilterShippingPayload = {
 	channel: string | null;
@@ -24,6 +25,8 @@ export type FilterShippingPayload = {
 	city: string | null;
 	country: string | null;
 	methodIds: string[];
+	/** Original line totals; null when the subscription does not carry them (never free then). */
+	lines: EligibilityLine[] | null;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -52,13 +55,28 @@ export function readFilterShippingPayload(body: unknown): FilterShippingPayload 
 				? address.country.code
 				: null,
 		methodIds,
+		lines: Array.isArray(checkout.lines)
+			? checkoutEligibilityLines(
+					checkout.lines.map((line) => {
+						const value = isRecord(line) ? line : {};
+						const money = isRecord(value.undiscountedTotalPrice) ? value.undiscountedTotalPrice : null;
+						return {
+							requiresShipping: typeof value.requiresShipping === "boolean" ? value.requiresShipping : null,
+							undiscountedTotalPrice:
+								money && typeof money.amount === "number" ? { amount: money.amount } : null,
+						};
+					}),
+				)
+			: null,
 	};
 }
 
 /** The response body Saleor expects. Unreadable delivery settings exclude every method. */
 export function filterShippingResponse(payload: FilterShippingPayload) {
-	return excludedShippingMethods(parseDeliverySettings(payload.settingsRaw), payload.methodIds, {
-		city: payload.city,
-		country: payload.country,
-	});
+	return excludedShippingMethods(
+		parseDeliverySettings(payload.settingsRaw),
+		payload.methodIds,
+		{ city: payload.city, country: payload.country },
+		{ lines: payload.lines },
+	);
 }

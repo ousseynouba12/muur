@@ -108,6 +108,7 @@ fragment OrderFragment on Order {
 			"murideen_pickup_instructions"
 			"murideen_delivery_quote"
 			"murideen_delivery_quote_confirmed"
+			"murideen_delivery_offered"
 			"murideen_gift_card_order"
 			"murideen_gift_card_label"
 		]

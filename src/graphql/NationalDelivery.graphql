@@ -1,0 +1,55 @@
+# MURIDEEN « Livraison offerte partout au Sénégal » (src/lib/custom/national-delivery-sync.ts): when
+# the cart crosses the national threshold, the storefront server moves the checkout between an
+# area's fee and its free twin. Eligibility uses Saleor's original line totals; Saleor's shipping
+# filter (same calculation) refuses the method that does not fit.
+query NationalDeliveryCheckout($id: ID!) {
+	checkout(id: $id) {
+		id
+		channel {
+			slug
+		}
+		shippingAddress {
+			city
+			country {
+				code
+			}
+		}
+		lines {
+			requiresShipping
+			undiscountedTotalPrice {
+				amount
+			}
+		}
+		delivery {
+			shippingMethod {
+				id
+			}
+		}
+	}
+}
+
+mutation NationalDeliverySelect($id: ID!, $methodId: ID!) {
+	checkoutDeliveryMethodUpdate(id: $id, deliveryMethodId: $methodId) {
+		checkout {
+			id
+		}
+		errors {
+			code
+			field
+			message
+		}
+	}
+}
+
+# « Never advertise an inconsistent policy »: the methods Saleor lists for the shop's country (public),
+# so the storefront only promises free delivery when every domestic area really offers its free twin.
+query NationalDeliveryOffer($channel: String!, $country: CountryCode!) {
+	shop {
+		availableShippingMethods(channel: $channel, address: { country: $country }) {
+			id
+			price {
+				amount
+			}
+		}
+	}
+}

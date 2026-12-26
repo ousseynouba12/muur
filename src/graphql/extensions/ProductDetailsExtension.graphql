@@ -5,4 +5,15 @@ fragment ProductDetailsExtension on Product {
 	productType {
 		kind
 	}
+	# « Promotion sur des articles »: the « from » price struck through before a size is chosen.
+	pricing {
+		priceRangeUndiscounted {
+			start {
+				gross {
+					amount
+					currency
+				}
+			}
+		}
+	}
 }

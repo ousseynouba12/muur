@@ -1,5 +1,6 @@
 import type { CheckoutActionResult, CheckoutFieldError } from "@/checkout/lib/checkout-action-types";
 import type { ServerCheckout } from "@/checkout/lib/checkout-types";
+import { maskAutoOfferCode } from "@/lib/promotions/auto-offers";
 import {
 	type CustomerFieldCopy,
 	customerFieldErrors,
@@ -31,5 +32,6 @@ export function toCheckoutActionResult(
 		return { ok: false, error: copy.noResponse };
 	}
 
-	return { ok: true, checkout: payload.checkout };
+	// « Offre sur le panier »: the hidden code never reaches the browser.
+	return { ok: true, checkout: maskAutoOfferCode(payload.checkout) };
 }

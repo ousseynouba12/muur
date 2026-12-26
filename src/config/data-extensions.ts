@@ -55,6 +55,16 @@ export const dataExtensions: {
 		// (Saleor refuses an address change while a pickup point is set). Checkout id = credential.
 		checkoutCollectionPoints: { access: "live", auth: "none" },
 		checkoutDeliveryMethodClear: { access: "mutate", auth: "none" },
+		// « Offre sur le panier » (src/lib/custom/auto-offer-sync.ts): non-secret offer
+		// descriptors in the channel's public metadata (live), and the checkout's voucher. The
+		// hidden voucher codes are derived server-side; the checkout id is the credential.
+		ChannelPromotionSettingsLive: { access: "live", auth: "none" },
+		AutoOfferCheckout: { access: "live", auth: "none" },
+		NationalDeliveryCheckout: { access: "live", auth: "none" },
+		NationalDeliveryOffer: { access: "live", auth: "none" },
+		AutoOfferApply: { access: "mutate", auth: "session" },
+		AutoOfferRemove: { access: "mutate", auth: "session" },
+		NationalDeliverySelect: { access: "mutate", auth: "session" },
 		// Studio write path (src/lib/custom/merchant-settlement-admin.ts). Authenticated with an
 		// explicit Authorization header carrying SALEOR_SETTINGS_APP_TOKEN (least privilege:
 		// MANAGE_CHANNELS only), not the general SALEOR_APP_TOKEN.

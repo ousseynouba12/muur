@@ -3,6 +3,7 @@ import { resolveChannelCurrency } from "@/lib/channels/resolve-channel-currency"
 import { bindCacheProfile, CACHE_PROFILES } from "@/lib/saleor";
 import { defaultStorefrontContent } from "@/lib/content/defaults";
 import { getStorefrontContent } from "@/lib/content/get-storefront-content";
+import { getCachedDeliverySettings } from "@/lib/custom/delivery-settings";
 import { buildPolicyLabelValues, formatPolicyAwareLabel } from "@/lib/content/policy-format";
 import type { AnnouncementBarContent, StorefrontContent } from "@/lib/content/types";
 
@@ -38,10 +39,12 @@ export async function getAnnouncementBarProps(
 	const bcp47 = resolveLocaleFromSlug(localeSlug).bcp47;
 	bindCacheProfile(CACHE_PROFILES.storefrontContent, { channel, locale: bcp47 });
 
-	const [content, currency] = await Promise.all([
+	const [content, currency, delivery] = await Promise.all([
 		getStorefrontContent(channel, localeSlug),
 		resolveChannelCurrency(channel),
+		getCachedDeliverySettings(channel).catch(() => null),
 	]);
 
-	return buildAnnouncementBarContent(content, { currency, localeSlug });
+	// The channel currency recorded by Studio (the channel list needs a token the storefront lacks).
+	return buildAnnouncementBarContent(content, { currency: delivery?.currency ?? currency, localeSlug });
 }

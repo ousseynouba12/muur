@@ -11,6 +11,8 @@ describe("withTranslatedCartCheckout", () => {
 				{
 					id: "line-1",
 					quantity: 1,
+					requiresShipping: true,
+					undiscountedTotalPrice: { amount: 10, currency: "PLN" },
 					totalPrice: { gross: { amount: 10, currency: "PLN" } },
 					variant: {
 						id: "var-1",

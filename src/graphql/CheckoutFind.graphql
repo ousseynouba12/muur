@@ -5,6 +5,13 @@ query CheckoutFind($id: ID!, $languageCode: LanguageCodeEnum!) {
 		lines {
 			id
 			quantity
+			# National free delivery (src/lib/merchant-settings/free-delivery.ts): original line total
+			# and shipping requirement, the same inputs as the checkout and Saleor's shipping filter.
+			requiresShipping
+			undiscountedTotalPrice {
+				amount
+				currency
+			}
 			totalPrice {
 				gross {
 					amount

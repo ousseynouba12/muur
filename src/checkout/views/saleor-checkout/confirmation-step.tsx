@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useState, type FC } from "react";
 import { AlertTriangle, ChevronLeft, Gift, Smartphone } from "lucide-react";
 import { cartComposition, giftCardCoverage } from "@/lib/gift-cards/rules";
+import { isAutoOfferCode } from "@/lib/promotions/auto-offers";
+import { currencyDigits, linesBeforeOrderDiscount } from "@/lib/promotions/display";
 import { useTranslations } from "next-intl";
 import { Button } from "@/ui/components/ui/button";
 import { type AddressFragment, type CheckoutFragment } from "@/checkout/graphql";
 import { BillingAddressSection, PaymentError, type BillingAddressData } from "@/checkout/components/payment";
-import { useIsQuoteDelivery } from "@/checkout/providers/checkout-delivery";
+import { useIsQuoteDelivery, useNationalFreeRequest } from "@/checkout/providers/checkout-delivery";
 import { useAvailableShippingCountries } from "@/checkout/hooks/use-available-shipping-countries";
 import { useCheckoutPayment } from "@/checkout/hooks/use-checkout-payment";
 import { useCheckoutStepNumber } from "@/checkout/hooks/use-checkout-steps";
@@ -57,6 +59,7 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 	const tActions = useTranslations("checkout.actions");
 	const tPayment = useTranslations("checkout.payment");
 	const tSummary = useTranslations("checkout.summary");
+	const tPromo = useTranslations("checkout.promo");
 	const tCommon = useTranslations("account.common");
 
 	const isShippingRequired = checkout.isShippingRequired;
@@ -69,6 +72,8 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 	const tDelivery = useTranslations("checkout.delivery");
 	// Delivery request: the fee is confirmed later by the shop, then the payment instructions.
 	const isQuote = useIsQuoteDelivery(checkout.delivery?.shippingMethod?.id);
+	// Unlisted locality whose cart qualifies for the national free delivery (still confirmed by the shop).
+	const offeredRequest = useNationalFreeRequest(checkout.lines, isQuote);
 	// Gift card purchase (digital): sent by e-mail once the payment is confirmed.
 	const giftCardsOnly = cartComposition(checkout.lines).giftCardsOnly;
 	const tGiftCard = useTranslations("checkout.giftCard");
@@ -131,8 +136,12 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 
 	const summaryLabels = useCheckoutSummaryLabels();
 	const summaryRows = useMemo(
-		() => buildPaymentSummaryRows(checkout, summaryLabels),
-		[checkout, summaryLabels],
+		() =>
+			buildPaymentSummaryRows(
+				checkout,
+				offeredRequest ? { ...summaryLabels, quotePrice: tDelivery("quoteOfferedTitle") } : summaryLabels,
+			),
+		[checkout, summaryLabels, offeredRequest, tDelivery],
 	);
 
 	const handleGoToStep = (step: number) => {
@@ -155,6 +164,19 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 	const shippingSelected = Boolean(checkout.delivery?.shippingMethod);
 	const shippingAmount = checkout.shippingPrice?.gross;
 	const discount = checkout.discount?.amount ? checkout.discount : null;
+	// Whole-order code or automatic offer: Saleor's lines and subtotal are already net of it; the
+	// recap shows them before it, then the discount, so the rows add up.
+	const recapCurrency = checkout.totalPrice?.gross?.currency ?? "XOF";
+	const grossLineTotals = linesBeforeOrderDiscount(
+		checkout.lines.map((line) => line.totalPrice?.gross?.amount ?? 0),
+		discount?.amount ?? 0,
+		currencyDigits(recapCurrency),
+	);
+	const discountLabel = isAutoOfferCode(checkout.voucherCode)
+		? tPromo("autoOffer", { name: checkout.translatedDiscountName || checkout.discountName || "" })
+		: checkout.voucherCode
+			? tPromo("codeLabel", { code: checkout.voucherCode })
+			: checkout.discountName || tSummary("discount");
 	const buttonText = isLoading
 		? tActions("confirmingOrder")
 		: isQuote
@@ -210,7 +232,7 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 					{tSummary("title")}
 				</h2>
 				<ul className="mt-3 divide-y divide-border text-sm">
-					{checkout.lines.map((line) => {
+					{checkout.lines.map((line, lineIndex) => {
 						const name = line.variant?.product ? pickTranslatedName(line.variant.product) : "";
 						// Saleor falls back to the variant's global ID for unnamed variants — never show it.
 						const variant = line.variant
@@ -229,7 +251,14 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 									</span>
 								</span>
 								<span className="shrink-0 tabular-nums">
-									{formatMoneyWithFallback(line.totalPrice?.gross)}
+									{formatMoneyWithFallback(
+										line.totalPrice?.gross
+											? {
+													...line.totalPrice.gross,
+													amount: grossLineTotals[lineIndex] ?? line.totalPrice.gross.amount,
+												}
+											: line.totalPrice?.gross,
+									)}
 								</span>
 							</li>
 						);
@@ -240,11 +269,20 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 						<dt className="text-muted-foreground">
 							{isQuote ? tSummary("itemsSubtotal") : tSummary("subtotal")}
 						</dt>
-						<dd>{formatMoneyWithFallback(checkout.subtotalPrice?.gross)}</dd>
+						<dd>
+							{formatMoneyWithFallback(
+								checkout.subtotalPrice?.gross
+									? {
+											...checkout.subtotalPrice.gross,
+											amount: checkout.subtotalPrice.gross.amount + (discount?.amount ?? 0),
+										}
+									: checkout.subtotalPrice?.gross,
+							)}
+						</dd>
 					</div>
 					{discount ? (
 						<div className="flex justify-between text-hibiscus">
-							<dt>{checkout.discountName || tSummary("discount")}</dt>
+							<dt data-testid="confirmation-discount-label">{discountLabel}</dt>
 							<dd>{getFormattedMoney(discount, true)}</dd>
 						</div>
 					) : null}
@@ -265,10 +303,12 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 							<dt className="text-muted-foreground">{tSummary("shipping")}</dt>
 							<dd>
 								{isQuote
-									? tSummary("shippingQuote")
+									? offeredRequest
+										? tSummary("shippingOffered")
+										: tSummary("shippingQuote")
 									: shippingSelected
 										? shippingAmount?.amount === 0
-											? tCommon("free")
+											? tSummary("shippingOffered")
 											: formatMoneyWithFallback(shippingAmount)
 										: tSummary("shippingPending")}
 							</dd>
@@ -280,7 +320,11 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 						</dt>
 						<dd className="text-lg font-semibold text-foreground">{totalStr}</dd>
 					</div>
-					{isQuote ? <p className="text-sm text-muted-foreground">{tSummary("finalAmountPending")}</p> : null}
+					{isQuote ? (
+						<p className="text-sm text-muted-foreground">
+							{offeredRequest ? tSummary("finalAmountOffered") : tSummary("finalAmountPending")}
+						</p>
+					) : null}
 				</dl>
 			</section>
 
@@ -320,10 +364,14 @@ export const ConfirmationStep: FC<ConfirmationStepProps> = ({
 						</span>
 						<div className="min-w-0 space-y-2">
 							<h2 id="quote-title" className="font-semibold text-foreground">
-								{tDelivery("quoteTitle")}
+								{offeredRequest ? tDelivery("quoteOfferedTitle") : tDelivery("quoteTitle")}
 							</h2>
-							<p className="text-sm text-foreground/80">{tDelivery("quoteBody")}</p>
-							<p className="text-sm text-muted-foreground">{tDelivery("quoteNoPayment")}</p>
+							<p className="text-sm text-foreground/80">
+								{offeredRequest ? tDelivery("quoteOfferedBody") : tDelivery("quoteBody")}
+							</p>
+							<p className="text-sm text-muted-foreground">
+								{offeredRequest ? tDelivery("quoteOfferedNoPayment") : tDelivery("quoteNoPayment")}
+							</p>
 						</div>
 					</div>
 				</section>

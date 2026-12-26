@@ -129,6 +129,11 @@ fragment CheckoutLineFragment on CheckoutLine {
 	id
 	quantity
 	isGift
+	# National free delivery: same inputs as Saleor's shipping filter (original total, shipping need).
+	requiresShipping
+	undiscountedTotalPrice {
+		...Money
+	}
 	totalPrice {
 		gross {
 			currency

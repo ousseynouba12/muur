@@ -150,6 +150,8 @@ export const OrderConfirmation = () => {
 	// delivery fee is « à confirmer » (never free). Display only — Studio holds payment and shipment.
 	const quotePending =
 		deliveryInfo.murideen_delivery_quote === "1" && deliveryInfo.murideen_delivery_quote_confirmed !== "1";
+	// Unlisted locality whose cart qualified for the national free delivery (wording only).
+	const offeredRequest = quotePending && deliveryInfo.murideen_delivery_offered === "national-request";
 	const trackingNumbers =
 		order.fulfillments
 			?.map((fulfillment) => fulfillment.trackingNumber)
@@ -207,7 +209,9 @@ export const OrderConfirmation = () => {
 							{verified ? (
 								<p className="mt-3 text-foreground/80">
 									{quotePending
-										? t("quoteRegistered")
+										? offeredRequest
+											? t("quoteOfferedRegistered")
+											: t("quoteRegistered")
 										: giftCardOrder
 											? t("giftCardRegistered")
 											: t("registered")}
@@ -264,9 +268,11 @@ export const OrderConfirmation = () => {
 								data-testid="order-quote-pending"
 							>
 								<h2 id="quote-title" className="font-display text-h3 text-foreground">
-									{t("quoteTitle")}
+									{offeredRequest ? t("quoteOfferedTitle") : t("quoteTitle")}
 								</h2>
-								<p className="mt-3 text-sm text-foreground/80">{t("quoteBody")}</p>
+								<p className="mt-3 text-sm text-foreground/80">
+									{offeredRequest ? t("quoteOfferedBody") : t("quoteBody")}
+								</p>
 								<p className="mt-2 text-sm text-muted-foreground">{t("quoteNoPayment")}</p>
 								{settlement.whatsappNumber ? (
 									<a
@@ -421,7 +427,7 @@ export const OrderConfirmation = () => {
 											<DetailRow icon={Package} label={t("shippingMethod")}>
 												{method.name}
 												{quotePending
-													? ` · ${t("quoteFee")}`
+													? ` · ${offeredRequest ? t("quoteOfferedFee") : t("quoteFee")}`
 													: delayText
 														? ` · ${delayText}`
 														: days

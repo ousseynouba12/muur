@@ -14,6 +14,8 @@ import { resolveLocaleFromSlug } from "@/config/locale";
 import { LinkWithChannel } from "@/ui/atoms/link-with-channel";
 import { buttonClassName } from "@/ui/components/ui/button";
 import { variantDisplayName } from "@/lib/variant-name";
+import { cartFreeDeliveryStatus } from "@/lib/custom/free-delivery-status";
+import { FreeDeliveryProgress } from "@/ui/components/cart/free-delivery-progress";
 
 export async function generateMetadata(props: {
 	params: Promise<{ locale: string; channel: string }>;
@@ -69,6 +71,10 @@ async function CartContent({
 			</div>
 		);
 	}
+
+	// « Livraison offerte partout au Sénégal »: the checkout's own calculation, on the server.
+	const freeDelivery = await cartFreeDeliveryStatus(params.channel, checkout.lines);
+	const currency = checkout.totalPrice.gross.currency;
 
 	return (
 		<>
@@ -131,11 +137,21 @@ async function CartContent({
 				</ul>
 
 				<div className="mt-12">
+					{freeDelivery.configured && (
+						<FreeDeliveryProgress
+							status={freeDelivery.status}
+							currency={currency}
+							intlLocale={intlLocale}
+							className="mb-4 rounded-card bg-card px-5 py-4"
+						/>
+					)}
 					<div className="rounded-card bg-card px-5 py-3">
 						<div className="flex items-center justify-between gap-2 py-2">
 							<div>
 								<p className="font-semibold text-foreground">{t("yourTotal")}</p>
-								<p className="mt-1 text-sm text-muted-foreground">{t("shippingNote")}</p>
+								<p className="mt-1 text-sm text-muted-foreground" data-testid="cart-shipping-note">
+									{freeDelivery.status?.kind === "reached" ? t("shippingOfferedSenegal") : t("shippingNote")}
+								</p>
 							</div>
 							<div className="font-medium text-foreground">
 								{formatMoney(

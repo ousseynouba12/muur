@@ -20,8 +20,23 @@
  * - **International**: an area may serve whole foreign countries (its own Studio-managed Saleor
  *   zone, linked to the channel's existing warehouse). Domestic areas match destinations.
  *
+ * - **Livraison offerte partout au Sénégal** (`freeDelivery`, Phase 8C): one national threshold on the
+ *   original merchandise subtotal (src/lib/merchant-settings/free-delivery.ts). Each domestic area
+ *   then has a free twin listed at 0 next to its fee (or its request method), both without Saleor
+ *   price bounds: Saleor's bounds compare the subtotal after discounts, so the choice between the
+ *   two is made here, by the shipping-filter webhook (Saleor refuses the excluded one), the
+ *   storefront server and Studio, with the same calculation.
+ *
  * Pure module (no I/O) — safe on the server and in the browser.
  */
+
+import {
+	freeDeliveryStatus,
+	parseFreeDeliveryPolicy,
+	qualifies,
+	type EligibilityCart,
+	type FreeDeliveryPolicy,
+} from "./free-delivery";
 
 export const DELIVERY_SETTINGS_KEY = "murideen.delivery";
 export const DELIVERY_SETTINGS_VERSION = 1;
@@ -64,6 +79,11 @@ export const DELIVERY_SNAPSHOT_KEYS = {
 	quoteConfirmed: "murideen_delivery_quote_confirmed",
 	/** Formatted confirmed delivery fee, written by Studio with `quoteConfirmed`. */
 	feeLabel: "murideen_delivery_fee_label",
+	/**
+	 * `national`: the order uses the national free delivery (« Livraison offerte partout au
+	 * Sénégal »). Wording only: customer-writable, never proof of eligibility.
+	 */
+	offered: "murideen_delivery_offered",
 } as const;
 
 export const DELIVERY_LIMITS = {
@@ -124,8 +144,15 @@ export type DeliverySettings = {
 	rev: string | null;
 	/** The channel's own country (domestic areas), written by Studio. */
 	home?: string | null;
+	/** The channel's currency, written by Studio (the storefront cannot read it without a token). */
+	currency?: string | null;
 	areas: DeliveryArea[];
 	pickup: PickupSettings;
+	/**
+	 * The national free-delivery policy. `undefined`: never configured (the per-area thresholds of
+	 * Phase 7B, enforced by Saleor's price bounds, still apply as they were).
+	 */
+	freeDelivery?: FreeDeliveryPolicy;
 };
 
 export const EMPTY_PICKUP: PickupSettings = {
@@ -209,7 +236,9 @@ export function parseDeliverySettings(raw: string | null | undefined): DeliveryS
 	return {
 		rev: typeof value.rev === "string" ? value.rev : null,
 		home: typeof value.home === "string" && /^[A-Z]{2}$/.test(value.home) ? value.home : null,
+		currency: typeof value.currency === "string" && /^[A-Z]{3}$/.test(value.currency) ? value.currency : null,
 		areas,
+		freeDelivery: parseFreeDeliveryPolicy(value.freeDelivery),
 		pickup: {
 			enabled: pickup.enabled === true && typeof pickup.warehouseId === "string",
 			warehouseId: typeof pickup.warehouseId === "string" ? pickup.warehouseId : null,
@@ -225,8 +254,10 @@ export function serializeDeliverySettings(settings: DeliverySettings): string {
 		v: DELIVERY_SETTINGS_VERSION,
 		rev: settings.rev,
 		home: settings.home ?? null,
+		...(settings.currency ? { currency: settings.currency } : {}),
 		areas: settings.areas,
 		pickup: settings.pickup,
+		...(settings.freeDelivery ? { freeDelivery: settings.freeDelivery } : {}),
 	});
 }
 
@@ -348,7 +379,16 @@ export const managesAreas = (settings: DeliverySettings) => settings.areas.lengt
 
 export type ShippingDecision =
 	| { allowed: true }
-	| { allowed: false; reason: "destination" | "unmanaged" | "config" };
+	| { allowed: false; reason: "destination" | "unmanaged" | "config" | "free-applies" | "not-eligible" };
+
+/** The national policy is configured: free twins and fees are decided by eligibility, not by Saleor bounds. */
+export const nationalPolicyConfigured = (settings: DeliverySettings) => settings.freeDelivery !== undefined;
+
+/** Is the address in the shop's own country (or unknown)? */
+const isDomesticAddress = (settings: DeliverySettings, address: DeliveryAddress) => {
+	const code = address.country ? address.country.toUpperCase() : null;
+	return code === null || !settings.home || code === settings.home;
+};
 
 /**
  * May this Saleor shipping method be chosen at checkout for this address?
@@ -357,25 +397,51 @@ export type ShippingDecision =
  * - Other methods of a channel that has delivery areas (Dashboard or leftover): never.
  * - Channels without delivery areas: unchanged (everything Saleor offers).
  * - Unreadable map: never (fail closed).
+ *
+ * National free delivery (`cart` given and the policy configured), for a domestic area serving the
+ * address:
+ * - the free twin only when the cart qualifies, and for a quote area only for a listed locality
+ *   (an unlisted one stays a request: the merchant confirms the delivery is possible);
+ * - the fee (or the listed locality's request) only when the cart does not qualify;
+ * - unknown cart lines: never free.
+ * Without `cart` (Studio's coverage check) only the area coverage is decided here.
+ *
+ * `offered` (the methods Saleor offers this checkout, any id form): the fee gives way only when the
+ * free twin is among them — a twin missing or withdrawn outside Studio never leaves the customer
+ * without a delivery.
  */
 export function decideShippingMethod(
 	settings: DeliverySettings | null,
 	methodId: string,
 	address: DeliveryAddress | string | null | undefined,
+	cart?: EligibilityCart,
+	offered?: readonly string[],
 ): ShippingDecision {
 	if (settings === null) return { allowed: false, reason: "config" };
 	if (!managesAreas(settings)) return { allowed: true };
 	const info = methodInfo(settings, methodId);
 	if (!info || info.role === "quote-price") return { allowed: false, reason: "unmanaged" };
-	return areaServes(settings, info.area, address)
-		? { allowed: true }
-		: { allowed: false, reason: "destination" };
+	const where = toAddress(address);
+	if (!areaServes(settings, info.area, where)) return { allowed: false, reason: "destination" };
+	if (cart === undefined || !nationalPolicyConfigured(settings)) return { allowed: true };
+	const { area, role } = info;
+	const national = !isInternationalArea(area) && isDomesticAddress(settings, where);
+	const freeFits = national && (!isQuoteArea(area) || areaCoversCity(area, where.city));
+	const reached = freeFits && qualifies(freeDeliveryStatus(settings.freeDelivery, cart));
+	if (role === "free") return reached ? { allowed: true } : { allowed: false, reason: "not-eligible" };
+	// The fee or the request gives way to the free twin only when that twin exists (and is offered).
+	const twin = shippingMethodKey(area.freeMethodId);
+	const twinOffered = twin !== null && (!offered || offered.some((id) => shippingMethodKey(id) === twin));
+	if (reached && twinOffered) return { allowed: false, reason: "free-applies" };
+	return { allowed: true };
 }
 
 const EXCLUSION_REASON: Record<Exclude<ShippingDecision, { allowed: true }>["reason"], string> = {
 	destination: "Cette zone de livraison ne dessert pas l'adresse indiquée.",
 	unmanaged: "Mode de livraison non proposé par la boutique.",
 	config: "Livraison momentanément indisponible.",
+	"free-applies": "La livraison est offerte pour cette commande.",
+	"not-eligible": "Livraison offerte non applicable à cette commande.",
 };
 
 /** Saleor CHECKOUT_FILTER_SHIPPING_METHODS response body. */
@@ -383,13 +449,44 @@ export function excludedShippingMethods(
 	settings: DeliverySettings | null,
 	methodIds: readonly string[],
 	address: DeliveryAddress | string | null | undefined,
+	cart?: EligibilityCart,
 ): { excluded_methods: { id: string; reason: string }[] } {
 	const excluded: { id: string; reason: string }[] = [];
 	for (const id of methodIds) {
-		const decision = decideShippingMethod(settings, id, address);
+		const decision = decideShippingMethod(settings, id, address, cart, methodIds);
 		if (!decision.allowed) excluded.push({ id, reason: EXCLUSION_REASON[decision.reason] });
 	}
 	return { excluded_methods: excluded };
+}
+
+/** A Saleor method listing as the consistency check needs it (any id form). */
+export type ListedMethod = {
+	id: string;
+	price: number;
+	minimum: number | null;
+	maximum: number | null;
+};
+
+/**
+ * Is the national free delivery really offered everywhere in the country? Every offered domestic
+ * area whose fee (or request) Saleor lists must also have its free twin listed at 0, and neither may
+ * carry a Saleor price bound (they would compare the subtotal after discounts). When not, the
+ * storefront promises nothing (no progress, no « dès X F CFA ») until Studio repairs the setup.
+ */
+export function nationalOfferConsistent(
+	settings: DeliverySettings,
+	listed: readonly ListedMethod[],
+): boolean {
+	const byKey = new Map(listed.map((method) => [shippingMethodKey(method.id), method]));
+	const unbounded = (method: ListedMethod) => (method.minimum ?? 0) === 0 && method.maximum === null;
+	for (const area of settings.areas) {
+		if (isInternationalArea(area) || area.offered === false) continue;
+		const paid = byKey.get(shippingMethodKey(area.methodId));
+		if (!paid) continue;
+		const free = byKey.get(shippingMethodKey(area.freeMethodId));
+		if (!free || free.price !== 0 || !unbounded(free) || !unbounded(paid)) return false;
+	}
+	return true;
 }
 
 /** Numeric keys of the methods that stand for « fee to be confirmed » (display only). */
@@ -414,6 +511,8 @@ export type CheckoutDeliveryView = {
 	acceptsOthers: boolean;
 	/** Numeric keys of the request methods (« Frais de livraison à confirmer »). */
 	quoteMethods: string[];
+	/** National free-delivery threshold when the policy is on (display: unlisted-locality requests). */
+	freeDeliveryThreshold: number | null;
 	pickup: { enabled: boolean; name: string; hours: string; instructions: string };
 };
 
@@ -422,6 +521,7 @@ export const NO_DELIVERY_VIEW: CheckoutDeliveryView = {
 	destinations: [],
 	acceptsOthers: false,
 	quoteMethods: [],
+	freeDeliveryThreshold: null,
 	pickup: { enabled: false, name: "", hours: "", instructions: "" },
 };
 

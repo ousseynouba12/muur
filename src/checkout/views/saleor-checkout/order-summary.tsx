@@ -20,7 +20,9 @@ import { getLocaleDefinition } from "@/config/locale";
 import { localeConfig } from "@/config/locale";
 import { contactFieldAttributes } from "@/checkout/lib/consts/input-attributes";
 import { pickTranslatedName } from "@/lib/saleor-translations";
-import { useIsQuoteDelivery } from "@/checkout/providers/checkout-delivery";
+import { useIsQuoteDelivery, useNationalFreeRequest } from "@/checkout/providers/checkout-delivery";
+import { isAutoOfferCode } from "@/lib/promotions/auto-offers";
+import { currencyDigits, linesBeforeOrderDiscount } from "@/lib/promotions/display";
 
 // ============================================================================
 // Types
@@ -50,6 +52,8 @@ interface OrderSummaryData {
 	shippingRequired: boolean;
 	/** Value covered by gift cards (deducted by Saleor from the total). */
 	giftCardAmount: number;
+	/** The order-level discount as shown: an automatic offer's name, a customer code, or a name. */
+	discountInfo?: { kind: "offer" | "code" | "name"; name: string } | null;
 	/** Gift cards on the checkout: last 4 characters only. */
 	giftCards: { id: string; display: string; balance: number }[];
 	editable?: boolean;
@@ -141,10 +145,26 @@ function extractCheckoutData(checkout: CheckoutFragment): OrderSummaryData {
 		};
 	});
 
+	// Whole-order code or automatic offer: Saleor's lines and subtotal are already net of it.
+	const checkoutCurrency = checkout.totalPrice?.gross?.currency || localeConfig.fallbackCurrency;
+	const orderDiscount = checkout.discount?.amount || 0;
+	const grossLines = linesBeforeOrderDiscount(
+		lines.map((line) => line.totalAmount),
+		orderDiscount,
+		currencyDigits(checkoutCurrency),
+	);
+	lines.forEach((line, index) => {
+		line.totalAmount = grossLines[index] ?? line.totalAmount;
+	});
 	return {
 		lines,
-		currency: checkout.totalPrice?.gross?.currency || localeConfig.fallbackCurrency,
-		subtotal: checkout.subtotalPrice?.gross?.amount || 0,
+		currency: checkoutCurrency,
+		subtotal: (checkout.subtotalPrice?.gross?.amount || 0) + orderDiscount,
+		discountInfo: isAutoOfferCode(checkout.voucherCode)
+			? { kind: "offer", name: checkout.translatedDiscountName || checkout.discountName || "" }
+			: checkout.voucherCode
+				? { kind: "code", name: checkout.voucherCode }
+				: null,
 		shipping: checkout.shippingPrice?.gross?.amount || 0,
 		tax: checkout.totalPrice?.tax?.amount || 0,
 		discount: checkout.discount?.amount || 0,
@@ -182,11 +202,24 @@ function extractOrderData(order: OrderFragment): OrderSummaryData {
 	});
 
 	const discount = order.discounts?.reduce((sum, d) => sum + (d.amount?.amount || 0), 0) || 0;
+	const orderCurrency = order.total?.gross?.currency || localeConfig.fallbackCurrency;
+	const grossLines = linesBeforeOrderDiscount(
+		lines.map((line) => line.totalAmount),
+		discount,
+		currencyDigits(orderCurrency),
+	);
+	lines.forEach((line, index) => {
+		line.totalAmount = grossLines[index] ?? line.totalAmount;
+	});
 
 	return {
 		lines,
-		currency: order.total?.gross?.currency || localeConfig.fallbackCurrency,
-		subtotal: order.subtotal?.gross?.amount || 0,
+		currency: orderCurrency,
+		subtotal: (order.subtotal?.gross?.amount || 0) + discount,
+		discountInfo:
+			order.discounts?.length === 1 && order.discounts[0]?.name
+				? { kind: "name", name: order.discounts[0].name }
+				: null,
 		shipping: order.shippingPrice?.gross?.amount || 0,
 		tax: order.total?.tax?.amount || 0,
 		discount,
@@ -222,8 +255,9 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 	quotePending: orderQuotePending,
 }) => {
 	const t = useTranslations("checkout.summary");
+	const tPromo = useTranslations("checkout.promo");
 	const checkoutQuote = useIsQuoteDelivery(checkout?.delivery?.shippingMethod?.id);
-	const tCommon = useTranslations("account.common");
+	const offeredRequest = useNationalFreeRequest(checkout?.lines ?? null, checkoutQuote);
 	const localeSlug = useCheckoutBrowseLocale();
 	const localeBcp47 = getLocaleDefinition(localeSlug)?.bcp47 ?? localeConfig.default;
 	// Collapsed by default on mobile
@@ -256,7 +290,15 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 		total,
 		giftCardAmount,
 		giftCards,
+		discountInfo,
 	} = data;
+	const discountLabel = !discountInfo
+		? null
+		: discountInfo.kind === "offer"
+			? tPromo("autoOffer", { name: discountInfo.name })
+			: discountInfo.kind === "code"
+				? tPromo("codeLabel", { code: discountInfo.name })
+				: discountInfo.name;
 	const quotePending = checkout ? checkoutQuote : Boolean(orderQuotePending);
 	// While the fee is not confirmed, show the merchandise only (an order Studio is pricing may
 	// already carry a fee in Saleor; it is not final until confirmed).
@@ -417,7 +459,11 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 
 					{/* Discounts - only for editable checkout (requires CheckoutDataProvider) */}
 					{isEditable && checkout ? (
-						<CheckoutPromoSection checkout={checkout} onCheckoutChange={onCheckoutChange} />
+						<CheckoutPromoSection
+							checkout={checkout}
+							onCheckoutChange={onCheckoutChange}
+							formatMoney={formatMoney}
+						/>
 					) : null}
 
 					{/* Amounts */}
@@ -432,11 +478,13 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 									<dt className="text-muted-foreground">{t("shipping")}</dt>
 									<dd className={cn(!shippingPending && !quotePending && shipping === 0 && "text-hibiscus")}>
 										{quotePending
-											? t("shippingQuote")
+											? offeredRequest
+												? t("shippingOffered")
+												: t("shippingQuote")
 											: shippingPending
 												? t("shippingPending")
 												: shipping === 0
-													? tCommon("free")
+													? t("shippingOffered")
 													: formatMoney(shipping)}
 									</dd>
 								</div>
@@ -449,7 +497,7 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 							)}
 							{discount > 0 && (
 								<div className="flex justify-between text-hibiscus">
-									<dt>{t("discount")}</dt>
+									<dt data-testid="summary-discount-label">{discountLabel || t("discount")}</dt>
 									<dd>-{formatMoney(discount)}</dd>
 								</div>
 							)}
@@ -478,7 +526,9 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 										{formatMoney(itemsTotal)}
 									</data>
 								</div>
-								<p className="text-sm text-muted-foreground">{t("finalAmountPending")}</p>
+								<p className="text-sm text-muted-foreground">
+									{offeredRequest ? t("finalAmountOffered") : t("finalAmountPending")}
+								</p>
 							</div>
 						) : (
 							<div className="mt-4 flex items-baseline justify-between border-t border-border/50 pt-4">
@@ -501,19 +551,42 @@ export const OrderSummary: FC<OrderSummaryProps> = ({
 type CheckoutPromoSectionProps = {
 	checkout: CheckoutFragment;
 	onCheckoutChange?: () => void;
+	formatMoney: (amount: number) => string;
 };
 
-/** Promo editor — isolated so read-only order summaries skip CheckoutDataProvider. */
-function CheckoutPromoSection({ checkout, onCheckoutChange }: CheckoutPromoSectionProps) {
+/**
+ * Promo editor — isolated so read-only order summaries skip CheckoutDataProvider.
+ * « Offre sur le panier »: an automatic offer is shown by its name (never a code), without a
+ * remove button; the code field stays available, and a customer code that replaces the offer (or
+ * the offer coming back once the code is removed) is announced with the new discount and total.
+ */
+function CheckoutPromoSection({ checkout, onCheckoutChange, formatMoney }: CheckoutPromoSectionProps) {
 	const tPromo = useTranslations("checkout.promo");
 	const tErrors = useTranslations("checkout.errors");
 	const [promoCode, setPromoCode] = useState("");
 	const [promoError, setPromoError] = useState<string | null>(null);
+	const [promoNotice, setPromoNotice] = useState<string | null>(null);
 	const [isPromoBusy, setIsPromoBusy] = useState(false);
 	const { setCheckout } = useCheckoutData();
 
-	const appliedPromoCode = checkout.voucherCode;
+	const autoOffer = isAutoOfferCode(checkout.voucherCode);
+	const appliedPromoCode = autoOffer ? null : checkout.voucherCode;
 	const appliedDiscountName = checkout.translatedDiscountName || checkout.discountName;
+
+	const noticeFor = (result: {
+		checkout: CheckoutFragment;
+		offerNotice?: { kind: string; name: string };
+	}) => {
+		if (!result.offerNotice) return null;
+		const values = {
+			name: result.offerNotice.name,
+			discount: `−${formatMoney(result.checkout.discount?.amount ?? 0)}`,
+			total: formatMoney(result.checkout.totalPrice?.gross?.amount ?? 0),
+		};
+		return result.offerNotice.kind === "replaced"
+			? tPromo("replacedOffer", values)
+			: tPromo("restoredOffer", values);
+	};
 
 	const handleApplyPromo = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -524,6 +597,7 @@ function CheckoutPromoSection({ checkout, onCheckoutChange }: CheckoutPromoSecti
 		if (!trimmedCode) return;
 
 		setPromoError(null);
+		setPromoNotice(null);
 		setIsPromoBusy(true);
 
 		try {
@@ -537,6 +611,7 @@ function CheckoutPromoSection({ checkout, onCheckoutChange }: CheckoutPromoSecti
 			}
 
 			setCheckout(result.checkout);
+			setPromoNotice(noticeFor(result));
 			setPromoCode("");
 			onCheckoutChange?.();
 		} finally {
@@ -548,6 +623,7 @@ function CheckoutPromoSection({ checkout, onCheckoutChange }: CheckoutPromoSecti
 		if (!appliedPromoCode || isPromoBusy) return;
 
 		setPromoError(null);
+		setPromoNotice(null);
 		setIsPromoBusy(true);
 
 		try {
@@ -561,11 +637,42 @@ function CheckoutPromoSection({ checkout, onCheckoutChange }: CheckoutPromoSecti
 			}
 
 			setCheckout(result.checkout);
+			setPromoNotice(noticeFor(result));
 			onCheckoutChange?.();
 		} finally {
 			setIsPromoBusy(false);
 		}
 	};
+
+	const codeForm = (
+		<form className="flex gap-2" onSubmit={handleApplyPromo}>
+			<div className="relative flex-1">
+				<Tag className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+				<Input
+					name={contactFieldAttributes.promoCode.name}
+					inputMode={contactFieldAttributes.promoCode.inputMode}
+					autoComplete={contactFieldAttributes.promoCode.autoComplete}
+					placeholder={tPromo("placeholder")}
+					value={promoCode}
+					onChange={(e) => {
+						setPromoCode(e.target.value);
+						setPromoError(null);
+					}}
+					aria-invalid={Boolean(promoError)}
+					className="h-10 bg-white pl-10 text-sm"
+					disabled={isPromoBusy}
+				/>
+			</div>
+			<Button
+				type="submit"
+				variant="outline-solid"
+				disabled={!promoCode.trim() || isPromoBusy}
+				className="h-10 bg-white px-4 text-sm"
+			>
+				{isPromoBusy ? tPromo("applying") : tPromo("apply")}
+			</Button>
+		</form>
+	);
 
 	return (
 		<section className="border-t border-border px-5 py-4">
@@ -590,35 +697,33 @@ function CheckoutPromoSection({ checkout, onCheckoutChange }: CheckoutPromoSecti
 						<X className="h-4 w-4" />
 					</Button>
 				</div>
-			) : (
-				<form className="flex gap-2" onSubmit={handleApplyPromo}>
-					<div className="relative flex-1">
-						<Tag className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-						<Input
-							name={contactFieldAttributes.promoCode.name}
-							inputMode={contactFieldAttributes.promoCode.inputMode}
-							autoComplete={contactFieldAttributes.promoCode.autoComplete}
-							placeholder={tPromo("placeholder")}
-							value={promoCode}
-							onChange={(e) => {
-								setPromoCode(e.target.value);
-								setPromoError(null);
-							}}
-							aria-invalid={Boolean(promoError)}
-							className="h-10 bg-white pl-10 text-sm"
-							disabled={isPromoBusy}
-						/>
-					</div>
-					<Button
-						type="submit"
-						variant="outline-solid"
-						disabled={!promoCode.trim() || isPromoBusy}
-						className="h-10 bg-white px-4 text-sm"
+			) : autoOffer ? (
+				<div className="space-y-3">
+					<div
+						className="flex items-center gap-3 rounded-lg border border-petal/60 bg-rose-mist p-3"
+						data-testid="auto-offer"
 					>
-						{isPromoBusy ? tPromo("applying") : tPromo("apply")}
-					</Button>
-				</form>
+						<Tag className="h-4 w-4 shrink-0 text-hibiscus" />
+						<div className="min-w-0 flex-1">
+							<p className="truncate text-sm font-medium text-foreground">
+								{tPromo("autoOffer", { name: appliedDiscountName ?? "" })}
+							</p>
+							<p className="truncate text-xs text-hibiscus">
+								{tPromo("autoOfferAuto")} · −{formatMoney(checkout.discount?.amount ?? 0)}
+							</p>
+						</div>
+					</div>
+					<p className="text-xs text-muted-foreground">{tPromo("autoOfferHint")}</p>
+					{codeForm}
+				</div>
+			) : (
+				codeForm
 			)}
+			{promoNotice ? (
+				<p className="mt-2 text-sm text-foreground" role="status" data-testid="promo-notice">
+					{promoNotice}
+				</p>
+			) : null}
 			{promoError ? (
 				<p className="mt-2 text-sm text-destructive" role="alert">
 					{promoError}

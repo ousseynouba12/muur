@@ -124,12 +124,28 @@ import {
 } from "@/lib/manual-settlement/email-snapshot";
 import { getLiveDeliverySettings } from "@/lib/custom/delivery-settings";
 import {
+	getLivePromotionSettings,
+	isFreeDeliveryCode,
+	syncAutoOffer,
+	type AutoOfferOutcome,
+} from "@/lib/custom/auto-offer-sync";
+import { DISCOUNT_NAME_METADATA_KEY, isAutoOfferCode } from "@/lib/promotions/auto-offers";
+import { reconcileNationalDelivery } from "@/lib/custom/national-delivery-sync";
+import {
+	checkoutEligibilityLines,
+	freeDeliveryStatus,
+	qualifies,
+} from "@/lib/merchant-settings/free-delivery";
+import {
 	DELIVERY_SNAPSHOT_KEYS,
 	areaOfMethod,
 	decideShippingMethod,
 	formatDeliveryDelayFr,
+	isInternationalArea,
 	isQuoteMethod,
 	managesAreas,
+	methodInfo,
+	nationalPolicyConfigured,
 	type DeliveryAddress,
 } from "@/lib/merchant-settings/delivery";
 import { checkCustomerPhone } from "@/checkout/lib/customer-phone";
@@ -156,7 +172,14 @@ async function loadCheckoutForCompletion(checkoutId: string) {
 				settlement,
 				totals: {
 					total: checkout.totalPrice?.gross,
-					subtotal: checkout.subtotalPrice?.gross,
+					// « Sous-total » before an order-level discount (Saleor's subtotal is already net of
+					// it), so the e-mail rows Sous-total − Réduction add up to the total.
+					subtotal: checkout.subtotalPrice?.gross
+						? {
+								...checkout.subtotalPrice.gross,
+								amount: checkout.subtotalPrice.gross.amount + (checkout.discount?.amount ?? 0),
+							}
+						: checkout.subtotalPrice?.gross,
 					shipping: checkout.shippingPrice?.gross,
 					discount: checkout.discount,
 				},
@@ -312,6 +335,30 @@ async function checkoutResult(payload: Parameters<typeof toCheckoutActionResult>
 	return toCheckoutActionResult(payload, await checkoutResultCopy());
 }
 
+/**
+ * « Offre sur le panier »: after a successful cart or delivery change, the automatic offer is
+ * re-evaluated, and the national free delivery reconciled (fee ↔ free twin of the chosen area);
+ * when either changed, the checkout is read again so the summary shows Saleor's totals.
+ */
+async function withAutoOffer(
+	checkoutId: string,
+	result: CheckoutActionResult,
+): Promise<CheckoutActionResult> {
+	if (!result.ok) return result;
+	let outcome: AutoOfferOutcome | null = null;
+	try {
+		outcome = await syncAutoOffer(checkoutId);
+	} catch {
+		outcome = null;
+	}
+	// « Livraison offerte partout au Sénégal »: the cart may have crossed the threshold.
+	const national = await reconcileNationalDelivery(checkoutId).catch(() => null);
+	const offerChanged = outcome?.status === "applied" || outcome?.status === "removed";
+	if (!offerChanged && national?.status !== "switched") return result;
+	const fresh = await fetchCheckoutOnServer(checkoutId);
+	return fresh.ok && fresh.checkout ? { ...result, checkout: fresh.checkout } : result;
+}
+
 async function checkoutResultCopy() {
 	const { server: t } = await getCheckoutServerTranslations();
 	return {
@@ -430,8 +477,25 @@ async function guardDeliveryBeforeCompletion(checkoutId: string): Promise<Delive
 		live.problems?.some((p) => p.__typename === "CheckoutProblemDeliveryMethodInvalid")
 	)
 		return { ok: false, error: t("deliveryUnavailable") };
-	if (!decideShippingMethod(settings, method.id, deliveryAddressOf(live.shippingAddress)).allowed)
+	const decision = decideShippingMethod(
+		settings,
+		method.id,
+		deliveryAddressOf(live.shippingAddress),
+		{ lines: checkoutEligibilityLines(live.lines) },
+		deliveries
+			.filter((delivery) => delivery.shippingMethod?.active !== false)
+			.map((delivery) => delivery.shippingMethod?.id)
+			.filter((id): id is string => Boolean(id)),
+	);
+	if (!decision.allowed) {
+		// The cart crossed the national threshold at the last moment: switch (fee ↔ free twin) and
+		// show the new total first; nothing is ordered.
+		if (decision.reason === "free-applies" || decision.reason === "not-eligible") {
+			await reconcileNationalDelivery(checkoutId).catch(() => null);
+			return { ok: false, error: t("deliveryPriceChanged") };
+		}
 		return { ok: false, error: t("deliveryAreaMismatch") };
+	}
 	if ((live.shippingPrice?.gross.amount ?? null) !== (checkout.shippingPrice?.gross.amount ?? null))
 		return { ok: false, error: t("deliveryPriceChanged") };
 	// Delivery request (fee to be confirmed): the order is created unpaid and stays editable so
@@ -441,11 +505,24 @@ async function guardDeliveryBeforeCompletion(checkoutId: string): Promise<Delive
 	if (quote && (live.giftCards?.length ?? 0) > 0) return { ok: false, error: t("giftCardNotForQuote") };
 	const offered = deliveries.find((delivery) => delivery.shippingMethod?.id === method.id)?.shippingMethod;
 	const area = areaOfMethod(settings, method.id);
+	// Wording only (e-mails, confirmation): the national free delivery as the customer saw it.
+	// Studio never trusts it: it recomputes eligibility from the order's own lines.
+	const nationalFree = nationalPolicyConfigured(settings) && methodInfo(settings, method.id)?.role === "free";
+	// An unlisted locality's request whose cart qualifies: offered, still confirmed by the shop.
+	const offeredRequest =
+		quote &&
+		area !== null &&
+		!isInternationalArea(area) &&
+		qualifies(freeDeliveryStatus(settings.freeDelivery, { lines: checkoutEligibilityLines(live.lines) }));
 	return {
 		ok: true,
 		quote,
 		snapshot: [
 			...(quote ? [{ key: DELIVERY_SNAPSHOT_KEYS.quote, value: "1" }] : []),
+			{
+				key: DELIVERY_SNAPSHOT_KEYS.offered,
+				value: nationalFree ? "national" : offeredRequest ? "national-request" : "",
+			},
 			{ key: DELIVERY_SNAPSHOT_KEYS.mode, value: "delivery" },
 			{ key: DELIVERY_SNAPSHOT_KEYS.area, value: method.name },
 			{ key: DELIVERY_SNAPSHOT_KEYS.areaId, value: area?.id ?? "" },
@@ -511,6 +588,12 @@ const userSetDefaultAddressDocument = toTypedDocument<
 
 /** Live checkout read for client sync — bypasses Next.js router/RSC cache. */
 export async function syncCheckoutFromServer(checkoutId: string): Promise<CheckoutFetchResult> {
+	// « Offre sur le panier »: an offer that started, ended or no longer fits is settled before the
+	// final step reads the total (a change then shows as the price-change notice, never silently).
+	await syncAutoOffer(checkoutId).catch(() => null);
+	// « Livraison offerte partout au Sénégal »: fee ↔ free twin follows the cart (a change then shows
+	// as the price-change notice).
+	await reconcileNationalDelivery(checkoutId).catch(() => null);
 	const fetched = await fetchCheckoutOnServer(checkoutId);
 	// « Livraison »: Saleor keeps a checkout's delivery options up to 24 h. Before the final step
 	// reads the total, recompute them so a fee changed or an area turned off shows now (the
@@ -587,7 +670,10 @@ export async function updateCheckoutShippingAddress(
 		return { ok: false, error: await requestFailed(result.error) };
 	}
 
-	return withPhoneMessage(await checkoutResult(result.data.checkoutShippingAddressUpdate));
+	return withAutoOffer(
+		checkoutId,
+		await withPhoneMessage(await checkoutResult(result.data.checkoutShippingAddressUpdate)),
+	);
 }
 
 export async function attachCustomerToCheckout(checkoutId: string): Promise<CheckoutActionResult> {
@@ -749,12 +835,16 @@ export async function calculateDeliveryOptions(checkoutId: string): Promise<Deli
 	// Unreadable settings: keep what Saleor returned; the check before ordering refuses anyway.
 	if (!settings) return { ok: true, deliveries: usable };
 	const address = deliveryAddressOf(live.checkout.shippingAddress);
+	const cart = { lines: checkoutEligibilityLines(live.checkout.lines) };
+	const offered = usable
+		.map((delivery) => delivery.shippingMethod?.id)
+		.filter((id): id is string => Boolean(id));
 	return {
 		ok: true,
 		deliveries: usable.filter(
 			(delivery) =>
 				delivery.shippingMethod &&
-				decideShippingMethod(settings, delivery.shippingMethod.id, address).allowed,
+				decideShippingMethod(settings, delivery.shippingMethod.id, address, cart, offered).allowed,
 		),
 	};
 }
@@ -781,6 +871,8 @@ export async function updateCheckoutDeliveryMethod(
 	// lets everything through when it cannot be reached) and undo a choice that does not fit.
 	const method = updated.checkout.delivery?.shippingMethod;
 	const settings = await getLiveDeliverySettings(updated.checkout.channel.slug);
+	// Area rule only here (Saleor has applied the national rule through the shipping filter); the
+	// fee ↔ free twin choice is reconciled just after (withAutoOffer) and checked before ordering.
 	if (
 		method &&
 		!decideShippingMethod(settings, method.id, deliveryAddressOf(updated.checkout.shippingAddress)).allowed
@@ -796,7 +888,20 @@ export async function updateCheckoutDeliveryMethod(
 		const { server: t } = await getCheckoutServerTranslations();
 		return { ok: false, error: t("giftCardNotForQuote") };
 	}
-	return updated;
+	// « Livraison offerte » never applies to a delivery request (the fee is set later): taken off.
+	const code = updated.checkout.voucherCode;
+	if (method && isQuoteMethod(settings, method.id) && code && !isAutoOfferCode(code)) {
+		const promotions = await getLivePromotionSettings(updated.checkout.channel.slug);
+		if (!promotions || isFreeDeliveryCode(promotions, code)) {
+			await mutate(checkoutRemovePromoCodeDocument, {
+				variables: { checkoutId, promoCode: code, languageCode: await checkoutGraphqlLanguageCode() },
+				maxRetries: 0,
+			});
+			const { server: t } = await getCheckoutServerTranslations();
+			return { ok: false, error: t("freeDeliveryNotForQuote") };
+		}
+	}
+	return withAutoOffer(checkoutId, updated);
 }
 
 /**
@@ -824,7 +929,7 @@ export async function selectCheckoutPickup(checkoutId: string): Promise<Checkout
 		},
 	});
 	if (!result.ok) return { ok: false, error: await requestFailed(result.error) };
-	return await checkoutResult(result.data.checkoutDeliveryMethodUpdate);
+	return withAutoOffer(checkoutId, await checkoutResult(result.data.checkoutDeliveryMethodUpdate));
 }
 
 /** Back to home delivery: Saleor refuses an address change while a pickup point is set. */
@@ -833,7 +938,7 @@ export async function clearCheckoutPickup(checkoutId: string): Promise<CheckoutA
 		variables: { checkoutId, languageCode: await checkoutGraphqlLanguageCode() },
 	});
 	if (!result.ok) return { ok: false, error: await requestFailed(result.error) };
-	return await checkoutResult(result.data.checkoutDeliveryMethodUpdate);
+	return withAutoOffer(checkoutId, await checkoutResult(result.data.checkoutDeliveryMethodUpdate));
 }
 
 export async function updateCheckoutBillingAddress(input: {
@@ -1039,15 +1144,58 @@ async function guardGiftCardsBeforeCompletion(
 	};
 }
 
+/**
+ * The discount as the customer saw it, for the order's pages and e-mails: an automatic offer's
+ * merchant name (never its code) or the code the customer typed. A « Livraison offerte » code on a
+ * delivery request is refused here too.
+ */
+async function discountNameForOrder(
+	checkoutId: string,
+	offer: AutoOfferOutcome,
+	quote: boolean,
+): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
+	const { server: t } = await getCheckoutServerTranslations();
+	const live = await fetchCheckoutOnServer(checkoutId);
+	if (!live.ok || !live.checkout) return { ok: false, error: t("serviceUnavailable") };
+	const code = live.checkout.voucherCode;
+	if (!code) return { ok: true, value: "" };
+	if (isAutoOfferCode(code))
+		return { ok: true, value: offer.offer?.name ?? live.checkout.discountName ?? "" };
+	if (quote) {
+		const promotions = await getLivePromotionSettings(live.checkout.channel.slug);
+		if (!promotions || isFreeDeliveryCode(promotions, code))
+			return { ok: false, error: t("freeDeliveryNotForQuote") };
+	}
+	return { ok: true, value: `Code ${code}` };
+}
+
 export async function runCheckoutComplete(checkoutId: string): Promise<CheckoutCompleteActionResult> {
+	// « Offre sur le panier »: everything is checked again right before ordering. Should the offer
+	// change at this last moment (it started, ended, or no longer fits), nothing is ordered: the
+	// customer sees the new total first.
+	const offer = await syncAutoOffer(checkoutId).catch(() => null);
+	if (!offer || offer.status === "unavailable") {
+		const { server: t } = await getCheckoutServerTranslations();
+		return { ok: false, error: t("serviceUnavailable") };
+	}
+	if (offer.status === "applied" || offer.status === "removed") {
+		const { server: t } = await getCheckoutServerTranslations();
+		return { ok: false, error: t("offerChanged") };
+	}
 	const giftCards = await guardGiftCardsBeforeCompletion(checkoutId);
 	if (!giftCards.ok) return { ok: false, error: giftCards.error };
 	const delivery = await guardDeliveryBeforeCompletion(checkoutId);
 	if (!delivery.ok) return { ok: false, error: delivery.error };
-	// The e-mail templates read these (« Carte cadeau » line, gift card order wording); Saleor
-	// builds the « Commande reçue » e-mail inside checkoutComplete, so they are written first.
+	const discountName = await discountNameForOrder(checkoutId, offer, delivery.quote);
+	if (!discountName.ok) return { ok: false, error: discountName.error };
+	// The e-mail templates read these (« Carte cadeau » line, gift card order wording, the discount
+	// as the customer saw it); Saleor builds the « Commande reçue » e-mail inside checkoutComplete,
+	// so they are written first.
 	const marked = await mutate(checkoutMetadataUpdateDocument, {
-		variables: { id: checkoutId, input: giftCards.markers },
+		variables: {
+			id: checkoutId,
+			input: [...giftCards.markers, { key: DISCOUNT_NAME_METADATA_KEY, value: discountName.value }],
+		},
 		maxRetries: 0,
 	});
 	if (!marked.ok || (marked.data.updateMetadata?.errors?.length ?? 0) > 0) {
@@ -1246,19 +1394,50 @@ export async function removeCheckoutLines(
 		return { ok: false, error: await requestFailed(result.error) };
 	}
 
-	return await checkoutResult(result.data.checkoutLinesDelete);
+	return withAutoOffer(checkoutId, await checkoutResult(result.data.checkoutLinesDelete));
 }
 
 export async function applyCheckoutPromoCode(
 	checkoutId: string,
 	promoCode: string,
 ): Promise<CheckoutActionResult> {
+	// An automatic offer's hidden code is never accepted from the customer.
+	if (isAutoOfferCode(promoCode)) {
+		const { server: t } = await getCheckoutServerTranslations();
+		return { ok: false, error: t("promoCodeInvalid") };
+	}
 	// A gift card is paid only by Wave or Orange Money: no code and no other gift card on it.
 	const current = await fetchCheckoutOnServer(checkoutId);
 	if (current.ok && current.checkout && cartComposition(current.checkout.lines).giftCards > 0) {
 		const { server: t } = await getCheckoutServerTranslations();
 		return { ok: false, error: t("giftCardNoPromo") };
 	}
+	// « Livraison offerte »: Saleor accepts it only once a delivery method is chosen — say so plainly
+	// rather than « not valid for this cart ».
+	const currentMethod = current.ok ? current.checkout?.delivery?.shippingMethod : null;
+	if (current.ok && current.checkout?.isShippingRequired && !currentMethod && !isPickup(current.checkout)) {
+		const promotions = await getLivePromotionSettings(current.checkout.channel.slug);
+		if (promotions && isFreeDeliveryCode(promotions, promoCode)) {
+			const { server: t } = await getCheckoutServerTranslations();
+			return { ok: false, error: t("freeDeliveryNeedsMethod") };
+		}
+	}
+	// « Livraison offerte » is refused on a delivery request (the fee is not known yet).
+	if (current.ok && current.checkout && currentMethod) {
+		const delivery = await getLiveDeliverySettings(current.checkout.channel.slug);
+		if (isQuoteMethod(delivery, currentMethod.id)) {
+			const promotions = await getLivePromotionSettings(current.checkout.channel.slug);
+			if (!promotions || isFreeDeliveryCode(promotions, promoCode)) {
+				const { server: t } = await getCheckoutServerTranslations();
+				return { ok: false, error: t("freeDeliveryNotForQuote") };
+			}
+		}
+	}
+	// The offer this code would replace (shown to the customer with the new discount and total).
+	const replacedOffer =
+		current.ok && current.checkout && isAutoOfferCode(current.checkout.voucherCode)
+			? (current.checkout.discountName ?? null)
+			: null;
 	const result = await mutate(checkoutAddPromoCodeDocument, {
 		variables: {
 			checkoutId,
@@ -1286,6 +1465,8 @@ export async function applyCheckoutPromoCode(
 			return { ok: false, error: t("giftCardNotForQuote") };
 		}
 	}
+	if (added.ok && replacedOffer && added.checkout.voucherCode && !isAutoOfferCode(added.checkout.voucherCode))
+		return { ...added, offerNotice: { kind: "replaced", name: replacedOffer } };
 	return added;
 }
 
@@ -1293,6 +1474,11 @@ export async function removeCheckoutPromoCode(
 	checkoutId: string,
 	promoCode: string,
 ): Promise<CheckoutActionResult> {
+	// Only customer codes are removable; an automatic offer follows the cart.
+	if (isAutoOfferCode(promoCode)) {
+		const { server: t } = await getCheckoutServerTranslations();
+		return { ok: false, error: t("promoCodeInvalid") };
+	}
 	const result = await mutate(checkoutRemovePromoCodeDocument, {
 		variables: {
 			checkoutId,
@@ -1305,7 +1491,14 @@ export async function removeCheckoutPromoCode(
 		return { ok: false, error: await requestFailed(result.error) };
 	}
 
-	return await checkoutResult(result.data.checkoutRemovePromoCode);
+	const removed = await checkoutResult(result.data.checkoutRemovePromoCode);
+	if (!removed.ok) return removed;
+	// The customer's code is gone: the best automatic offer applies again, and the customer is told.
+	const outcome = await syncAutoOffer(checkoutId).catch(() => null);
+	if (outcome?.status !== "applied" || !outcome.offer) return removed;
+	const fresh = await fetchCheckoutOnServer(checkoutId);
+	if (!fresh.ok || !fresh.checkout) return removed;
+	return { ok: true, checkout: fresh.checkout, offerNotice: { kind: "restored", name: outcome.offer.name } };
 }
 
 /** Takes a gift card off the checkout by its id: the customer only ever sees its last 4 characters. */

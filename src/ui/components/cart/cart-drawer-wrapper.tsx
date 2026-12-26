@@ -3,6 +3,7 @@ import { io } from "next/cache";
 import { deleteCartLine, updateCartLineQuantity } from "@/app/actions";
 import type { CartContent, StorefrontPolicies } from "@/lib/content";
 import * as Checkout from "@/lib/checkout";
+import { cartFreeDeliveryStatus } from "@/lib/custom/free-delivery-status";
 import { CartDrawer } from "./cart-drawer";
 
 interface CartDrawerWrapperProps {
@@ -18,6 +19,7 @@ export async function CartDrawerWrapper({ channel, localeSlug, cart, policies }:
 
 	const checkoutId = await Checkout.getIdFromCookies(channel);
 	const checkout = checkoutId ? await Checkout.find(checkoutId, localeSlug) : null;
+	const freeDelivery = await cartFreeDeliveryStatus(channel, checkout?.lines ?? []);
 
 	return (
 		<CartDrawer
@@ -27,6 +29,7 @@ export async function CartDrawerWrapper({ channel, localeSlug, cart, policies }:
 			localeSlug={localeSlug}
 			cart={cart}
 			policies={policies}
+			freeDelivery={freeDelivery}
 			deleteCartLine={deleteCartLine}
 			updateCartLineQuantity={updateCartLineQuantity}
 		/>

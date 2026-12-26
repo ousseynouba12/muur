@@ -18,6 +18,8 @@ const checkoutQueryDocument = toTypedDocument<CheckoutQuery, CheckoutQueryVariab
  *
  * The checkout ID is the credential — no customer session or app token.
  */
+import { maskAutoOfferCode } from "@/lib/promotions/auto-offers";
+
 export async function fetchCheckoutOnServer(
 	checkoutId: string,
 	localeSlug?: LocaleSlug,
@@ -38,5 +40,7 @@ export async function fetchCheckoutOnServer(
 		return { ok: false };
 	}
 
-	return { ok: true, checkout: result.data.checkout ?? null };
+	// « Offre sur le panier »: the hidden code never reaches the browser.
+	const checkout = result.data.checkout ?? null;
+	return { ok: true, checkout: checkout ? maskAutoOfferCode(checkout) : null };
 }

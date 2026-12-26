@@ -6,6 +6,7 @@ import { getStorefrontContent } from "@/lib/content/server";
 import { addVariantToCart } from "@/app/actions";
 import { GIFT_CARD_KIND } from "@/lib/gift-cards/rules";
 import { getTranslations } from "next-intl/server";
+import { advertisedFreeDelivery } from "@/lib/custom/free-delivery-status";
 import { resolvePdpVariants } from "@/lib/catalog/get-product-data";
 import { pickTranslatedSlug } from "@/lib/saleor-translations";
 
@@ -42,8 +43,10 @@ export async function VariantSectionDynamic({
 	const { variant: variantParam, sku: skuParam } = await searchParams;
 	const intlLocale = resolveLocaleFromSlug(localeSlug).bcp47;
 
-	const [t, content, currency, variantResult] = await Promise.all([
+	const [t, tFree, national, content, currency, variantResult] = await Promise.all([
 		getTranslations({ locale: localeSlug, namespace: "pdp" }),
+		getTranslations({ locale: localeSlug, namespace: "cart.freeDelivery" }),
+		advertisedFreeDelivery(channel),
 		getStorefrontContent(channel, localeSlug),
 		resolveChannelCurrency(channel),
 		resolvePdpVariants(product, channel, localeSlug, {
@@ -92,30 +95,47 @@ export async function VariantSectionDynamic({
 				intlLocale,
 			) || "";
 
-	const currentPrice = selectedVariant?.pricing?.price?.gross?.amount;
-	const undiscountedPrice = selectedVariant?.pricing?.priceUndiscounted?.gross?.amount;
+	// Before a size is chosen, the « from » price of the range is compared with its undiscounted
+	// counterpart, so a catalogue promotion shows struck through on the product page too.
+	const rangeStart = product.pricing?.priceRange?.start?.gross;
+	const rangeStartUndiscounted = product.pricing?.priceRangeUndiscounted?.start?.gross;
+	const currentPrice = selectedVariant ? selectedVariant.pricing?.price?.gross?.amount : rangeStart?.amount;
+	const undiscountedMoney = selectedVariant
+		? selectedVariant.pricing?.priceUndiscounted?.gross
+		: rangeStartUndiscounted;
+	const undiscountedPrice = undiscountedMoney?.amount;
 	const { isOnSale, discountPercent } = getDiscountInfo(currentPrice, undiscountedPrice);
 
 	const compareAtPrice =
-		isOnSale && selectedVariant?.pricing?.priceUndiscounted?.gross
-			? formatMoney(
-					selectedVariant.pricing.priceUndiscounted.gross.amount,
-					selectedVariant.pricing.priceUndiscounted.gross.currency,
-					intlLocale,
-				)
+		isOnSale && undiscountedMoney
+			? formatMoney(undiscountedMoney.amount, undiscountedMoney.currency, intlLocale)
 			: null;
 
 	const freeShippingThreshold = content.policies.shipping.freeShippingThreshold;
 	// A gift card is digital: no delivery wording on its buy box.
 	const isGiftCard = product.productType?.kind === GIFT_CARD_KIND;
-	const freeShippingTrustLabel =
-		freeShippingThreshold != null && !isGiftCard
-			? `${content.surfaces.cart.trust.freeShippingPrefix} ${formatMoney(
-					freeShippingThreshold,
-					currency,
-					intlLocale,
-				)}`
-			: null;
+	// « Livraison offerte partout au Sénégal », once configured, is the only source.
+	const freeShippingTrustLabel = isGiftCard
+		? null
+		: national.configured
+			? national.threshold !== null
+				? tFree("from", {
+						// The product's own price currency (the channel list needs a token the storefront
+						// does not have, so `currency` may be a fallback).
+						amount: formatMoney(
+							national.threshold,
+							selectedVariant?.pricing?.price?.gross.currency ?? rangeStart?.currency ?? currency,
+							intlLocale,
+						),
+					})
+				: null
+			: freeShippingThreshold != null
+				? `${content.surfaces.cart.trust.freeShippingPrefix} ${formatMoney(
+						freeShippingThreshold,
+						currency,
+						intlLocale,
+					)}`
+				: null;
 	const secureCheckoutLabel = content.surfaces.checkout.trust.secureCheckout;
 
 	async function addToCart() {

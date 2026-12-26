@@ -20,6 +20,8 @@ export type CheckoutSummaryLabels = {
 	delivery: string;
 	digital: string;
 	free: string;
+	/** A delivery at 0 (national free delivery or a « Livraison offerte » code): « Offerte ». */
+	offered?: string;
 	/** « Retrait » row label and the shop's pickup point name. */
 	pickup?: string;
 	pickupName?: string;
@@ -125,7 +127,7 @@ export function buildPaymentSummaryRows(
 			{ label: labels.shipTo, value: formatAddressLine(checkout.shippingAddress), onChangeStep: 1 },
 			{
 				label: labels.method,
-				value: formatShippingMethod(checkout, labels.free, {
+				value: formatShippingMethod(checkout, labels.offered ?? labels.free, {
 					methods: labels.quoteMethods ?? [],
 					label: labels.quotePrice ?? "",
 				}),
@@ -156,5 +158,6 @@ export function useCheckoutSummaryLabels(): CheckoutSummaryLabels {
 		delivery: t("delivery"),
 		digital: t("digital"),
 		free: tCommon("free"),
+		offered: tDelivery("offered"),
 	};
 }

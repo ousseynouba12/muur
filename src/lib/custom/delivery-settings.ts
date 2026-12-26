@@ -13,6 +13,7 @@ import {
 	type CheckoutDeliveryView,
 	type DeliverySettings,
 } from "@/lib/merchant-settings/delivery";
+import { activeThreshold } from "@/lib/merchant-settings/free-delivery";
 
 async function fetchCachedDeliverySettings(channel: string): Promise<DeliverySettings | null> {
 	"use cache";
@@ -23,6 +24,11 @@ async function fetchCachedDeliverySettings(channel: string): Promise<DeliverySet
 	});
 	const raw = (data.channel?.metafields as Record<string, string> | null)?.[DELIVERY_SETTINGS_KEY];
 	return parseDeliverySettings(raw);
+}
+
+/** Cached settings for display (advertised national threshold). `null` = unreadable. */
+export async function getCachedDeliverySettings(channel: string): Promise<DeliverySettings | null> {
+	return fetchCachedDeliverySettings(channel);
 }
 
 /** Display only (address form, pickup card). A Saleor outage shows no list rather than a stale one. */
@@ -37,6 +43,7 @@ export async function getCheckoutDeliveryView(channel: string): Promise<Checkout
 				(area) => area.offered !== false && area.acceptOthers === true && !isInternationalArea(area),
 			),
 			quoteMethods: quoteMethodKeys(settings),
+			freeDeliveryThreshold: activeThreshold(settings.freeDelivery),
 			pickup: {
 				enabled: settings.pickup.enabled,
 				name: settings.pickup.name,

@@ -11,7 +11,8 @@
 			"continueShopping": "Continue Shopping",
 			"removeItem": "Remove {product}",
 			"decreaseQuantity": "Decrease quantity",
-			"increaseQuantity": "Increase quantity"
+			"increaseQuantity": "Increase quantity",
+			"shippingOfferedSenegal": "Free in Senegal"
 		},
 		"page": {
 			"title": "Shopping Cart",
@@ -19,7 +20,17 @@
 			"variant": "Variant: {name}",
 			"yourTotal": "Your Total",
 			"shippingNote": "Shipping will be calculated in the next step",
-			"checkout": "Checkout"
+			"checkout": "Checkout",
+			"remove": "Remove",
+			"removing": "Removing…",
+			"removeHint": "this item from the cart",
+			"shippingOfferedSenegal": "Free delivery in Senegal"
+		},
+		"freeDelivery": {
+			"below": "Only {amount} more for free delivery anywhere in Senegal!",
+			"reached": "Delivery is on us, anywhere in Senegal.",
+			"from": "Free delivery anywhere in Senegal from {amount}",
+			"progressLabel": "Progress towards free delivery"
 		}
 	},
 	"productsListing": {
@@ -595,12 +606,20 @@
 			"giftCardCode": "Gift card •••• {code}",
 			"giftCardBalance": "Available balance: {amount}",
 			"giftCardRemove": "Remove gift card •••• {code}",
-			"giftCardRemoveFailed": "The gift card could not be removed. Please try again."
+			"giftCardRemoveFailed": "The gift card could not be removed. Please try again.",
+			"shippingOffered": "Free",
+			"finalAmountOffered": "Free delivery: this amount will be due once delivery is confirmed."
 		},
 		"promo": {
 			"placeholder": "Promo code or gift card",
 			"apply": "Apply",
 			"applying": "Applying…",
+			"autoOffer": "Offer: {name}",
+			"autoOfferAuto": "Applied automatically",
+			"autoOfferHint": "Have a promo code? It will replace this offer: only one such discount applies.",
+			"replacedOffer": "Your code replaces the “{name}” offer. New discount: {discount} · total: {total}.",
+			"restoredOffer": "The “{name}” offer applies again: {discount} · total: {total}.",
+			"codeLabel": "Code {code}",
 			"removeAriaLabel": "Remove discount code"
 		},
 		"shipping": {
@@ -713,7 +732,12 @@
 			"giftCardPendingBody": "As soon as your payment is confirmed, the card and its code are sent to {email}.",
 			"giftCardPendingBodyNoEmail": "As soon as your payment is confirmed, the card and its code are sent to you by email.",
 			"giftCardSentTitle": "Your gift card has been sent",
-			"giftCardSentBody": "Find its code in the email « Votre carte cadeau MURIDEEN ». Remember to check your spam folder."
+			"giftCardSentBody": "Find its code in the email « Votre carte cadeau MURIDEEN ». Remember to check your spam folder.",
+			"quoteOfferedRegistered": "Your request is registered. Delivery is free: we will confirm it is possible at your address.",
+			"quoteOfferedTitle": "Free delivery, to be confirmed",
+			"quoteOfferedBody": "Your order qualifies for free delivery anywhere in Senegal. We are checking that we deliver to your locality and will get back to you on WhatsApp.",
+			"quoteOfferedFee": "free delivery, to be confirmed",
+			"shippingOffered": "Free"
 		},
 		"orderFind": {
 			"title": "Find your order",
@@ -759,6 +783,9 @@
 			"pickupUnavailable": "Pickup is not available for this order (pickup closed or items not available at the pickup point). Choose delivery.",
 			"phoneRequired": "Enter your phone number: we use it to arrange delivery or pickup.",
 			"phoneInvalid": "This phone number is not valid. Outside Senegal, start with the country code (for example +33).",
+			"freeDeliveryNeedsMethod": "This code offers free delivery: choose your delivery method first, then enter it at the confirmation step.",
+			"freeDeliveryNotForQuote": "This code offers free delivery: it does not apply to a delivery on request, whose fee is still to be confirmed.",
+			"offerChanged": "The cart offer has just changed. Check the new total, then confirm your order.",
 			"giftCardNotForQuote": "Gift cards cannot be used for a delivery on request: the delivery fee must be confirmed first.",
 			"serviceUnavailable": "The service is temporarily unavailable. Please try again in a moment.",
 			"fieldRequired": "This field is required.",
@@ -857,7 +884,12 @@
 			"quoteSubmit": "Send my request",
 			"otherLocalityLabel": "Your neighbourhood or town",
 			"otherLocalityNote": "Delivery on request: we will tell you whether we deliver there and at what fee.",
-			"otherLocalityRequired": "Enter your neighbourhood or town."
+			"otherLocalityRequired": "Enter your neighbourhood or town.",
+			"offered": "Free",
+			"quoteOfferedExplain": "Free delivery anywhere in Senegal. We will confirm on WhatsApp that we deliver to your locality, before any payment.",
+			"quoteOfferedTitle": "Free delivery, to be confirmed",
+			"quoteOfferedBody": "Your order qualifies for free delivery anywhere in Senegal. We are checking that we deliver to your locality and will get back to you on WhatsApp.",
+			"quoteOfferedNoPayment": "No payment is requested now: payment instructions will be sent once delivery is confirmed."
 		},
 		"giftCard": {
 			"noticeTitle": "Your gift card arrives by email",
