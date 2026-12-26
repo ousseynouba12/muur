@@ -6,7 +6,8 @@ import { ProductImageFallback } from "@/ui/components/shared/product-image-fallb
 import { formatProductPrice } from "./format-product-price";
 import { formatPrice } from "./utils";
 import { PLP_IMAGE_SIZES } from "@/lib/images";
-import { SaleorImage } from "@/ui/atoms/saleor-image";
+import { ProductCardImage } from "@/ui/components/shared/product-card-image";
+import { GiftCardThumbnail } from "@/ui/components/shared/gift-card-thumbnail";
 import type { ProductCardData } from "./product-card-data";
 import { ProductCardLink } from "./product-card-link";
 
@@ -28,8 +29,10 @@ export function ProductCardBase({
 		<article className="group flex h-full flex-col rounded-card bg-card p-1.5 sm:p-2">
 			<div className="relative aspect-[3/4] overflow-hidden rounded-image bg-secondary">
 				<ProductCardLink href={product.href} className="absolute inset-0 z-0 block" aria-label={product.name}>
-					{product.image ? (
-						<SaleorImage
+					{product.isGiftCard ? (
+						<GiftCardThumbnail className="transition-transform duration-slow ease-standard motion-reduce:transition-none md:group-hover:scale-[1.03]" />
+					) : product.image ? (
+						<ProductCardImage
 							src={product.image}
 							srcSet={product.imageSrcSet}
 							alt={product.imageAlt || product.name}
@@ -39,22 +42,12 @@ export function ProductCardBase({
 								product.hoverImage ? "md:group-hover:opacity-0" : "md:group-hover:scale-[1.03]",
 							)}
 							priority={priority}
+							// Pre-sized Saleor rung (cardMedia 1024 WebP), desktop hover only, lazy.
+							hoverSrc={product.hoverImage}
+							hoverClassName="absolute inset-0 hidden h-full w-full object-cover opacity-0 transition-opacity duration-slow ease-standard motion-reduce:transition-none md:block md:group-hover:opacity-100"
 						/>
 					) : (
 						<ProductImageFallback />
-					)}
-
-					{product.image && product.hoverImage && (
-						// Pre-sized Saleor rung (cardMedia 1024 WebP) — served from the Saleor CDN
-						// directly, like the primary image; desktop hover only, lazy.
-						// eslint-disable-next-line @next/next/no-img-element
-						<img
-							src={product.hoverImage}
-							alt=""
-							loading="lazy"
-							decoding="async"
-							className="absolute inset-0 hidden h-full w-full object-cover opacity-0 transition-opacity duration-slow ease-standard motion-reduce:transition-none md:block md:group-hover:opacity-100"
-						/>
 					)}
 				</ProductCardLink>
 

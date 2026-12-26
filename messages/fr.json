@@ -24,7 +24,8 @@
 			"remove": "Supprimer",
 			"removing": "Suppression…",
 			"removeHint": "cet article du panier",
-			"shippingOfferedSenegal": "Livraison offerte au Sénégal"
+			"shippingOfferedSenegal": "Livraison offerte au Sénégal",
+			"giftCardByEmail": "Carte cadeau envoyée par e-mail"
 		},
 		"freeDelivery": {
 			"below": "Plus que {amount} pour profiter de la livraison offerte partout au Sénégal !",

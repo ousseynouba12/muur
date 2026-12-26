@@ -35,7 +35,7 @@ function card(index: number, color: "blue" | "red", size: "m" | "l", price: numb
 			slug,
 			price,
 			currency: "USD",
-			image: "/placeholder.svg",
+			image: null,
 			href: `/products/${slug}`,
 			colors: [{ name: color, slug: color, hex: color === "blue" ? "#1d4ed8" : "#b91c1c" }],
 			sizes: [{ name: size.toUpperCase(), slug: size }],

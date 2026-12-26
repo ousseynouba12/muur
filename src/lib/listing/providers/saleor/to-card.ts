@@ -98,7 +98,9 @@ export function toProductCardData(
 		compareAtPrice: isSale ? undiscountedStartAmount : null,
 		discountPercent,
 		currency: startPrice?.currency ?? localeConfig.fallbackCurrency,
-		image: product.thumbnail?.url ?? "/placeholder.svg",
+		// No media → null: the card shows its Bissap fallback (Paper's "/placeholder.svg" is not shipped).
+		image: product.thumbnail?.url ?? null,
+		isGiftCard: product.productType?.kind === "GIFT_CARD",
 		imageSrcSet: buildSaleorSrcSet([
 			{ width: 256, url: product.thumbnail256?.url },
 			{ width: 512, url: product.thumbnail512?.url },

@@ -26,6 +26,10 @@ query CheckoutFind($id: ID!, $languageCode: LanguageCodeEnum!) {
 					id
 					name
 					slug
+					# MURIDEEN gift card: the cart shows the branded gift card thumbnail.
+					productType {
+						kind
+					}
 					translation(languageCode: $languageCode) {
 						name
 					}

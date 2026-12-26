@@ -60,7 +60,10 @@ export interface ProductCardView {
 	currency: string;
 	/** BCP 47 locale for price formatting (from the route locale at build/render time). */
 	localeBcp47?: string;
-	image: string;
+	/** Product photograph; null when the product has no media (the card shows its fallback). */
+	image: string | null;
+	/** MURIDEEN gift card (digital): shown with the branded gift card thumbnail. */
+	isGiftCard?: boolean;
 	/** Saleor rung `srcset`; absent means the card falls back to `next/image`. */
 	imageSrcSet?: string;
 	imageAlt?: string;

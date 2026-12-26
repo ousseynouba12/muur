@@ -26,6 +26,8 @@ import { FreeDeliveryProgress } from "./free-delivery-progress";
 interface CartLine {
 	id: string;
 	quantity: number;
+	/** False for digital gift cards (no delivery). */
+	requiresShipping?: boolean;
 	totalPrice: {
 		gross: {
 			amount: number;
@@ -39,6 +41,7 @@ interface CartLine {
 			id: string;
 			name: string;
 			slug: string;
+			productType?: { kind?: string | null } | null;
 			thumbnail?: {
 				url: string;
 				alt?: string | null;
@@ -275,6 +278,7 @@ export function CartDrawer({
 												className="group relative h-28 w-[5.25rem] shrink-0 overflow-hidden rounded-image bg-secondary"
 											>
 												<ProductThumbnail
+													giftCard={line.variant.product.productType?.kind === "GIFT_CARD"}
 													src={line.variant.product.thumbnail?.url}
 													alt={line.variant.product.thumbnail?.alt ?? line.variant.product.name}
 													fill
@@ -402,16 +406,19 @@ export function CartDrawer({
 								<span className="text-muted-foreground">{t("subtotal")}</span>
 								<span>{formatMoney(subtotal, currency, intlLocale)}</span>
 							</div>
-							<div className="flex items-center justify-between text-sm">
-								<span className="text-muted-foreground">{t("shipping")}</span>
-								<span>
-									{qualifiesForFreeShipping
-										? national
-											? t("shippingOfferedSenegal")
-											: t("shippingFree")
-										: t("shippingCalculated")}
-								</span>
-							</div>
+							{/* Gift cards only (digital): no delivery row. */}
+							{lines.some((line) => line.requiresShipping !== false) ? (
+								<div className="flex items-center justify-between text-sm">
+									<span className="text-muted-foreground">{t("shipping")}</span>
+									<span>
+										{qualifiesForFreeShipping
+											? national
+												? t("shippingOfferedSenegal")
+												: t("shippingFree")
+											: t("shippingCalculated")}
+									</span>
+								</div>
+							) : null}
 							<div className="flex items-center justify-between border-t border-border pt-3 text-base font-semibold">
 								<span>{t("total")}</span>
 								<span>{formatMoney(subtotal, currency, intlLocale)}</span>

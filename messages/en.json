@@ -24,7 +24,8 @@
 			"remove": "Remove",
 			"removing": "Removing…",
 			"removeHint": "this item from the cart",
-			"shippingOfferedSenegal": "Free delivery in Senegal"
+			"shippingOfferedSenegal": "Free delivery in Senegal",
+			"giftCardByEmail": "Gift card sent by e-mail"
 		},
 		"freeDelivery": {
 			"below": "Only {amount} more for free delivery anywhere in Senegal!",

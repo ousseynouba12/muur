@@ -9,6 +9,8 @@ import type { ListingPayload } from "@/lib/catalog/listing-query";
 import { buildStorefrontPath } from "@/lib/storefront-path";
 import { cn } from "@/lib/utils";
 import { ProductImageFallback } from "@/ui/components/shared/product-image-fallback";
+import { ProductCardImage } from "@/ui/components/shared/product-card-image";
+import { GiftCardThumbnail } from "@/ui/components/shared/gift-card-thumbnail";
 import { LinkWithChannel } from "@/ui/atoms/link-with-channel";
 import { BrandLoader } from "@/ui/components/brand/brand-loader";
 import { formatProductPrice } from "@/ui/components/plp/format-product-price";
@@ -164,15 +166,15 @@ export function SearchOverlay({ className }: { className?: string }) {
 												className="group block rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 											>
 												<div className="relative aspect-[3/4] overflow-hidden rounded-image bg-secondary">
-													{product.image ? (
-														// eslint-disable-next-line @next/next/no-img-element -- Saleor CDN thumbnail rung
-														<img
+													{product.isGiftCard ? (
+														<GiftCardThumbnail />
+													) : product.image ? (
+														<ProductCardImage
 															src={product.image}
 															srcSet={product.imageSrcSet}
 															sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 16vw"
 															alt={product.imageAlt || product.name}
-															loading="lazy"
-															className="absolute inset-0 h-full w-full object-cover"
+															className="object-cover"
 														/>
 													) : (
 														<ProductImageFallback />

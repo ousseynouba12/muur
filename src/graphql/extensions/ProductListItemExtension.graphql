@@ -3,6 +3,10 @@ fragment ProductListItemExtension on Product {
 	__typename
 	# MURIDEEN: second photograph for the desktop hover transition on product cards.
 	# Saleor returns media in merchant order; the card uses index 1 when it is an image.
+	# MURIDEEN gift card (digital): the card shows the branded gift card thumbnail.
+	productType {
+		kind
+	}
 	cardMedia: media {
 		type
 		url(size: 1024, format: WEBP)

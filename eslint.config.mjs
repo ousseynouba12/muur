@@ -52,6 +52,8 @@ const NEXT_IMAGE_ALLOWED_FILES = [
 	"src/ui/components/order-list-item.tsx",
 	"src/ui/components/plp/category-hero.tsx",
 	"src/ui/components/plp/product-card-base.tsx",
+	// Card photograph with a load-failure fallback: same pipeline as saleor-image (CDN srcset first).
+	"src/ui/components/shared/product-card-image.tsx",
 	"src/ui/components/nav/components/user-menu/components/user-avatar.tsx",
 	"src/ui/components/account/account-nav.tsx",
 	"src/ui/components/account/order-row.tsx",

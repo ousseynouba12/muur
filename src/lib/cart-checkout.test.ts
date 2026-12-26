@@ -22,6 +22,7 @@ describe("withTranslatedCartCheckout", () => {
 							id: "prod-1",
 							name: "Hoodie",
 							slug: "hoodie",
+							productType: { kind: "NORMAL" as never },
 							translation: { name: "Bluza" },
 							thumbnail: null,
 							category: {

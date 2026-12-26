@@ -112,7 +112,7 @@
 		},
 		{
 			"path": "src/lib/listing/providers/saleor/to-card.ts",
-			"reason": "MURIDEEN product cards: hover image = second merchant-ordered photo (ProductListItemExtension.cardMedia)."
+			"reason": "MURIDEEN product cards: hover image = second merchant-ordered photo (ProductListItemExtension.cardMedia). No media → image null (Paper's \"/placeholder.svg\" is not shipped, so the card showed a broken image); gift card flag from productType.kind."
 		},
 		{
 			"path": "src/lib/listing/providers/saleor/constraints.ts",
@@ -125,6 +125,10 @@
 		{
 			"path": "src/app/api/revalidate/route.ts",
 			"reason": "Category grids after a product event: the route parses product.category.ancestors from the (enriched) webhook payload and passes the saleor-event header to listingTagsForDelivery, so parent categories (whose grids list subcategory products) and the previous category of a moved product are refreshed. Port upstream if fixed there."
+		},
+		{
+			"path": "src/lib/storefront/contract/listing.ts",
+			"reason": "Product card contract: `image` may be null (product without media → the card's Bissap fallback instead of a broken \"/placeholder.svg\"), and `isGiftCard` (MURIDEEN branded gift card thumbnail)."
 		}
 	]
 }

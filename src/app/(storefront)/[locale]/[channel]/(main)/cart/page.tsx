@@ -75,6 +75,8 @@ async function CartContent({
 	// « Livraison offerte partout au Sénégal »: the checkout's own calculation, on the server.
 	const freeDelivery = await cartFreeDeliveryStatus(params.channel, checkout.lines);
 	const currency = checkout.totalPrice.gross.currency;
+	// Gift cards only (digital): nothing to deliver.
+	const digitalOnly = checkout.lines.every((line) => !line.requiresShipping);
 
 	return (
 		<>
@@ -91,6 +93,7 @@ async function CartContent({
 							<li key={item.id} className="flex py-4">
 								<div className="relative aspect-[3/4] w-24 shrink-0 overflow-hidden rounded-image bg-secondary sm:w-28">
 									<ProductThumbnail
+										giftCard={item.variant?.product?.productType?.kind === "GIFT_CARD"}
 										src={item.variant?.product?.thumbnail?.url}
 										alt={item.variant?.product?.thumbnail?.alt ?? item.variant?.product?.name ?? ""}
 										width={200}
@@ -150,7 +153,11 @@ async function CartContent({
 							<div>
 								<p className="font-semibold text-foreground">{t("yourTotal")}</p>
 								<p className="mt-1 text-sm text-muted-foreground" data-testid="cart-shipping-note">
-									{freeDelivery.status?.kind === "reached" ? t("shippingOfferedSenegal") : t("shippingNote")}
+									{digitalOnly
+										? t("giftCardByEmail")
+										: freeDelivery.status?.kind === "reached"
+											? t("shippingOfferedSenegal")
+											: t("shippingNote")}
 								</p>
 							</div>
 							<div className="font-medium text-foreground">
