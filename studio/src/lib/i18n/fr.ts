@@ -58,6 +58,7 @@ export const capabilityLabels = {
 	"giftcards.resendOther": "Envoyer une carte cadeau à une autre adresse",
 	"giftcards.toggle": "Désactiver ou réactiver une carte cadeau",
 	"giftcards.resolve": "Vérifier un recrédit ou un remboursement de carte cadeau interrompu",
+	"promotions.manage": "Gérer les promotions, codes promo et offres sur le panier",
 	"giftcards.gap.settle": "Enregistrer le règlement d'un écart carte cadeau",
 	"giftcards.gap.writeoff": "Accepter la perte d'un écart carte cadeau",
 	"gallery.view": "Bibliothèque de composants (interne)",

@@ -37,6 +37,8 @@ query OrdersList(
 				# « Livraison à chiffrer » badge (display only; the order page decides from Saleor's fields).
 				quoteFlag: metafield(key: "murideen_delivery_quote")
 				quoteConfirmed: metafield(key: "murideen_delivery_quote_confirmed")
+				# Wording only: a request that qualified for the national free delivery (storefront marker).
+				offeredFlag: metafield(key: "murideen_delivery_offered")
 				# Pickup: « Prête au retrait » (Studio state; the handover is Saleor's fulfilment).
 				collectionPointName
 				pickupReady: metafield(key: "murideen_pickup_ready")

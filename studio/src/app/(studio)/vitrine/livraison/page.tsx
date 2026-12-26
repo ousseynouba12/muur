@@ -16,6 +16,8 @@ import { countryNameFr, formatDeliveryDelayFr } from "@/lib/merchant-settings/de
 import { recoverPricingListings } from "@studio/lib/delivery/operations";
 import { PricingRecoveryNotice } from "./pricing-recovery-notice";
 import { AreaControls } from "./area-controls";
+import { FreeDeliveryCard } from "./free-delivery-card";
+import { isDomesticArea, nationalIssues } from "@studio/lib/delivery/national";
 
 export const metadata: Metadata = { title: "Livraison" };
 
@@ -81,6 +83,23 @@ export default async function DeliveryPage() {
 				/>
 			</div>
 
+			{state.settings ? (
+				<FreeDeliveryCard
+					enabled={state.settings.freeDelivery?.enabled === true}
+					threshold={state.settings.freeDelivery?.threshold ?? null}
+					issues={state.settings.freeDelivery ? nationalIssues(state.areas) : []}
+					legacy={
+						state.settings.freeDelivery
+							? []
+							: state.areas
+									.filter((area) => isDomesticArea(area) && area.freeFrom !== null)
+									.map((area) => ({ name: area.name, freeFrom: area.freeFrom as number }))
+					}
+					rev={rev}
+					canEdit={canEdit}
+				/>
+			) : null}
+
 			{state.foreign.length > 0 && state.areas.length > 0 ? (
 				<div className="mb-6 flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/5 p-3 text-sm text-foreground">
 					<AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
@@ -137,8 +156,13 @@ export default async function DeliveryPage() {
 													: area.fee === 0
 														? "Livraison gratuite"
 														: formatMoney(area.fee, currency)}
-											{area.pricing === "fixed" && area.freeFrom !== null
+											{area.pricing === "fixed" && area.freeFrom !== null && !state.settings?.freeDelivery
 												? ` · offerte dès ${formatMoney(area.freeFrom, currency)}`
+												: ""}
+											{state.settings?.freeDelivery?.enabled &&
+											state.settings.freeDelivery.threshold !== null &&
+											isDomesticArea(area)
+												? ` · offerte dès ${formatMoney(state.settings.freeDelivery.threshold, currency)} (national)`
 												: ""}
 											{delay ? ` · ${delay}` : ""}
 										</p>

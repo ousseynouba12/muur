@@ -53,7 +53,12 @@ describe("« Zone de livraison à vérifier » hold", () => {
 			settings,
 			order({ shippingCity: "THIÈS", review: reviewValue("VXNlcjox", new Date("2026-12-24T10:00:00Z")) }),
 		);
-		expect(accepted).toEqual({ status: "accepted", by: "VXNlcjox", at: "2026-12-24T10:00:00.000Z" });
+		expect(accepted).toEqual({
+			status: "accepted",
+			by: "VXNlcjox",
+			at: "2026-12-24T10:00:00.000Z",
+			kind: "zone",
+		});
 		expect(
 			checkOrderDelivery(settings, order({ shippingCity: "THIÈS", review: '{"decision":"maybe"}' })).status,
 		).toBe("held");

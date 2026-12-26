@@ -236,6 +236,10 @@ export const QUOTE_BLOCK_MESSAGES: Record<Exclude<QuoteStatus, "none" | "confirm
 		"L'historique des frais de livraison de cette commande est illisible : contactez la personne qui gère la boutique.",
 };
 
+/** A qualifying request (« Livraison offerte partout au Sénégal »): no fee, a logistical check. */
+export const QUOTE_OFFERED_BLOCK_MESSAGE =
+	"Livraison offerte à confirmer : il n'y a pas de frais à calculer, mais confirmez d'abord avec la cliente que la livraison est possible à cette adresse, puis envoyez les instructions de règlement.";
+
 /** Is this Saleor shipping method (any id form) the pricing twin of an area? */
 export function twinKeyOf(settings: DeliverySettings, areaId: string): string | null {
 	const area = settings.areas.find((entry) => entry.id === areaId);

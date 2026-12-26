@@ -42,6 +42,8 @@ export type OrderRow = {
 	refundedInFull: boolean;
 	/** « Livraison à chiffrer » (storefront flag, display only): unconfirmed request without a confirmed fee. */
 	quotePending: boolean;
+	/** Wording only (storefront marker): the request qualified for the national free delivery. */
+	quoteOffered: boolean;
 	pickup: boolean;
 	pickupReady: boolean;
 	/** Gift card purchase: nothing to deliver (only MURIDEEN gift cards are digital). */
@@ -84,6 +86,7 @@ function toRow(node: ListNode, withMoney: boolean): OrderRow {
 		status: node.status,
 		chargeStatus: node.chargeStatus,
 		quotePending: node.status === "UNCONFIRMED" && node.quoteFlag === "1" && node.quoteConfirmed !== "1",
+		quoteOffered: node.offeredFlag === "national-request",
 		pickup: Boolean(node.collectionPointName),
 		pickupReady: node.pickupReady === "1",
 		giftCard: node.isShippingRequired === false,

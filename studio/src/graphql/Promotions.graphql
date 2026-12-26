@@ -1,0 +1,319 @@
+# MURIDEEN Studio « Promotions » (src/lib/promotions/): catalogue promotions (Saleor promotions of
+# type CATALOGUE), promotional codes and automatic cart offers (Saleor whole-order vouchers). Owner
+# only (MANAGE_DISCOUNTS). Every object Studio creates carries `murideen_channel` in its metadata;
+# Saleor's own demo promotions on other channels are never listed.
+
+fragment StudioPromotionRule on PromotionRule {
+	id
+	channels {
+		id
+		slug
+	}
+	rewardValue
+	rewardValueType
+	cataloguePredicate
+}
+
+fragment StudioCataloguePromotion on Promotion {
+	id
+	name
+	type
+	startDate
+	endDate
+	createdAt
+	updatedAt
+	metadata {
+		key
+		value
+	}
+	rules {
+		...StudioPromotionRule
+	}
+}
+
+fragment StudioVoucher on Voucher {
+	id
+	name
+	type
+	discountValueType
+	startDate
+	endDate
+	usageLimit
+	used
+	applyOncePerCustomer
+	applyOncePerOrder
+	singleUse
+	minCheckoutItemsQuantity
+	metadata {
+		key
+		value
+	}
+	privateMetadata {
+		key
+		value
+	}
+	channelListings {
+		channel {
+			id
+			slug
+		}
+		discountValue
+		minSpent {
+			amount
+		}
+	}
+	codes(first: 100) {
+		edges {
+			node {
+				id
+				code
+				used
+			}
+		}
+	}
+	categories(first: 100) {
+		edges {
+			node {
+				id
+				name
+			}
+		}
+	}
+	collections(first: 100) {
+		edges {
+			node {
+				id
+				name
+			}
+		}
+	}
+	products(first: 100) {
+		edges {
+			node {
+				id
+				name
+			}
+		}
+	}
+}
+
+query StudioCataloguePromotions($channel: String!) {
+	promotions(
+		first: 100
+		where: { type: { eq: CATALOGUE }, metadata: [{ key: "murideen_channel", value: $channel }] }
+		sortBy: { field: CREATED_AT, direction: DESC }
+	) {
+		edges {
+			node {
+				...StudioCataloguePromotion
+			}
+		}
+	}
+}
+
+query StudioVouchers($channel: String!) {
+	vouchers(first: 100, filter: { metadata: [{ key: "murideen_channel", value: $channel }] }) {
+		edges {
+			node {
+				...StudioVoucher
+			}
+		}
+	}
+}
+
+query StudioCataloguePromotion($id: ID!) {
+	promotion(id: $id) {
+		...StudioCataloguePromotion
+	}
+}
+
+query StudioVoucher($id: ID!, $channel: String!) {
+	voucher(id: $id, channel: $channel) {
+		...StudioVoucher
+	}
+}
+
+# Targets offered in the forms (gift cards are never offered: see GIFT_CARD exclusions in rules.ts).
+query StudioPromotionTargets {
+	categories(first: 100) {
+		edges {
+			node {
+				id
+				name
+				slug
+			}
+		}
+	}
+	collections(first: 100) {
+		edges {
+			node {
+				id
+				name
+				slug
+			}
+		}
+	}
+	products(first: 100, where: { giftCard: false }, sortBy: { field: NAME, direction: ASC }) {
+		edges {
+			node {
+				id
+				name
+				category {
+					id
+				}
+			}
+		}
+	}
+}
+
+mutation StudioPromotionCreate($input: PromotionCreateInput!) {
+	promotionCreate(input: $input) {
+		promotion {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioPromotionUpdate($id: ID!, $input: PromotionUpdateInput!) {
+	promotionUpdate(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioPromotionRuleUpdate($id: ID!, $input: PromotionRuleUpdateInput!) {
+	promotionRuleUpdate(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioPromotionDelete($id: ID!) {
+	promotionDelete(id: $id) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioVoucherCreate($input: VoucherInput!) {
+	voucherCreate(input: $input) {
+		voucher {
+			id
+		}
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioVoucherUpdate($id: ID!, $input: VoucherInput!) {
+	voucherUpdate(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioVoucherChannelListing($id: ID!, $input: VoucherChannelListingInput!) {
+	voucherChannelListingUpdate(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioVoucherDelete($id: ID!) {
+	voucherDelete(id: $id) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioDiscountMetadata($id: ID!, $input: [MetadataInput!]!) {
+	updateMetadata(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+mutation StudioDiscountPrivateMetadata($id: ID!, $input: [MetadataInput!]!) {
+	updatePrivateMetadata(id: $id, input: $input) {
+		errors {
+			field
+			code
+			message
+		}
+	}
+}
+
+# Non-secret descriptors the storefront reads (automatic offers, « Livraison offerte » hashes).
+query StudioChannelPromotionSettings($channel: String!) {
+	channel(slug: $channel) {
+		id
+		metafields(keys: ["murideen_auto_offers", "murideen_free_delivery_codes"])
+	}
+}
+
+mutation StudioVoucherCodesDelete($ids: [ID!]!) {
+	voucherCodeBulkDelete(ids: $ids) {
+		errors {
+			path
+			message
+		}
+	}
+}
+
+# Gift card guard of catalogue promotions: categories holding a gift card are never in a rule
+# (Saleor's promotion engine ignores giftCard / productType conditions; category ids are honoured).
+query StudioCategoryGuard {
+	giftCards: products(first: 100, where: { giftCard: true }) {
+		edges {
+			node {
+				category {
+					id
+				}
+			}
+		}
+	}
+	categories(first: 100) {
+		edges {
+			node {
+				id
+				name
+			}
+		}
+	}
+}
+
+# Orders placed with a promotion's codes (Saleor's own « used » counter only moves when a limit is set).
+query StudioVoucherOrders($channelId: ID!, $codes: [String!]!) {
+	orders(first: 1, where: { channelId: { eq: $channelId }, voucherCode: { oneOf: $codes } }) {
+		totalCount
+	}
+}

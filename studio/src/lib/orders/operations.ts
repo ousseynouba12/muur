@@ -229,8 +229,9 @@ export function acceptDeliveryArea(session: StaffSession, number: number): Promi
 	return onFreshOrder(session, number, false, async (loaded) => {
 		const settings = await readChannelDeliverySettings(session, loaded.order.channel.slug);
 		if (settings === undefined) return SALEOR_DOWN;
-		if (orderDeliveryCheck(settings, loaded).status !== "held")
-			return { ok: true, message: "Rien à vérifier : la zone de livraison de cette commande est valide." };
+		const check = orderDeliveryCheck(settings, loaded);
+		if (check.status !== "held")
+			return { ok: true, message: "Rien à vérifier : la livraison de cette commande est valide." };
 		const written = await session.saleor(StudioOrderPrivateMetadataUpdateDocument, {
 			variables: {
 				id: loaded.order.id,
@@ -238,10 +239,13 @@ export function acceptDeliveryArea(session: StaffSession, number: number): Promi
 			},
 		});
 		if (!written.ok || (written.data.updatePrivateMetadata?.errors.length ?? 0) > 0) return SALEOR_DOWN;
-		audit("orders.delivery.accepted", { userId: session.identity.id, orderNumber: number });
+		audit("orders.delivery.accepted", { userId: session.identity.id, orderNumber: number, kind: check.kind });
 		return {
 			ok: true,
-			message: `Zone de livraison acceptée pour la commande n° ${loaded.order.number}. Les frais de la commande ne changent pas.`,
+			message:
+				check.kind === "free"
+					? `Livraison offerte acceptée pour la commande n° ${loaded.order.number}. Les montants de la commande ne changent pas.`
+					: `Zone de livraison acceptée pour la commande n° ${loaded.order.number}. Les frais de la commande ne changent pas.`,
 		};
 	});
 }

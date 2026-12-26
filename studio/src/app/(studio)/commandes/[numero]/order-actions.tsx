@@ -644,19 +644,36 @@ export function ConfirmOrderButton({
 	);
 }
 
-export function AcceptDeliveryButton({ orderNumber, area }: { orderNumber: string; area: string }) {
+export function AcceptDeliveryButton({
+	orderNumber,
+	area,
+	kind = "zone",
+}: {
+	orderNumber: string;
+	area: string;
+	kind?: "zone" | "free";
+}) {
 	const feedback = useActionFeedback();
+	const label = kind === "free" ? "Accepter la livraison offerte" : "Accepter la zone";
 	return (
 		<ConfirmDialog
 			trigger={
 				<Button size="sm" variant="outline-solid">
 					<Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
-					Accepter la zone
+					{label}
 				</Button>
 			}
-			title={`Accepter la zone de livraison de la commande n° ${orderNumber} ?`}
-			description={`La commande reste avec « ${area} » et ses frais actuels : Studio ne modifie aucun montant. Ne l'acceptez qu'après avoir vérifié l'adresse avec la cliente (et réglé avec elle une éventuelle différence). Votre décision est enregistrée.`}
-			confirmLabel="Accepter la zone"
+			title={
+				kind === "free"
+					? `Accepter la livraison offerte de la commande n° ${orderNumber} ?`
+					: `Accepter la zone de livraison de la commande n° ${orderNumber} ?`
+			}
+			description={
+				kind === "free"
+					? `La commande reste livrée gratuitement avec « ${area} » : MURIDEEN prend la livraison à sa charge. Studio ne modifie aucun montant. Votre décision est enregistrée.`
+					: `La commande reste avec « ${area} » et ses frais actuels : Studio ne modifie aucun montant. Ne l'acceptez qu'après avoir vérifié l'adresse avec la cliente (et réglé avec elle une éventuelle différence). Votre décision est enregistrée.`
+			}
+			confirmLabel={label}
 			onConfirm={() => feedback(() => acceptDeliveryAreaAction(orderNumber))}
 		/>
 	);

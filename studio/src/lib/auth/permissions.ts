@@ -140,6 +140,13 @@ export const CAPABILITIES = {
 		role: "owner",
 		recentAuthSeconds: RECENT_AUTH_SECONDS,
 	},
+	// « Promotions »: Saleor's single discount permission also allows writing from the Dashboard,
+	// so only the owner holds it (no read-only access exists natively). Publishing the storefront's
+	// offer descriptors writes the channel's metadata (MANAGE_CHANNELS).
+	"promotions.manage": {
+		permissions: ["MANAGE_DISCOUNTS", "MANAGE_CHANNELS"],
+		role: "owner",
+	},
 	// Internal component gallery (off unless STUDIO_COMPONENT_GALLERY=true): owners only.
 	"gallery.view": { permissions: [], role: "owner" },
 } as const satisfies Record<string, Requirement>;

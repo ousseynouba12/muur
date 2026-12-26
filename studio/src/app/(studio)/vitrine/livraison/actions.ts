@@ -13,6 +13,7 @@ import {
 	type DeliveryResult,
 	canRecoverPricing,
 	recoverPricingListings,
+	saveFreeDelivery,
 } from "@studio/lib/delivery/operations";
 import { onceForRequest } from "@studio/lib/orders/lock";
 
@@ -94,6 +95,13 @@ export async function moveAreaAction(input: unknown): Promise<DeliveryResult> {
 	const direction = field(input, "direction");
 	if (typeof id !== "string" || (direction !== "up" && direction !== "down")) return FAILED;
 	return run("livraison.manage", input, (session) => moveArea(session, id, direction, revOf(input)));
+}
+
+/** « Livraison offerte partout au Sénégal » (on, amount, off). */
+export async function saveFreeDeliveryAction(input: unknown): Promise<DeliveryResult> {
+	return run("livraison.manage", input, (session) =>
+		saveFreeDelivery(session, field(input, "value"), revOf(input)),
+	);
 }
 
 export async function savePickupAction(input: unknown): Promise<DeliveryResult> {

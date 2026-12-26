@@ -15,7 +15,11 @@ import { onceForRequest, withLock, withOrderLock } from "@studio/lib/orders/lock
 import { readOrder } from "@studio/lib/services/order";
 import type { MerchantSettlementSettings } from "@/lib/merchant-settings/settlement";
 import { DELIVERY_LIMITS, DELIVERY_SNAPSHOT_KEYS, shippingMethodKey } from "@/lib/merchant-settings/delivery";
-import { buildSettlementEmailSnapshot } from "@/lib/manual-settlement/email-snapshot";
+import {
+	SETTLEMENT_EMAIL_METADATA_KEYS,
+	buildSettlementEmailSnapshot,
+} from "@/lib/manual-settlement/email-snapshot";
+import { formatFcfa, orderEligibilityLines } from "@/lib/merchant-settings/free-delivery";
 import {
 	SETTLEMENT_METADATA_KEY,
 	SETTLEMENT_METADATA_MANUAL,
@@ -27,6 +31,7 @@ import {
 	EMPTY_QUOTE_RECORD,
 	PRICING_LEASE_MS,
 	QUOTE_BLOCK_MESSAGES,
+	QUOTE_OFFERED_BLOCK_MESSAGE,
 	appendHistory,
 	feeApplied,
 	parseQuoteRecord,
@@ -37,6 +42,7 @@ import {
 	type QuoteState,
 } from "./quote";
 import { readChannelDeliverySettings } from "./order-check";
+import { nationalRequestOffer } from "./hold";
 import { readDeliveryState, type DeliveryState } from "./service";
 
 export type QuoteResult =
@@ -58,6 +64,8 @@ export type LoadedQuote = {
 	state: QuoteState;
 	fee: number | null;
 	methodId: string | null;
+	/** The order qualified for « Livraison offerte partout au Sénégal »: the fee can only be 0. */
+	offered: { threshold: number; subtotal: number } | null;
 };
 
 const firstError = (
@@ -82,18 +90,29 @@ export async function loadQuote(
 	const record = parseQuoteRecord(order.quote);
 	const fee = order.undiscountedShippingPrice?.amount ?? null;
 	const methodId = methodIdOf(order);
+	const state = quoteState(settings, {
+		status: order.status,
+		methodId,
+		fee,
+		record,
+		flag: order.quoteFlag,
+		snapshotAreaId: order.snapshotAreaId,
+	});
 	return {
 		order,
 		record,
 		fee,
 		methodId,
-		state: quoteState(settings, {
-			status: order.status,
-			methodId,
-			fee,
-			record,
-			flag: order.quoteFlag,
-			snapshotAreaId: order.snapshotAreaId,
+		state,
+		offered: nationalRequestOffer(settings, state.areaId, {
+			created: order.created,
+			shippingCountry: order.shippingAddress?.country.code ?? null,
+			lines: orderEligibilityLines(
+				(order.lines ?? null)?.map((line) => ({
+					isShippingRequired: line.isShippingRequired,
+					undiscountedTotalPrice: { net: line.freeDeliveryBase?.net ?? null },
+				})),
+			),
 		}),
 	};
 }
@@ -114,6 +133,9 @@ export async function quoteHold(
 	const status = loaded.state.status;
 	if (quoteAllowsSettlement(status)) return null;
 	audit("orders.delivery.quote.blocked", { userId: session.identity.id, action, orderNumber, status });
+	// Qualifying request: no price to calculate — payment waits for the logistical confirmation.
+	if (loaded.offered && (status === "pending" || status === "priced"))
+		return { ok: false, message: QUOTE_OFFERED_BLOCK_MESSAGE };
 	return { ok: false, message: QUOTE_BLOCK_MESSAGES[status as keyof typeof QUOTE_BLOCK_MESSAGES] };
 }
 
@@ -188,6 +210,14 @@ export function setQuoteFee(
 				const loaded = await loadQuote(session, id);
 				if (loaded === "error") return SALEOR_DOWN;
 				if (loaded === "missing") return NOT_FOUND;
+				// « Livraison offerte partout au Sénégal »: MURIDEEN absorbs the delivery of a qualifying
+				// order; the merchant confirms it is possible (fee 0) or cancels.
+				if (loaded.offered && amount !== 0)
+					return {
+						ok: false,
+						message: `Cette commande bénéficie de la livraison offerte partout au Sénégal (articles ${formatFcfa(loaded.offered.subtotal)}, seuil ${formatFcfa(loaded.offered.threshold)}) : les frais de livraison sont de 0 F CFA.`,
+						fieldErrors: { amount: "Livraison offerte : 0 F CFA." },
+					};
 				return priceUnderLock(session, state, loaded, amount);
 			}),
 		);
@@ -394,7 +424,10 @@ function settlementSnapshot(order: QuoteOrder, merchant: MerchantSettlementSetti
 	const currency = order.total?.gross.currency ?? "XOF";
 	return buildSettlementEmailSnapshot(view, {
 		total: order.total?.gross,
-		subtotal: order.subtotal?.gross,
+		// Before the order-level discount (Saleor's subtotal is net of it), as at checkout.
+		subtotal: order.subtotal?.gross
+			? { ...order.subtotal.gross, amount: order.subtotal.gross.amount + discount }
+			: order.subtotal?.gross,
 		shipping: order.shippingPrice?.gross,
 		discount: discount > 0 ? { amount: discount, currency } : null,
 	});
@@ -461,12 +494,22 @@ export function confirmQuote(
 			// Payment instructions, from Saleor's final total (the same snapshot keys as at checkout).
 			const instructions = [
 				{ key: SETTLEMENT_METADATA_KEY, value: SETTLEMENT_METADATA_MANUAL },
-				...settlementSnapshot(order, channel.settlement),
+				// E-mail totals: with the national free delivery the delivery row reads « Offerte ».
+				...settlementSnapshot(order, channel.settlement).map((entry) =>
+					entry.key === SETTLEMENT_EMAIL_METADATA_KEYS.shippingLabel &&
+					loaded.offered &&
+					(order.shippingPrice?.gross.amount ?? amount) === 0
+						? { ...entry, value: "Offerte" }
+						: entry,
+				),
 				{ key: DELIVERY_SNAPSHOT_KEYS.quoteConfirmed, value: "1" },
 				// What Saleor charges for the delivery (taxes of the destination included, if any).
 				{
 					key: DELIVERY_SNAPSHOT_KEYS.feeLabel,
-					value: formatMoney(order.shippingPrice?.gross.amount ?? amount, total.currency),
+					value:
+						loaded.offered && (order.shippingPrice?.gross.amount ?? amount) === 0
+							? "Offerte"
+							: formatMoney(order.shippingPrice?.gross.amount ?? amount, total.currency),
 				},
 			];
 			const written = await session.saleor(StudioOrderMetadataUpdateDocument, {

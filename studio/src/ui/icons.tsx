@@ -10,6 +10,7 @@ import {
 	Shirt,
 	ShoppingBag,
 	Store,
+	Tag,
 	Users,
 	type LucideIcon,
 } from "lucide-react";
@@ -27,6 +28,7 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
 	customers: Users,
 	vitrine: Store,
 	giftcards: Gift,
+	promotions: Tag,
 	statistics: BarChart3,
 	account: CircleUser,
 };

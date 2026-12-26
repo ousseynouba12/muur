@@ -189,6 +189,8 @@ export function AreaEditor({
 				acceptOthers: quote && !international && draft.acceptOthers,
 				destinations: international ? [] : destinations,
 				fee: quote ? "0" : draft.fee,
+				// No per-zone threshold is edited any more (national policy); an older one is kept as is
+				// until the national policy replaces it.
 				freeFrom: !quote && draft.freeFromEnabled ? draft.freeFrom : null,
 				minDays: draft.minDays,
 				maxDays: draft.maxDays,
@@ -392,32 +394,10 @@ export function AreaEditor({
 										autoComplete="off"
 									/>
 								</FormField>
-								<label className="flex items-start gap-3 text-sm text-foreground">
-									<input
-										type="checkbox"
-										checked={draft.freeFromEnabled}
-										onChange={(event) => set("freeFromEnabled", event.target.checked)}
-										className="mt-0.5 h-4 w-4 accent-[var(--color-primary)]"
-									/>
-									<span>Offrir la livraison à partir d&apos;un montant d&apos;achat</span>
-								</label>
-								{draft.freeFromEnabled ? (
-									<FormField
-										id="area-free-from"
-										label={`Livraison offerte dès (${money})`}
-										required
-										hint="Montant des articles après réductions, hors frais de livraison. Une carte cadeau ne change pas ce montant."
-										error={errors.freeFrom}
-									>
-										<Input
-											value={draft.freeFrom}
-											inputMode="numeric"
-											onChange={(event) => set("freeFrom", event.target.value)}
-											className="h-10 max-w-48"
-											autoComplete="off"
-										/>
-									</FormField>
-								) : null}
+								<p className="text-sm text-muted-foreground" data-testid="area-free-delivery-note">
+									La livraison offerte se règle une seule fois pour tout le Sénégal, dans « Livraison » («
+									Livraison offerte partout au Sénégal »).
+								</p>
 							</>
 						)}
 
@@ -501,12 +481,6 @@ export function AreaEditor({
 										: "—"}
 							</span>
 						</div>
-						{!quote && draft.freeFromEnabled && draft.freeFrom.trim() ? (
-							<p className="mt-2 text-muted-foreground">
-								Gratuit dès {formatMoney(Number(draft.freeFrom.replace(/\s/g, "")) || 0, currency)}{" "}
-								d&apos;articles.
-							</p>
-						) : null}
 					</div>
 				</CardSection>
 			</fieldset>

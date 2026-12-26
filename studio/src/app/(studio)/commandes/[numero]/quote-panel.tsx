@@ -32,14 +32,18 @@ export function QuoteFeeDialog({
 	itemsTotal,
 	currency,
 	current,
+	offered = false,
 }: {
 	orderNumber: string;
 	/** Saleor's order total without the delivery fee (merchandise after discounts). */
 	itemsTotal: number | null;
 	currency: string;
 	current: number | null;
+	/** « Livraison offerte partout au Sénégal »: the fee is 0 (checked again on the server). */
+	offered?: boolean;
 }) {
-	const [amount, setAmount] = useState(current === null ? "" : String(current));
+	const initial = offered ? "0" : current === null ? "" : String(current);
+	const [amount, setAmount] = useState(initial);
 	const [requestId, setRequestId] = useState(newRequestId);
 	const fee = wholeAmount(amount);
 	return (
@@ -47,15 +51,27 @@ export function QuoteFeeDialog({
 			trigger={
 				<Button size="sm">
 					<Calculator className="mr-1.5 h-4 w-4" aria-hidden="true" />
-					{current === null ? "Fixer les frais de livraison" : "Modifier les frais"}
+					{offered
+						? "Confirmer la livraison offerte"
+						: current === null
+							? "Fixer les frais de livraison"
+							: "Modifier les frais"}
 				</Button>
 			}
-			title={`Frais de livraison — commande n° ${orderNumber}`}
-			description="Indiquez les frais convenus avec la cliente. Le total de la commande est recalculé automatiquement ; rien n'est envoyé à la cliente à cette étape."
-			submitLabel="Enregistrer les frais"
+			title={
+				offered
+					? `Livraison offerte — commande n° ${orderNumber}`
+					: `Frais de livraison — commande n° ${orderNumber}`
+			}
+			description={
+				offered
+					? "La livraison est offerte partout au Sénégal : aucun frais à calculer (0 F CFA), MURIDEEN la prend en charge. Enregistrez-la ; vous enverrez les instructions de règlement une fois la livraison confirmée avec la cliente."
+					: "Indiquez les frais convenus avec la cliente. Le total de la commande est recalculé automatiquement ; rien n'est envoyé à la cliente à cette étape."
+			}
+			submitLabel={offered ? "Enregistrer la livraison offerte" : "Enregistrer les frais"}
 			onOpen={() => {
 				setRequestId(newRequestId());
-				setAmount(current === null ? "" : String(current));
+				setAmount(initial);
 			}}
 			onSubmit={() => setQuoteFeeAction(orderNumber, { amount, requestId })}
 		>
@@ -65,7 +81,11 @@ export function QuoteFeeDialog({
 						id="quote-amount"
 						label={`Frais de livraison (${currency === "XOF" ? "francs CFA" : currency})`}
 						error={errors.amount}
-						hint="Montant entier. 0 si vous offrez la livraison."
+						hint={
+							offered
+								? "Livraison offerte partout au Sénégal : 0 F CFA."
+								: "Montant entier. 0 si vous offrez la livraison."
+						}
 					>
 						<Input
 							id="quote-amount"
@@ -73,6 +93,7 @@ export function QuoteFeeDialog({
 							autoComplete="off"
 							value={amount}
 							disabled={pending}
+							readOnly={offered}
 							onChange={(event) => setAmount(event.target.value)}
 						/>
 					</FormField>
@@ -110,12 +131,14 @@ export function ConfirmQuoteDialog({
 	total,
 	currency,
 	resume = false,
+	offered = false,
 }: {
 	orderNumber: string;
 	amount: number;
 	total: number | null;
 	currency: string;
 	resume?: boolean;
+	offered?: boolean;
 }) {
 	const [agreed, setAgreed] = useState(false);
 	const [requestId, setRequestId] = useState(newRequestId);
@@ -124,13 +147,29 @@ export function ConfirmQuoteDialog({
 			trigger={
 				<Button size="sm" variant={resume ? "default" : "outline-solid"}>
 					<BadgeCheck className="mr-1.5 h-4 w-4" aria-hidden="true" />
-					{resume ? "Terminer la confirmation" : "Confirmer les frais"}
+					{resume
+						? "Terminer la confirmation"
+						: offered
+							? "Envoyer les instructions de règlement"
+							: "Confirmer les frais"}
 				</Button>
 			}
-			title={`Confirmer les frais de livraison — commande n° ${orderNumber}`}
+			title={
+				offered
+					? `Livraison offerte confirmée — commande n° ${orderNumber}`
+					: `Confirmer les frais de livraison — commande n° ${orderNumber}`
+			}
 			description={
 				<>
-					Frais de livraison : <strong>{formatMoney(amount, currency)}</strong>
+					{offered ? (
+						<>
+							Livraison : <strong>offerte</strong>
+						</>
+					) : (
+						<>
+							Frais de livraison : <strong>{formatMoney(amount, currency)}</strong>
+						</>
+					)}
 					{total !== null ? (
 						<>
 							{" "}
@@ -138,7 +177,7 @@ export function ConfirmQuoteDialog({
 						</>
 					) : null}
 					. La commande est confirmée et la cliente reçoit l&apos;e-mail « Commande confirmée » avec les
-					instructions de règlement. Les frais ne pourront plus être modifiés.
+					instructions de règlement.{offered ? "" : " Les frais ne pourront plus être modifiés."}
 				</>
 			}
 			submitLabel="Confirmer et envoyer les instructions"
@@ -163,7 +202,11 @@ export function ConfirmQuoteDialog({
 							onChange={(event) => setAgreed(event.target.checked)}
 							className="bg-surface mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-input text-primary focus:ring-ring"
 						/>
-						<span>La cliente a accepté ces frais de livraison (par WhatsApp ou par téléphone).</span>
+						<span>
+							{offered
+								? "La livraison est possible à cette adresse (vérifié avec la cliente, par WhatsApp ou par téléphone)."
+								: "La cliente a accepté ces frais de livraison (par WhatsApp ou par téléphone)."}
+						</span>
 					</label>
 					{errors.agreed ? <p className="pl-6 text-xs text-destructive">{errors.agreed}</p> : null}
 				</div>

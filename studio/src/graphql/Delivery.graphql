@@ -57,6 +57,9 @@ query DeliveryState($slug: String!, $channelId: ID!) {
 			code
 		}
 		settings: metafield(key: "murideen.delivery")
+		# « Livraison offerte partout au Sénégal »: every policy change (order checks use the policy of
+		# the order's time).
+		freeHistory: metafield(key: "murideen.delivery.free_history")
 		warehouses {
 			id
 			name
@@ -203,6 +206,7 @@ mutation DeliveryWarehouseUpdate($id: ID!, $input: WarehouseUpdateInput!) {
 query DeliveryOrderCheck($slug: String!) {
 	channel(slug: $slug) {
 		settings: metafield(key: "murideen.delivery")
+		freeHistory: metafield(key: "murideen.delivery.free_history")
 	}
 }
 
@@ -270,6 +274,20 @@ query DeliveryOrderQuote($id: ID!) {
 		quote: privateMetafield(key: "murideen.delivery.quote")
 		quoteFlag: metafield(key: "murideen_delivery_quote")
 		snapshotAreaId: metafield(key: "murideen_delivery_area_id")
+		# « Livraison offerte partout au Sénégal » for a request: the order's own lines and country.
+		shippingAddress {
+			country {
+				code
+			}
+		}
+		lines {
+			isShippingRequired
+			freeDeliveryBase: undiscountedTotalPrice {
+				net {
+					amount
+				}
+			}
+		}
 	}
 }
 

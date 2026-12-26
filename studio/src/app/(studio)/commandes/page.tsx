@@ -96,7 +96,7 @@ export default async function OrdersPage({
 					</span>
 					{order.quotePending ? (
 						<span className="mt-1 block" data-testid="quote-badge">
-							<StatusBadge tone="warning">{`Livraison à chiffrer · depuis ${waitingSince(order.createdAt)}`}</StatusBadge>
+							<StatusBadge tone="warning">{`${order.quoteOffered ? "Livraison offerte à confirmer" : "Livraison à chiffrer"} · depuis ${waitingSince(order.createdAt)}`}</StatusBadge>
 						</span>
 					) : null}
 				</span>
@@ -129,7 +129,12 @@ export default async function OrdersPage({
 			key: "reglement",
 			header: "Règlement",
 			cell: (order) => {
-				if (order.quotePending) return <StatusBadge tone="neutral">Frais à confirmer</StatusBadge>;
+				if (order.quotePending)
+					return (
+						<StatusBadge tone="neutral">
+							{order.quoteOffered ? "Livraison à confirmer" : "Frais à confirmer"}
+						</StatusBadge>
+					);
 				const status = paymentBadge(order);
 				return status ? <StatusBadge tone={status.tone}>{status.label}</StatusBadge> : order.chargeStatus;
 			},

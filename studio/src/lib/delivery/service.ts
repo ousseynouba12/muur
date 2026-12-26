@@ -19,6 +19,10 @@ import {
 	type DeliverySettings,
 } from "@/lib/merchant-settings/delivery";
 import { DELIVERY_PRICING_LEASE_KEY, parseLease, type PricingLease } from "./quote";
+import {
+	parseFreeDeliveryHistory,
+	type FreeDeliveryHistoryEntry,
+} from "@/lib/merchant-settings/free-delivery";
 
 /** One delivery area as the merchant sees it (Saleor fields + the channel's destination map). */
 export type AreaView = {
@@ -38,8 +42,14 @@ export type AreaView = {
 	acceptOthers: boolean;
 	/** Delivery fee in the channel currency (whole units). */
 	fee: number | null;
-	/** Free delivery from this merchandise subtotal, or null. */
+	/** Free delivery from this merchandise subtotal, or null (Phase 7B per-area threshold). */
 	freeFrom: number | null;
+	/** The free twin still exists in Saleor (it can be deleted outside Studio). */
+	freeExists: boolean;
+	/** The free twin's channel listing (national free delivery: price 0, no bounds), or null. */
+	freeListing: { price: number; minimum: number | null; maximum: number | null } | null;
+	/** The fee's listing bounds (national free delivery: none). */
+	paidBounds: { minimum: number | null; maximum: number | null } | null;
 	minDays: number | null;
 	maxDays: number | null;
 	/** Listed in the channel (offered at checkout). */
@@ -63,6 +73,8 @@ export type DeliveryState = {
 	/** Raw `murideen.delivery` value (stale-form check) and its parsed form (`null` = unreadable). */
 	raw: string | null;
 	settings: DeliverySettings | null;
+	/** National free-delivery history (`null` = unreadable). */
+	freeHistory: FreeDeliveryHistoryEntry[] | null;
 	zoneId: string | null;
 	areas: AreaView[];
 	/** Methods of the channel's other shipping zones (Dashboard, older tests): not offered once areas exist. */
@@ -157,6 +169,20 @@ export async function readDeliveryState(session: StaffSession): Promise<ServiceR
 			freeFrom: freeListing?.minimumOrderPrice
 				? Math.round(freeListing.minimumOrderPrice.amount)
 				: storedFreeFrom,
+			freeExists: Boolean(free),
+			freeListing: freeListing
+				? {
+						price: freeListing.price?.amount ?? 0,
+						minimum: freeListing.minimumOrderPrice?.amount ?? null,
+						maximum: freeListing.maximumOrderPrice?.amount ?? null,
+					}
+				: null,
+			paidBounds: paidListing
+				? {
+						minimum: paidListing.minimumOrderPrice?.amount ?? null,
+						maximum: paidListing.maximumOrderPrice?.amount ?? null,
+					}
+				: null,
 			minDays: paid?.minimumDeliveryDays ?? null,
 			maxDays: paid?.maximumDeliveryDays ?? null,
 			active,
@@ -196,6 +222,7 @@ export async function readDeliveryState(session: StaffSession): Promise<ServiceR
 			},
 			raw,
 			settings,
+			freeHistory: parseFreeDeliveryHistory(channel.freeHistory ?? null),
 			zoneId: managed?.id ?? null,
 			areas,
 			foreign,

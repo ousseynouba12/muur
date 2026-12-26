@@ -560,7 +560,7 @@ describe("« Zone de livraison à vérifier » hold", () => {
 		const cashier = sessionWith([...CASHIER, "orders.fulfill", "orders.deliveryReview"], saleor.saleor);
 		expect(await recordSettlement(cashier, 41, settlement())).toMatchObject({
 			ok: false,
-			message: expect.stringMatching(/zone de livraison ne correspond pas/),
+			message: expect.stringMatching(/livraison est à vérifier/),
 		});
 		expect(saleor.state.transactions).toHaveLength(0);
 		const fulfil = { lines: { L1: 1 }, trackingNumber: "", notifyCustomer: false, requestId: null };

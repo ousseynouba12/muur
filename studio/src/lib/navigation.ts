@@ -17,6 +17,7 @@ export type NavIcon =
 	| "customers"
 	| "vitrine"
 	| "giftcards"
+	| "promotions"
 	| "statistics"
 	| "account";
 
@@ -95,6 +96,13 @@ export const NAVIGATION: readonly NavItem[] = [
 		href: "/cartes-cadeaux",
 		icon: "giftcards",
 		anyOf: ["giftcards.view"],
+	},
+	{
+		key: "promotions",
+		label: "Promotions",
+		href: "/promotions",
+		icon: "promotions",
+		anyOf: ["promotions.manage"],
 	},
 	{
 		key: "statistics",

@@ -58,7 +58,13 @@ describe("mobile navigation", () => {
 			"Commandes",
 			"Catalogue",
 		]);
-		expect(more.map((item) => item.key)).toEqual(["customers", "vitrine", "giftcards", "statistics"]);
+		expect(more.map((item) => item.key)).toEqual([
+			"customers",
+			"vitrine",
+			"giftcards",
+			"promotions",
+			"statistics",
+		]);
 	});
 });
 

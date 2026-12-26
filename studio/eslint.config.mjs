@@ -12,6 +12,7 @@ const STOREFRONT_ALLOWLIST = [
 	"lib/utils",
 	// « Livraison » delivery contract (pure: keys, parsing, matching, validation).
 	"lib/merchant-settings/delivery",
+	"lib/merchant-settings/free-delivery",
 	"lib/merchant-settings/settlement",
 	// The order e-mails' payment-instruction snapshot (pure), written by Studio once a delivery
 	// request's fee is confirmed — the same keys the storefront writes at checkout.
@@ -27,6 +28,12 @@ const STOREFRONT_ALLOWLIST = [
 	"config/payment-brand-assets",
 	// The footer's TikTok glyph (pure SVG), shown in the « Contact et réseaux » preview.
 	"ui/atoms/tiktok-icon",
+	// « Offre sur le panier » contract shared with the storefront: descriptor keys and parsing (pure),
+	// order-level discount presentation (pure), and the hidden-code derivation from the shared
+	// server-side secret (server-only, no data layer).
+	"lib/promotions/auto-offers",
+	"lib/promotions/display",
+	"lib/promotions/auto-offer-code",
 ];
 
 const config = [

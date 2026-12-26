@@ -53,3 +53,22 @@ export function startOfDayInZone(isoDate: string, timeZone: string): Date {
 export function monthLabel(now: Date, timeZone: string, locale = "fr-FR"): string {
 	return new Intl.DateTimeFormat(locale, { timeZone, month: "long", year: "numeric" }).format(now);
 }
+
+/** UTC instant of a wall-clock « YYYY-MM-DDTHH:mm » in `timeZone` (form fields); null if invalid. */
+export function zonedDateTimeToInstant(local: string, timeZone: string): Date | null {
+	const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local.trim());
+	if (!match) return null;
+	const [, y, mo, d, h, mi] = match.map(Number) as number[];
+	const guess = Date.UTC(y!, mo! - 1, d!, h!, mi!);
+	let instant = guess - offsetMs(new Date(guess), timeZone);
+	instant = guess - offsetMs(new Date(instant), timeZone);
+	const date = new Date(instant);
+	return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** « YYYY-MM-DDTHH:mm » wall clock of `instant` in `timeZone` (form field values). */
+export function instantToZonedDateTime(instant: Date, timeZone: string): string {
+	const p = wallClockParts(instant, timeZone);
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+}

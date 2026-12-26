@@ -3,8 +3,9 @@ import "server-only";
 import { DeliveryOrderCheckDocument } from "@studio/gql/graphql";
 import type { StaffSession } from "@studio/lib/auth/session";
 import type { LoadedOrder } from "@studio/lib/services/order";
-import { parseDeliverySettings, type DeliverySettings } from "@/lib/merchant-settings/delivery";
-import { checkOrderDelivery, type DeliveryCheck } from "./hold";
+import { parseDeliverySettings } from "@/lib/merchant-settings/delivery";
+import { orderEligibilityLines, parseFreeDeliveryHistory } from "@/lib/merchant-settings/free-delivery";
+import { checkOrderDelivery, type DeliveryCheck, type OrderDeliverySettings } from "./hold";
 
 /**
  * The channel's delivery map (public metadata). `undefined` = Saleor did not answer: the hold is
@@ -13,14 +14,17 @@ import { checkOrderDelivery, type DeliveryCheck } from "./hold";
 export async function readChannelDeliverySettings(
 	session: StaffSession,
 	slug: string,
-): Promise<DeliverySettings | null | undefined> {
+): Promise<OrderDeliverySettings | null | undefined> {
 	const result = await session.saleor(DeliveryOrderCheckDocument, { variables: { slug } });
 	if (!result.ok) return undefined;
-	return parseDeliverySettings(result.data.channel?.settings ?? null);
+	const settings = parseDeliverySettings(result.data.channel?.settings ?? null);
+	return settings
+		? { ...settings, freeHistory: parseFreeDeliveryHistory(result.data.channel?.freeHistory ?? null) }
+		: null;
 }
 
 export function orderDeliveryCheck(
-	settings: DeliverySettings | null | undefined,
+	settings: OrderDeliverySettings | null | undefined,
 	{ order }: LoadedOrder,
 ): DeliveryCheck {
 	return checkOrderDelivery(settings, {
@@ -29,8 +33,15 @@ export function orderDeliveryCheck(
 		shippingCity: order.shippingAddress?.city,
 		shippingCountry: order.shippingAddress?.country?.code,
 		review: order.deliveryReview,
+		created: order.created,
+		lines: orderEligibilityLines(
+			(order.lines ?? null)?.map((line) => ({
+				isShippingRequired: line.isShippingRequired,
+				undiscountedTotalPrice: { net: line.freeDeliveryBase?.net ?? null },
+			})),
+		),
 	});
 }
 
 export const HELD_MESSAGE =
-	"Commande en attente : sa zone de livraison ne correspond pas à son adresse. Acceptez la zone ou annulez la commande avant de confirmer le paiement ou d'expédier.";
+	"Commande en attente : sa livraison est à vérifier (zone ou livraison offerte). Acceptez-la ou annulez la commande avant de confirmer le paiement ou d'expédier.";

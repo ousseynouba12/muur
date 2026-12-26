@@ -42,6 +42,7 @@ import { ErrorState } from "@studio/ui/error-state";
 import { PageHeader } from "@studio/ui/page-header";
 import { StatusBadge } from "@studio/ui/status-badge";
 import { loadQuote } from "@studio/lib/delivery/quote-operations";
+import { FREE_KIND_LABELS, deliveryFreeKind } from "@studio/lib/delivery/free-kind";
 import { recoverPricingListings } from "@studio/lib/delivery/operations";
 import { PricingRecoveryNotice } from "../../vitrine/livraison/pricing-recovery-notice";
 import { OrderGiftCards, isGiftCardPurchase } from "./order-gift-cards";
@@ -51,6 +52,8 @@ import { buildNotificationLog } from "@studio/lib/orders/notification-log";
 import { NotificationsCard } from "./notifications-card";
 import { PickupReadyButton } from "./pickup-ready-button";
 import { GapLossDialog, GapPaymentDialog, GapRefundDialog } from "./gap-buttons";
+import { isAutoOfferCode } from "@/lib/promotions/auto-offers";
+import { currencyDigits, linesBeforeOrderDiscount } from "@/lib/promotions/display";
 import {
 	gapBlocks,
 	gapFromOrder,
@@ -241,6 +244,14 @@ export default async function OrderPage({ params }: Params) {
 		giftCardGapBlocked: gapBlocks(gapFromOrder(order)),
 	});
 	const env = getStudioEnv();
+	// Order-level discount (whole-order code, automatic cart offer): Saleor's lines and subtotal are
+	// net of it; shown before it, then the discount, so the rows add up.
+	const orderDiscountTotal = (order.discounts ?? []).reduce((sum, d) => sum + (d.amount?.amount ?? 0), 0);
+	const grossLineTotals = linesBeforeOrderDiscount(
+		order.lines.map((line) => line.totalPrice?.gross.amount ?? 0),
+		orderDiscountTotal,
+		currencyDigits(order.channel.currencyCode),
+	);
 	// « Écart carte cadeau »: preparation, shipment, pickup readiness and handover wait (the server
 	// refuses them too). Amounts only for finance staff.
 	const gap = gapFromOrder(order);
@@ -302,6 +313,16 @@ export default async function OrderPage({ params }: Params) {
 	]
 		.filter(Boolean)
 		.join(", ");
+	// How a delivery at 0 came about (never confused): the national free delivery (an area's free
+	// twin), a « Livraison offerte » code (a discount on the fee), pickup, or a fee confirmed at 0.
+	const freeKind = deliveryFreeKind({
+		settings: deliverySettings ?? null,
+		methodId:
+			order.deliveryMethod?.__typename === "ShippingMethod" ? (order.deliveryMethod.id ?? null) : null,
+		pickup: order.deliveryMethod?.__typename === "Warehouse",
+		quoteConfirmedAtZero: quoteStatus === "confirmed" && quote?.state.amount === 0,
+		offeredRequest: Boolean(quote?.offered),
+	});
 	const deliveryName =
 		order.deliveryMethod?.__typename === "Warehouse"
 			? `Retrait : ${pickupName ?? order.deliveryMethod.name}`
@@ -402,7 +423,9 @@ export default async function OrderPage({ params }: Params) {
 				<div className="flex flex-col items-start gap-2 sm:items-end">
 					<div className="flex flex-wrap gap-2" aria-label="États de la commande">
 						{quoteBlocked && quoteStatus !== "unreadable" ? (
-							<StatusBadge tone="neutral">Frais de livraison à confirmer</StatusBadge>
+							<StatusBadge tone="neutral">
+								{quote?.offered ? "Livraison à confirmer" : "Frais de livraison à confirmer"}
+							</StatusBadge>
 						) : payment ? (
 							<StatusBadge tone={payment.tone}>{payment.label}</StatusBadge>
 						) : null}
@@ -434,19 +457,36 @@ export default async function OrderPage({ params }: Params) {
 			) : null}
 			{deliveryCheck.status === "held" ? (
 				<Notice tone="warning">
-					<strong className="font-semibold">Zone de livraison à vérifier.</strong> {deliveryCheck.reason} La
-					confirmation du paiement et l&apos;expédition attendent votre décision : vérifiez l&apos;adresse
-					avec la cliente, puis acceptez la zone ou annulez la commande. Studio ne modifie aucun montant.
+					{deliveryCheck.kind === "free" ? (
+						<span data-testid="free-delivery-hold">
+							<strong className="font-semibold">Livraison offerte à vérifier.</strong> {deliveryCheck.reason}{" "}
+							La confirmation du paiement et l&apos;expédition attendent votre décision : acceptez la
+							livraison offerte (MURIDEEN la prend à sa charge) ou annulez la commande. Studio ne modifie
+							aucun montant.
+						</span>
+					) : (
+						<>
+							<strong className="font-semibold">Zone de livraison à vérifier.</strong> {deliveryCheck.reason}{" "}
+							La confirmation du paiement et l&apos;expédition attendent votre décision : vérifiez
+							l&apos;adresse avec la cliente, puis acceptez la zone ou annulez la commande. Studio ne modifie
+							aucun montant.
+						</>
+					)}
 					{can("orders.deliveryReview") ? (
 						<span className="mt-2 block">
-							<AcceptDeliveryButton orderNumber={order.number} area={deliveryName ?? "?"} />
+							<AcceptDeliveryButton
+								orderNumber={order.number}
+								area={deliveryName ?? "?"}
+								kind={deliveryCheck.kind}
+							/>
 						</span>
 					) : null}
 				</Notice>
 			) : deliveryCheck.status === "accepted" ? (
 				<Notice tone="info">
-					Zone de livraison acceptée{deliveryCheck.at ? ` le ${formatDateTime(deliveryCheck.at)}` : ""} malgré
-					une adresse hors zone.
+					{deliveryCheck.kind === "free"
+						? `Livraison offerte acceptée${deliveryCheck.at ? ` le ${formatDateTime(deliveryCheck.at)}` : ""} hors des conditions de la livraison offerte partout au Sénégal.`
+						: `Zone de livraison acceptée${deliveryCheck.at ? ` le ${formatDateTime(deliveryCheck.at)}` : ""} malgré une adresse hors zone.`}
 				</Notice>
 			) : null}
 			{quoteStatus !== "none" && quoteStatus !== "confirmed" ? (
@@ -454,20 +494,28 @@ export default async function OrderPage({ params }: Params) {
 					<div data-testid="quote-notice">
 						<strong className="font-semibold">
 							{quoteStatus === "pending"
-								? "Livraison à chiffrer."
+								? quote?.offered
+									? "Livraison offerte à confirmer."
+									: "Livraison à chiffrer."
 								: quoteStatus === "priced"
-									? "Frais de livraison à confirmer."
+									? quote?.offered
+										? "Livraison à confirmer."
+										: "Frais de livraison à confirmer."
 									: quoteStatus === "waived"
 										? "Livraison sans frais de livraison (décision enregistrée)."
 										: "Frais de livraison à vérifier."}
 						</strong>{" "}
-						{quoteStatus === "pending"
-							? `Demande de livraison${quoteDestination ? ` vers ${quoteDestination}` : ""}, en attente depuis ${waitingSince(order.created)}. Contactez la cliente, convenez des frais, puis fixez-les ici. Aucun paiement n'est demandé avant leur confirmation.`
-							: quoteStatus === "priced" && quote?.state.amount != null
-								? `Frais fixés à ${formatMoney(quote.state.amount, quoteCurrency)}${quoteCharged !== null && quoteCharged !== quote.state.amount ? ` (${formatMoney(quoteCharged, quoteCurrency)} avec les taxes du pays de livraison)` : ""}${quoteTotal !== null ? ` · nouveau total de la commande : ${formatMoney(quoteTotal, quoteCurrency)}` : ""}. Une fois l'accord de la cliente obtenu, confirmez-les : elle recevra les instructions de règlement.`
-								: quoteStatus === "waived"
-									? ""
-									: QUOTE_BLOCK_MESSAGES[quoteStatus as keyof typeof QUOTE_BLOCK_MESSAGES]}
+						{quoteStatus === "pending" && quote?.offered
+							? `Demande de livraison${quoteDestination ? ` vers ${quoteDestination}` : ""}, en attente depuis ${waitingSince(order.created)}. La livraison est offerte partout au Sénégal (articles ${formatMoney(quote.offered.subtotal, quoteCurrency)} au prix d'origine, seuil ${formatMoney(quote.offered.threshold, quoteCurrency)}) : il n'y a pas de frais à calculer. Vérifiez avec la cliente que vous pouvez livrer cette adresse, puis confirmez la livraison offerte — ou annulez la commande. Le règlement attend cette confirmation logistique.`
+							: quoteStatus === "pending"
+								? `Demande de livraison${quoteDestination ? ` vers ${quoteDestination}` : ""}, en attente depuis ${waitingSince(order.created)}. Contactez la cliente, convenez des frais, puis fixez-les ici. Aucun paiement n'est demandé avant leur confirmation.`
+								: quoteStatus === "priced" && quote?.offered
+									? `Livraison offerte enregistrée${quoteTotal !== null ? ` · total de la commande : ${formatMoney(quoteTotal, quoteCurrency)}` : ""}. Dès que la livraison à cette adresse est confirmée avec la cliente, envoyez les instructions de règlement.`
+									: quoteStatus === "priced" && quote?.state.amount != null
+										? `Frais fixés à ${formatMoney(quote.state.amount, quoteCurrency)}${quoteCharged !== null && quoteCharged !== quote.state.amount ? ` (${formatMoney(quoteCharged, quoteCurrency)} avec les taxes du pays de livraison)` : ""}${quoteTotal !== null ? ` · nouveau total de la commande : ${formatMoney(quoteTotal, quoteCurrency)}` : ""}. Une fois l'accord de la cliente obtenu, confirmez-les : elle recevra les instructions de règlement.`
+										: quoteStatus === "waived"
+											? ""
+											: QUOTE_BLOCK_MESSAGES[quoteStatus as keyof typeof QUOTE_BLOCK_MESSAGES]}
 						{can("orders.deliveryQuote") && quoteStatus !== "waived" ? (
 							<span className="mt-2 flex flex-wrap gap-2">
 								{quoteStatus === "pending" || quoteStatus === "priced" || quoteStatus === "mismatch" ? (
@@ -476,6 +524,7 @@ export default async function OrderPage({ params }: Params) {
 										itemsTotal={quoteItems}
 										currency={quoteCurrency}
 										current={quoteStatus === "priced" ? (quote?.state.amount ?? null) : null}
+										offered={Boolean(quote?.offered)}
 									/>
 								) : null}
 								{(quoteStatus === "priced" || quoteStatus === "confirming") && quote?.state.amount != null ? (
@@ -485,6 +534,7 @@ export default async function OrderPage({ params }: Params) {
 										total={quoteTotal}
 										currency={quoteCurrency}
 										resume={quoteStatus === "confirming"}
+										offered={Boolean(quote?.offered)}
 									/>
 								) : null}
 								{quoteStatus === "interrupted" ? <RecheckQuoteButton orderNumber={order.number} /> : null}
@@ -581,7 +631,7 @@ export default async function OrderPage({ params }: Params) {
 				<div className="space-y-6 xl:col-span-2">
 					<CardSection title="Articles commandés">
 						<ul className="-my-3 divide-y divide-border">
-							{order.lines.map((line) => {
+							{order.lines.map((line, lineIndex) => {
 								const variant = variantLabel(line);
 								const quantities = [
 									`Quantité : ${line.quantity}`,
@@ -614,8 +664,24 @@ export default async function OrderPage({ params }: Params) {
 										</div>
 										{line.unitPrice && line.totalPrice ? (
 											<div className="shrink-0 text-right text-sm tabular-nums">
+												{line.undiscountedUnitPrice &&
+												line.undiscountedUnitPrice.gross.amount * line.quantity >
+													(grossLineTotals[lineIndex] ?? line.totalPrice.gross.amount) + 0.5 ? (
+													<p
+														className="text-xs text-muted-foreground line-through"
+														data-testid="line-original-price"
+													>
+														{formatMoney(
+															line.undiscountedUnitPrice.gross.amount * line.quantity,
+															line.undiscountedUnitPrice.gross.currency,
+														)}
+													</p>
+												) : null}
 												<p className="font-medium text-foreground">
-													{formatMoney(line.totalPrice.gross.amount, line.totalPrice.gross.currency)}
+													{formatMoney(
+														grossLineTotals[lineIndex] ?? line.totalPrice.gross.amount,
+														line.totalPrice.gross.currency,
+													)}
 												</p>
 												{line.quantity > 1 ? (
 													<p className="text-xs text-muted-foreground">
@@ -631,11 +697,14 @@ export default async function OrderPage({ params }: Params) {
 						</ul>
 						{order.subtotal && order.total && order.shippingPrice ? (
 							<dl className="mt-4 border-t border-border pt-3">
-								<Row label="Sous-total" value={formatMoney(order.subtotal.gross.amount, currency)} />
+								<Row
+									label="Sous-total"
+									value={formatMoney(order.subtotal.gross.amount + orderDiscountTotal, currency)}
+								/>
 								{(order.discounts ?? []).map((discount, index) => (
 									<Row
 										key={index}
-										label={`Réduction${discount.name ? ` · ${discount.name}` : ""}`}
+										label={discountLabel(discount.name, order.voucherCode)}
 										value={`−${formatMoney(discount.amount.amount, currency)}`}
 									/>
 								))}
@@ -644,8 +713,12 @@ export default async function OrderPage({ params }: Params) {
 										label="Livraison"
 										value={
 											quoteStatus === "pending" || quoteStatus === "locked"
-												? "À chiffrer"
-												: formatMoney(order.shippingPrice.gross.amount, currency)
+												? quote?.offered
+													? "Offerte, à confirmer"
+													: "À chiffrer"
+												: order.shippingPrice.gross.amount === 0 && freeKind
+													? `${FREE_KIND_LABELS[freeKind]} · ${formatMoney(0, currency)}`
+													: formatMoney(order.shippingPrice.gross.amount, currency)
 										}
 									/>
 								)}
@@ -662,8 +735,9 @@ export default async function OrderPage({ params }: Params) {
 						<CardSection title="Règlement" icon={Wallet}>
 							{quoteBlocked ? (
 								<p className="mb-2 rounded-md bg-accent/50 px-3 py-2 text-sm text-foreground">
-									Aucun règlement n&apos;est demandé avant la confirmation des frais de livraison : le montant
-									ci-dessous n&apos;est pas encore définitif.
+									{quote?.offered
+										? "Livraison offerte : aucun règlement n'est demandé avant la confirmation que la livraison est possible. Le montant ci-dessous est celui à régler ensuite."
+										: "Aucun règlement n'est demandé avant la confirmation des frais de livraison : le montant ci-dessous n'est pas encore définitif."}
 								</p>
 							) : null}
 							<dl>
@@ -862,6 +936,11 @@ export default async function OrderPage({ params }: Params) {
 								? "Aucune livraison : carte cadeau envoyée par e-mail"
 								: (deliveryName ?? "Mode de livraison non renseigné")}
 						</p>
+						{!giftCardPurchase && freeKind ? (
+							<p className="mb-2 text-sm text-muted-foreground" data-testid="delivery-free-kind">
+								{FREE_KIND_LABELS[freeKind]}
+							</p>
+						) : null}
 						{giftCardPurchase ? null : <AddressBlock address={order.shippingAddress} />}
 						<h3 className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
 							Facturation
@@ -907,7 +986,9 @@ export default async function OrderPage({ params }: Params) {
 										</span>
 									) : quoteBlocked ? (
 										<span className="block text-muted-foreground">
-											En attente de la confirmation des frais de livraison.
+											{quote?.offered
+												? "En attente de la confirmation de la livraison offerte."
+												: "En attente de la confirmation des frais de livraison."}
 										</span>
 									) : gapBlocked ? (
 										<span className="block text-destructive" data-testid="fulfil-gap-blocked">
@@ -1053,6 +1134,16 @@ export default async function OrderPage({ params }: Params) {
 			</CardSection>
 		</>
 	);
+}
+
+/**
+ * How an order-level discount is named for staff: the code the customer typed, or the automatic
+ * offer's name (its hidden code is never shown).
+ */
+function discountLabel(name: string | null | undefined, voucherCode: string | null | undefined): string {
+	if (voucherCode && isAutoOfferCode(voucherCode)) return `Offre sur le panier${name ? ` · ${name}` : ""}`;
+	if (voucherCode) return `Code promo ${voucherCode}${name ? ` · ${name}` : ""}`;
+	return `Réduction${name ? ` · ${name}` : ""}`;
 }
 
 /** The reason preparation is unavailable, in the merchant's words. */

@@ -83,6 +83,13 @@ fragment StudioOrder on Order {
 		quantityFulfilled
 		quantityToFulfill
 		isShippingRequired
+		# « Livraison offerte partout au Sénégal » check (server only, never rendered): Saleor's
+		# original line total, the same base as the storefront and the shipping filter.
+		freeDeliveryBase: undiscountedTotalPrice {
+			net {
+				amount
+			}
+		}
 		thumbnail(size: 128) {
 			url
 			alt
@@ -125,6 +132,13 @@ fragment StudioOrder on Order {
 				currency
 			}
 		}
+		# Before every discount: a catalogue promotion shows as the original price struck through.
+		undiscountedUnitPrice @include(if: $withMoney) {
+			gross {
+				amount
+				currency
+			}
+		}
 		totalPrice @include(if: $withMoney) {
 			gross {
 				amount
@@ -161,6 +175,8 @@ fragment StudioOrder on Order {
 			currency
 		}
 	}
+	# The customer's code (an automatic cart offer's hidden code is never shown: see the order page).
+	voucherCode @include(if: $withMoney)
 	discounts @include(if: $withMoney) {
 		name
 		amount {

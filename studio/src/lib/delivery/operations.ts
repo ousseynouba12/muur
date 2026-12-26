@@ -35,6 +35,13 @@ import {
 	type PickupInput,
 } from "@/lib/merchant-settings/delivery";
 import { newRevision } from "@/lib/merchant-settings/storefront";
+import {
+	FREE_DELIVERY_HISTORY_KEY,
+	appendFreeDeliveryHistory,
+	formatFcfa,
+	type FreeDeliveryPolicy,
+} from "@/lib/merchant-settings/free-delivery";
+import { isDomesticArea, nationalIssues } from "./national";
 import { areaById, deliveryRevision, readDeliveryState, type AreaView, type DeliveryState } from "./service";
 import { DELIVERY_PRICING_LEASE_KEY, parseLease, parseQuoteRecord } from "./quote";
 import { planListingRecovery } from "./recovery";
@@ -111,16 +118,28 @@ export function parseAreaInput(raw: unknown): (AreaInput & { active: boolean }) 
 
 /* ------------------------------------------------------------------ Saleor writes */
 
-async function writeSettings(session: StaffSession, state: DeliveryState, next: DeliverySettings) {
+async function writeSettings(
+	session: StaffSession,
+	state: DeliveryState,
+	next: DeliverySettings,
+	extra: { key: string; value: string }[] = [],
+) {
 	const rev = newRevision();
+	// One metadata write: the delivery map and (national policy) its history change together.
 	const written = await session.saleor(DeliverySettingsWriteDocument, {
 		variables: {
 			id: state.channel.id,
 			input: [
 				{
 					key: DELIVERY_SETTINGS_KEY,
-					value: serializeDeliverySettings({ ...next, rev, home: state.channel.country }),
+					value: serializeDeliverySettings({
+						...next,
+						rev,
+						home: state.channel.country,
+						currency: state.channel.currency,
+					}),
 				},
+				...extra,
 			],
 		},
 	});
@@ -209,18 +228,37 @@ async function listMethod(
 	return result.ok && !firstError(result.data.shippingMethodChannelListingUpdate?.errors);
 }
 
-/** Offer (or withdraw) an area at checkout: the paid method, and its free twin from the threshold. */
+/**
+ * Offer (or withdraw) an area at checkout: the paid method, and its free twin — from the area's own
+ * threshold (Phase 7B), or, with the national policy, listed at 0 without price bounds next to an
+ * unbounded fee (the shipping filter chooses between them on the original subtotal).
+ */
 async function applyListings(
 	session: StaffSession,
 	state: DeliveryState,
 	area: { methodId: string; freeMethodId: string | null },
-	offer: { fee: number; freeFrom: number | null } | null,
+	offer: { fee: number; freeFrom: number | null; national?: boolean } | null,
 ): Promise<boolean> {
 	const channelId = state.channel.id;
 	if (!offer) {
 		const paid = await listMethod(session, area.methodId, channelId, null);
 		const free = area.freeMethodId ? await listMethod(session, area.freeMethodId, channelId, null) : true;
 		return paid && free;
+	}
+	if (offer.national) {
+		const paid = await listMethod(session, area.methodId, channelId, {
+			price: offer.fee,
+			minimumOrderPrice: null,
+			maximumOrderPrice: null,
+		});
+		if (!paid) return false;
+		return area.freeMethodId
+			? listMethod(session, area.freeMethodId, channelId, {
+					price: 0,
+					minimumOrderPrice: null,
+					maximumOrderPrice: null,
+				})
+			: true;
 	}
 	const bounds = offer.freeFrom !== null ? thresholdBounds(offer.freeFrom, state.channel.currency) : null;
 	// Withdraw the free twin first and add it last: never two offers at once for one order amount.
@@ -312,9 +350,22 @@ const tags = (areaId: string, role: DeliveryMethodRole) => [
 	{ key: DELIVERY_METHOD_KEYS.role, value: role },
 ];
 
-/** What the checkout offers for an area: its fee and threshold, or 0 for a request (fee to be confirmed). */
-const offerOf = (area: { pricing: string; fee: number | null; freeFrom: number | null }) =>
-	area.pricing === "quote" ? { fee: 0, freeFrom: null } : { fee: area.fee ?? 0, freeFrom: area.freeFrom };
+/**
+ * What the checkout offers for an area: its fee and threshold, or 0 for a request (fee to be
+ * confirmed). With the national policy configured, a domestic area's free twin follows the policy
+ * (no per-area threshold).
+ */
+const offerOf = (
+	area: { pricing: string; fee: number | null; freeFrom: number | null; countries: string[] },
+	nationalPolicy = false,
+) => {
+	const national = nationalPolicy && area.countries.length === 0;
+	if (area.pricing === "quote") return { fee: 0, freeFrom: null, national };
+	return { fee: area.fee ?? 0, freeFrom: national ? null : area.freeFrom, national };
+};
+
+/** The national policy is configured for this channel (on or off). */
+const nationalMode = (settings: DeliverySettings) => settings.freeDelivery !== undefined;
 
 /* ------------------------------------------------------------------ shared flow */
 
@@ -400,8 +451,11 @@ export function createArea(
 			}
 			created.push(quoteMethodId);
 		}
+		// National policy: every domestic area gets its free twin (no per-area threshold).
+		const national = nationalMode(settings) && !international;
+		if (national) value.freeFrom = null;
 		let freeMethodId: string | null = null;
-		if (!quote && value.freeFrom !== null) {
+		if (national || (!quote && value.freeFrom !== null)) {
 			freeMethodId = await createMethod(session, zoneId, value);
 			if (!freeMethodId) {
 				await undo();
@@ -441,7 +495,7 @@ export function createArea(
 			audit("livraison.action.failed", { userId: session.identity.id, action: "create" });
 			return { ok: false, message: "L'enregistrement a échoué. Rien n'a été modifié : réessayez." };
 		}
-		if (input.active && !(await applyListings(session, state, area, offerOf(value))))
+		if (input.active && !(await applyListings(session, state, area, offerOf(value, nationalMode(settings)))))
 			return { ok: false, message: PARTIAL };
 		audit("livraison.area.created", {
 			userId: session.identity.id,
@@ -516,7 +570,17 @@ export function updateArea(
 		if (quote && stored.quoteMethodId && !(await updateMethod(session, stored.quoteMethodId, value)))
 			return { ok: false, message: PARTIAL };
 		let freeMethodId = stored.freeMethodId;
-		if (!quote && value.freeFrom !== null && !freeMethodId) {
+		const national = nationalMode(settings) && value.countries.length === 0;
+		if (national) value.freeFrom = null;
+		if (national) {
+			// National policy: the twin stays (created if missing); never a per-area threshold.
+			if (!freeMethodId) {
+				if (!zoneId) return { ok: false, message: PARTIAL };
+				freeMethodId = await createMethod(session, zoneId, value);
+				if (!freeMethodId || !(await setMetadata(session, freeMethodId, tags(areaId, "free"), [])))
+					return { ok: false, message: PARTIAL };
+			} else if (!(await updateMethod(session, freeMethodId, value))) return { ok: false, message: PARTIAL };
+		} else if (!quote && value.freeFrom !== null && !freeMethodId) {
 			if (!zoneId) return { ok: false, message: PARTIAL };
 			freeMethodId = await createMethod(session, zoneId, value);
 			if (!freeMethodId || !(await setMetadata(session, freeMethodId, tags(areaId, "free"), [])))
@@ -524,7 +588,7 @@ export function updateArea(
 		} else if (!quote && value.freeFrom !== null && freeMethodId) {
 			if (!(await updateMethod(session, freeMethodId, value))) return { ok: false, message: PARTIAL };
 		}
-		const freeToRemove = value.freeFrom === null ? freeMethodId : null;
+		const freeToRemove = !national && value.freeFrom === null ? freeMethodId : null;
 		if (freeToRemove) freeMethodId = null;
 
 		const privateOk = await setMetadata(
@@ -552,7 +616,7 @@ export function updateArea(
 			areas: settings.areas.map((area) => (area.id === areaId ? nextArea : area)),
 		});
 		if (!rev) return { ok: false, message: PARTIAL };
-		const offer = input.active ? offerOf(value) : null;
+		const offer = input.active ? offerOf(value, nationalMode(settings)) : null;
 		if (freeToRemove) await listMethod(session, freeToRemove, state.channel.id, null);
 		if (!(await applyListings(session, state, nextArea, offer))) return { ok: false, message: PARTIAL };
 		if (freeToRemove) await deleteMethod(session, freeToRemove);
@@ -585,7 +649,12 @@ export function setAreaActive(
 		// Withdrawn: Saleor first, then the checkout list. Offered: the reverse.
 		const offeredRev = active ? await mirror(true) : null;
 		if (active && !offeredRev) return SALEOR_DOWN;
-		const ok = await applyListings(session, state, area, active ? offerOf(area) : null);
+		const ok = await applyListings(
+			session,
+			state,
+			area,
+			active ? offerOf(area, nationalMode(settings)) : null,
+		);
 		if (!ok) return SALEOR_DOWN;
 		const rev = active ? offeredRev : await mirror(false);
 		audit(active ? "livraison.area.activated" : "livraison.area.deactivated", {
@@ -691,6 +760,183 @@ export function moveArea(
 		audit("livraison.areas.reordered", { userId: session.identity.id });
 		return { ok: true, rev, message: "Ordre enregistré." };
 	});
+}
+
+/* ------------------------------------------------------- national free delivery */
+
+export function parseFreeDeliveryInput(raw: unknown): { enabled: boolean; threshold: number | null } {
+	const value = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+	return { enabled: value.enabled === true, threshold: toWhole(value.threshold) };
+}
+
+/**
+ * « Livraison offerte partout au Sénégal »: turn on, change the amount, or turn off.
+ *
+ * Never advertised inconsistently:
+ * - The policy (`freeDelivery` in `murideen.delivery`) and its history entry are written in **one**
+ *   metadata write; the storefront and the shipping filter only ever read that value.
+ * - Turning on: the policy is first recorded as off (when it never existed), every domestic area
+ *   then gets its free twin and its unbounded listings, Saleor is read back, and only when every
+ *   area is ready is the policy written on. An interruption leaves the policy off (free twins are
+ *   then excluded by the rule) and the page says what remains; « Enregistrer » again resumes.
+ * - Turning off or changing the amount: one write. Free twins stay listed and are excluded by the
+ *   rule, so unconfirmed orders never lose their method.
+ * Previous orders keep the policy of their time (history), so nothing here changes them.
+ */
+export function saveFreeDelivery(
+	session: StaffSession,
+	raw: unknown,
+	expectedRev: unknown,
+): Promise<DeliveryResult> {
+	return onFreshState(
+		session,
+		"livraison.manage",
+		"free-delivery",
+		expectedRev,
+		async ({ state, settings }) => {
+			const input = parseFreeDeliveryInput(raw);
+			if (
+				input.enabled &&
+				(input.threshold === null || input.threshold < 1 || input.threshold > DELIVERY_LIMITS.maxFee)
+			)
+				return {
+					ok: false,
+					message: "Vérifiez les champs signalés.",
+					fieldErrors: { freeFrom: "Indiquez un montant entier en francs CFA." },
+				};
+			if (state.freeHistory === null) return UNREADABLE;
+			const now = new Date().toISOString();
+			const current = settings.freeDelivery;
+			const history = (entry: { enabled: boolean; threshold: number | null }) => [
+				{
+					key: FREE_DELIVERY_HISTORY_KEY,
+					value: JSON.stringify(appendFreeDeliveryHistory(state.freeHistory ?? [], { at: now, ...entry })),
+				},
+			];
+
+			if (!input.enabled) {
+				if (!current?.enabled)
+					return {
+						ok: true,
+						rev: deliveryRevision(state.raw),
+						message: "La livraison offerte est déjà désactivée.",
+					};
+				const policy: FreeDeliveryPolicy = { enabled: false, threshold: current.threshold, since: now };
+				const rev = await writeSettings(
+					session,
+					state,
+					{ ...settings, freeDelivery: policy },
+					history({ enabled: false, threshold: current.threshold }),
+				);
+				if (!rev) return SALEOR_DOWN;
+				audit("livraison.free_delivery.disabled", { userId: session.identity.id });
+				return {
+					ok: true,
+					rev,
+					message:
+						"Livraison offerte partout au Sénégal désactivée. Les commandes déjà passées gardent leur livraison offerte.",
+				};
+			}
+
+			const threshold = input.threshold as number;
+			let working: DeliveryState = state;
+			let workingSettings: DeliverySettings = settings;
+			const ready = current !== undefined && nationalIssues(state.areas).length === 0;
+			if (!ready) {
+				// 1. Recorded as off before anything is listed (only when never configured): free twins
+				//    created below are excluded by the rule until the policy is on.
+				if (current === undefined) {
+					const off: FreeDeliveryPolicy = { enabled: false, threshold: null, since: now };
+					const rev = await writeSettings(session, working, { ...workingSettings, freeDelivery: off });
+					if (!rev) return SALEOR_DOWN;
+					workingSettings = { ...workingSettings, freeDelivery: off };
+				}
+				// 2. Every domestic area: its free twin, recorded at once (never orphaned), then listed.
+				const areas = [...workingSettings.areas];
+				let changed = false;
+				// A free twin withdrawn or deleted outside Studio is repaired here; any other problem of
+				// the area (its fee method gone) is left to the merchant.
+				const repairable = (view: AreaView) => !view.problem || view.problem.includes("livraison offerte");
+				for (const [index, stored] of areas.entries()) {
+					const view = areaById(working, stored.id);
+					if (!view || !repairable(view) || !isDomesticArea(view)) continue;
+					if (!stored.freeMethodId || !view.freeExists) {
+						const zoneId = working.zoneId;
+						if (!zoneId) return { ok: false, message: PARTIAL };
+						const twin = await createMethod(session, zoneId, {
+							name: view.name,
+							minDays: view.minDays,
+							maxDays: view.maxDays,
+						});
+						if (!twin) return { ok: false, message: PARTIAL };
+						if (!(await setMetadata(session, twin, tags(stored.id, "free"), []))) {
+							await deleteMethod(session, twin);
+							return { ok: false, message: PARTIAL };
+						}
+						areas[index] = { ...stored, freeMethodId: twin };
+						changed = true;
+					}
+				}
+				if (changed) {
+					const rev = await writeSettings(session, working, { ...workingSettings, areas });
+					if (!rev) return { ok: false, message: PARTIAL };
+					workingSettings = { ...workingSettings, areas };
+				}
+				for (const stored of workingSettings.areas) {
+					const view = areaById(working, stored.id);
+					if (!view || !repairable(view) || !isDomesticArea(view)) continue;
+					const area = { methodId: stored.methodId, freeMethodId: stored.freeMethodId };
+					const listed = view.active
+						? await applyListings(session, working, area, offerOf(view, true))
+						: stored.freeMethodId
+							? await listMethod(session, stored.freeMethodId, working.channel.id, null)
+							: true;
+					if (!listed) return { ok: false, message: PARTIAL };
+					// The Phase 7B per-area threshold is gone: one national threshold.
+					if (view.freeFrom !== null)
+						await setMetadata(
+							session,
+							stored.methodId,
+							[],
+							[{ key: DELIVERY_PRIVATE_KEYS.freeFrom, value: "" }],
+						);
+				}
+				// 3. Read Saleor back: only a consistent setup is ever advertised.
+				const reread = await readDeliveryState(session);
+				if (reread.status !== "ok" || !reread.data.settings) return SALEOR_DOWN;
+				working = reread.data;
+				workingSettings = reread.data.settings;
+				const issues = nationalIssues(working.areas);
+				if (issues.length > 0) {
+					audit("livraison.action.failed", { userId: session.identity.id, action: "free-delivery" });
+					return {
+						ok: false,
+						message: `La livraison offerte reste désactivée : ${issues
+							.map((issue) => `« ${issue.name} » — ${issue.message}`)
+							.join(" ")} Corrigez ces zones puis enregistrez à nouveau.`,
+					};
+				}
+			}
+			// 4. One write: the policy on (or its new amount) and its history entry.
+			const policy: FreeDeliveryPolicy = { enabled: true, threshold, since: now };
+			const rev = await writeSettings(
+				session,
+				working,
+				{ ...workingSettings, freeDelivery: policy },
+				history({ enabled: true, threshold }),
+			);
+			if (!rev) return { ok: false, message: ready ? SALEOR_DOWN.message : PARTIAL };
+			audit(current?.enabled ? "livraison.free_delivery.updated" : "livraison.free_delivery.enabled", {
+				userId: session.identity.id,
+				threshold,
+			});
+			return {
+				ok: true,
+				rev,
+				message: `Livraison offerte partout au Sénégal dès ${formatFcfa(threshold)}. Les commandes déjà passées ne changent pas.`,
+			};
+		},
+	);
 }
 
 /* ------------------------------------------------------------------ pickup */
