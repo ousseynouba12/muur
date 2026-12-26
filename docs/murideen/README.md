@@ -10,9 +10,12 @@ See also: [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) · [BRAND-ASSETS.md](BRAND-ASSETS
 [EMAILS.md](EMAILS.md) (transactional e-mails) ·
 [PRODUCTION.md](PRODUCTION.md) (production configuration checklist).
 
-Delivery areas, fees, delays, free delivery and pickup: see `DELIVERY.md` (Phase 7B).
+Delivery areas, fees, delays, free delivery and pickup: see `DELIVERY.md` (Phase 7B; national free
+delivery « Livraison offerte partout au Sénégal », Phase 8C).
 Gift cards (purchase, issuance, redemption, restoration, refunds, Studio): see `GIFT-CARDS.md`
 (Phase 8A).
+Promotions (catalogue promotions, codes, automatic cart offers, Studio « Promotions »): see `PROMOTIONS.md`
+(Phase 8B).
 
 ## Architecture (what changed)
 

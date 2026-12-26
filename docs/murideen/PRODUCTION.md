@@ -317,6 +317,37 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
 - [ ] Re-run the gift card tests after any Saleor upgrade (issuance, redemption locks,
       `giftCardBalanceAdjust`, the gift card e-mail payload, the race scenarios).
 
+## 11. Promotions (Phase 8B, `PROMOTIONS.md`)
+
+- [ ] **Remove Saleor's demo promotions and codes** from the production channel before launch (today
+      `default-channel` still carries « Happy … day! » promotions and four demo vouchers).
+- [ ] Saleor's Celery **beat scheduler** runs in production (the worker started with `-B`, or a beat
+      service): without it scheduled promotions never start or end and discounted prices are never
+      recalculated.
+- [ ] The production storefront revalidation webhook listens to
+      `PRODUCT_VARIANT_DISCOUNTED_PRICE_UPDATED` (subscription aliasing `variant: productVariant`, see
+      the studio-test webhook), so promotion prices reach product pages and listings within a minute.
+- [ ] `MURIDEEN_OFFER_CODE_SECRET` (≥ 32 random characters, same value) in the storefront's and
+      Studio's server environments; never `NEXT_PUBLIC_*`. Without it automatic offers are off.
+- [ ] MANAGE_DISCOUNTS (and MANAGE_CHANNELS) for the owner only: Saleor's discount permission also
+      allows writing from the Dashboard.
+- [ ] Gift cards stay in a category of their own (the gift card guard of catalogue promotions is by
+      category); re-save « toute la boutique » promotions after creating a category.
+- [ ] Re-run the promotion tests after any Saleor upgrade (predicate evaluation, end-now behaviour,
+      voucher eligibility, discount propagation).
+
+## 12. Livraison offerte partout au Sénégal (Phase 8C, `DELIVERY.md`)
+
+- [ ] The production shipping-filter webhook subscription carries the checkout lines
+      (`lines { quantity requiresShipping undiscountedUnitPrice { amount currency }
+  undiscountedTotalPrice { amount currency } }`) — without them free delivery is never granted.
+- [ ] Configure the national policy in Studio after the delivery areas; check « Livraison » shows no
+      « À corriger ».
+- [ ] The storefront's channel-metadata revalidation webhook is active (the advertised threshold).
+- [ ] Install the updated `order-totals` partial with the other e-mail templates (« Offerte »).
+- [ ] Decide the tax treatment if a tax rate is ever applied in Senegal (the threshold uses listed
+      prices before tax).
+
 ## 9. Deployment constraints (Studio and notifications)
 
 - **Exactly one MURIDEEN Studio instance**: a single long-running `next start` process (one

@@ -308,3 +308,113 @@ amount).
 - **Stock** stays reserved while a request waits; no automatic expiry (by decision).
 - **Several Studio instances**: the in-process lock is per instance; the lease and the final read
   cover the rest.
+
+## Livraison offerte partout au Sénégal (Phase 8C)
+
+One national free-delivery threshold replaces the per-area thresholds above. Managed in Studio →
+Ma vitrine → Livraison (« Livraison offerte partout au Sénégal »: on / off, one amount in F CFA).
+Installed and tested on studio-test only.
+
+### Rule (one calculation everywhere)
+
+`src/lib/merchant-settings/free-delivery.ts`: the cart qualifies when the **original merchandise
+subtotal** of the items that need delivery reaches the threshold — listed prices × quantities,
+before catalogue promotions, codes, automatic offers and gift cards. A commercial discount never
+removes free delivery. Digital gift cards need no delivery and never count (a gift-card-only cart
+shows nothing). The inputs are always Saleor's figures: checkout lines (`undiscountedTotalPrice`,
+`requiresShipping`) and order lines (`undiscountedTotalPrice.net`, `isShippingRequired`). The same
+function runs in the shipping-filter webhook, the storefront server, the progress indicator and
+Studio.
+
+- Every Senegalese destination, including those normally handled by request: a **listed** locality
+  of a « Tarif sur devis » area goes straight to a normal order with free delivery (same address
+  checks as a fixed-fee area); an **unlisted** locality (« autres destinations ») stays a request so
+  the merchant confirms the delivery is possible — the checkout shows « Livraison offerte, à
+  confirmer », and Studio treats it as a logistical check, not a price to calculate: « Livraison
+  offerte à confirmer », « Livraison à confirmer », delivery row « Offerte, à confirmer »; « Confirmer
+  la livraison offerte » records it at 0 (any other fee is refused on the server), then « Envoyer les
+  instructions de règlement » once the delivery is confirmed possible — or the order is cancelled.
+  Payment waits for that confirmation. Paid requests keep their existing wording.
+- Below the threshold each area keeps its fee. International delivery is not concerned. Pickup and
+  « Livraison offerte » codes are unchanged.
+
+### Why not Saleor's own bounds
+
+Saleor's `minimumOrderPrice` / `maximumOrderPrice` compare the subtotal **after** discounts (and
+after whole-order vouchers), so a discount could remove free delivery. With the national policy,
+each domestic area has a free twin (role `free`) listed at 0 next to its fee (or its request
+method), both **without** price bounds, and the choice is made by the shipping filter: Saleor
+refuses the excluded method, through the storefront or its public API.
+
+### Enforcement
+
+1. **Saleor (primary)**: the `CHECKOUT_FILTER_SHIPPING_METHODS` subscription now also carries the
+   checkout lines (`quantity`, `requiresShipping`, `undiscountedUnitPrice`,
+   `undiscountedTotalPrice`) — verified on studio-test: Saleor signs and sends the original prices
+   (9 000 and 2 × 4 000 while the lines cost 8 100 and 7 200 after a code). Below the threshold the
+   free twin is excluded; from it the fee (or the listed locality's request) is excluded — only
+   when Saleor actually offers the twin, so a twin missing or withdrawn outside Studio never leaves
+   a customer without delivery. A payload without lines never grants free delivery.
+2. **Storefront server**: delivery options, the final check before ordering, and
+   `reconcileNationalDelivery` (`src/lib/custom/national-delivery-sync.ts`) after every cart,
+   address or delivery change: the chosen area is kept and switched between its fee and its free
+   twin; a change at the last moment cancels the placement and shows the new total.
+3. **Studio hold** « Livraison offerte à vérifier »: an order on a free twin whose own lines did not
+   reach the threshold **in force when it was placed** (or while the policy was off), or an unlisted
+   locality / foreign address on a free twin. Payment confirmation and shipment wait until the
+   payments role accepts it (audited, kind `free`) or cancels it. No amount changes.
+
+The order page says why a delivery costs nothing: « Livraison offerte partout au Sénégal », « …
+(demande confirmée) », « Retrait gratuit » or « Frais de livraison confirmés à 0 »; a « Livraison
+offerte » code stays a discount line (« Code promo … »). Customer-writable metadata
+(`murideen_delivery_offered`) is used for wording only, never as proof.
+
+### History and configuration safety
+
+- The policy is `freeDelivery` in `murideen.delivery`; every change is appended to
+  `murideen.delivery.free_history` **in the same metadata write**. Orders are judged by the policy
+  of their creation time: raising the threshold or turning the policy off never holds a legitimate
+  order (tested), and Saleor keeps every order's amounts.
+- Turning on: recorded as off first (when never configured), each domestic area gets its free twin
+  (recorded at once, never orphaned) and unbounded listings, Saleor is read back, and only a
+  consistent setup is written on. Interrupted → the policy stays off and the page says what remains;
+  « Enregistrer » resumes and also repairs a twin withdrawn or deleted outside Studio.
+- Turning off / changing the amount: one write; twins stay listed (excluded by the rule), so
+  unconfirmed orders never lose their method.
+- The zone editor no longer has a per-zone threshold; an older one is replaced when the national
+  policy is saved.
+
+### Storefront
+
+- Cart drawer and cart page: a discreet progress bar (« Plus que X F CFA pour profiter de la livraison
+  offerte partout au Sénégal ! », then « La livraison vous est offerte partout au Sénégal. »),
+  computed on the server from the live policy and the cart's own lines — no login, address or zone.
+- Product page and cart drawer: « Livraison offerte partout au Sénégal dès X F CFA ». Never shown on
+  gift cards. The cart page summary reads « Livraison offerte au Sénégal » once the threshold is reached.
+- **Never advertised inconsistently**: the progress bar and « dès X F CFA » appear only when Saleor
+  (public `shop.availableShippingMethods`, read live) lists the free twin at 0 for every offered
+  domestic area; otherwise nothing is promised until Studio repairs the setup (« À corriger »,
+  « Enregistrer »). Saleor's public bound fields are deprecated, so the bounds are checked by Studio
+  (staff API) before the policy is written on.
+- The `{freeShippingThreshold}` placeholder of the merchant's copy (announcement bar) uses the national
+  threshold once the policy is configured (empty while off), formatted in the channel currency Studio
+  records in `murideen.delivery` (the storefront cannot read it without a token). This text is
+  cached: unlike the progress bar it is not hidden during a temporary inconsistency.
+- A delivery at 0 reads « Offerte » (checkout, summary, final step, confirmation, e-mails); pickup
+  keeps « Gratuit ».
+
+### Limitations
+
+- **Announcement bar**: the `{freeShippingThreshold}` placeholder is resolved in the cached
+  storefront copy (busted by Saleor's channel-metadata webhook when the policy changes). Unlike the
+  progress bar and « dès X F CFA », it is not hidden during a temporary inconsistency (a free twin
+  withdrawn outside Studio) until the copy is refreshed or Studio repairs the setup.
+- **Webhook unavailable** (storefront down, no answer within Saleor's timeout): Saleor offers both the
+  fee and the free twin; the storefront still filters for its customers, and an order placed through
+  Saleor's public API with free delivery below the threshold is held in Studio (tested).
+- **Completion straight after a cart change** through the public API (the 7B refresh gap): Saleor
+  created the order on studio-test; Studio holds it (tested).
+- The threshold uses listed prices before tax (Senegal is entered before tax at 0 % today).
+- A free twin withdrawn outside Studio: customers pay the fee until « Enregistrer » repairs it (the
+  page says « À corriger »).
+- Dashboard orders are not filtered (as before).

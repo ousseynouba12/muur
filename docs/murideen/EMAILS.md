@@ -457,6 +457,20 @@ payments only when one is recorded; keep the claims, idempotency and « Notifica
 cliente » statuses; record every sending (the resend recording gap below disappears); replace the
 deprecated `externalNotificationTrigger`. Every template is re-tested in Mailpit.
 
+### Free delivery in e-mails (Phase 8C)
+
+The delivery row reads « Offerte » for the national free delivery (`murideen_delivery_offered`,
+wording only), « Offerte, à confirmer » for a qualifying request not yet confirmed, and Studio writes
+« Offerte » as the confirmed fee label when it confirms such a request at 0. Installed on studio-test
+(received, confirmed, payment confirmed). Lifecycle unchanged.
+
+### Discounts in e-mails (Phase 8B)
+
+Totals show « Sous-total » before an order-level discount (Saleor's subtotal is already net of it),
+then the discount labelled with `murideen_discount_name` — an automatic cart offer's merchant name,
+or « Code X » for a typed code — then the total. An automatic offer's hidden code never appears
+(`order.voucher_code` is no longer printed). Lifecycle unchanged (Phase 10).
+
 ### Reliability, honestly
 
 - No e-mail retry ever repeats a payment, a refund or a stock movement: Studio de-duplicates

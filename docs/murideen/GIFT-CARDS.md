@@ -179,6 +179,11 @@ lock, and deducts the card later, under the card's lock, without checking « act
 
 ### Phase 8B acceptance requirement (discounts and gift cards)
 
+Status (Phase 8B): met on studio-test — catalogue promotions, codes and automatic cart offers, alone
+and combined, with one and two gift cards (full and partial coverage) produced no gap, and a real gap
+stays blocked (see `PROMOTIONS.md`). Saleor reports order-level discounts inside the subtotal and
+delivery discounts inside the delivery price, so the formula needed no change.
+
 Legitimate catalogue discounts (Saleor promotions on products), promotional codes (vouchers,
 including entire-order, shipping and specific-product vouchers) and cart-level (order) promotions,
 **combined with gift card redemption**, must never produce a false « Écart carte cadeau ». Phase 8B
@@ -227,3 +232,40 @@ subtotal, the gap formula must take them into account before Phase 8B is accepte
   plaisir d'offrir », amount and code are).
 - **Search index**: a new card may take a few minutes to appear in Studio's search (Saleor indexes
   in the background); the list itself shows it at once.
+
+## Thumbnail on product cards and in the cart (Phase 8B closing fix)
+
+The gift card has no photograph in Saleor. Product cards used Paper's default `"/placeholder.svg"`
+for products without media, a file MURIDEEN does not ship, so the card showed a broken image. Now:
+
+- Products without media get `image: null` and the card's Bissap fallback (monogram); the gift card
+  (product type kind `GIFT_CARD`) gets `GiftCardThumbnail`
+  (`src/ui/components/shared/gift-card-thumbnail.tsx`): the product page card's face set upright —
+  Bissap surface, wordmark, signature motif, « Carte cadeau », no amount. Used on the homepage,
+  catalogue, search (page and overlay), favourites, cart page and cart drawer. The product page keeps
+  its own drawn card with the chosen amount.
+- A photograph that fails to load (missing upload, unreachable media host) falls back to the monogram
+  (`ProductCardImage`, `ProductThumbnail`), including a failure that happens before the page's scripts
+  run (checked when the image attaches — Safari). Tested in Chromium and WebKit, desktop and mobile.
+- Paper core drift declared in `paper-version.json` (`contract/listing.ts`: nullable `image`,
+  `isGiftCard`).
+- Gift-card-only carts: the cart page reads « Carte cadeau envoyée par e-mail », the cart drawer has
+  no delivery row, and no free-delivery progress is shown (nothing to deliver). Physical carts are
+  unchanged.
+
+## Test note: the staged redemption / refund race (8A suite, scenario « r »)
+
+The 8A end-to-end suite reproduces a gift card redemption and a refund at the same instant with a
+test-only Postgres lock controller (`race_ctl.py`, copied into the local Saleor container for the run;
+never part of the product). Occasionally the staged interleaving does not happen on a given attempt
+(the card is debited before the lock is taken), and the suite stops with « race not reproduced … check
+for stale locks » after about 230 passed checks. This is the harness's timing on a busy local machine,
+not a product failure: the product's checks are not reached on that attempt.
+
+A second symptom seen once: in the « ordre-inverse » interleaving the controller's lock queue timed
+out (441 s), Studio's refund then answered « Le service est momentanément indisponible. Rien n'a été
+modifié » and the three checks expecting that refund failed (237/240). The product stayed safe —
+nothing recorded twice, no uncovered amount — but the scenario did not run as staged.
+
+Full reruns passed 240/240 in Phases 8B and 8C. A future harness could retry the staging step instead
+of stopping, and fail the scenario as « not staged » rather than as a product check.
