@@ -13,7 +13,7 @@
 <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">Votre demande de livraison n° {{order.number}} a bien été enregistrée. Les frais de livraison restent à confirmer : MURIDEEN vous les communiquera sur WhatsApp, avec le montant final à régler.</p>
 <p style="margin:0 0 16px;font-size:15px;line-height:1.6;"><strong>Ne réglez rien pour l'instant.</strong> Les instructions de règlement vous seront envoyées par e-mail une fois les frais de livraison confirmés.</p>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;"><tr>
-<td style="background-color:#F6E8EC;border:1px solid #D7A1B6;border-radius:999px;padding:6px 14px;font-size:13px;color:#982653;font-weight:bold;">Frais de livraison à confirmer</td>
+<td style="background-color:#F6E8EC;border:1px solid #D7A1B6;border-radius:999px;padding:6px 14px;font-size:13px;color:#982653;font-weight:bold;">{{#if order.metadata.murideen_delivery_offered}}Livraison à confirmer{{else}}Frais de livraison à confirmer{{/if}}</td>
 </tr></table>
 {{else}}
 {{#if order.metadata.murideen_gift_card_order}}
