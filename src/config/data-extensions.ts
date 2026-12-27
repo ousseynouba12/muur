@@ -70,11 +70,5 @@ export const dataExtensions: {
 		// MANAGE_CHANNELS only), not the general SALEOR_APP_TOKEN.
 		MerchantSettlementSettingsAdmin: { access: "live", auth: "none" },
 		MerchantSettlementSettingsUpdate: { access: "mutate", auth: "none" },
-		// Payment-confirmation e-mail on ORDER_FULLY_PAID (src/lib/custom/order-payment-notification.ts).
-		// Explicit Authorization header with SALEOR_NOTIFICATIONS_APP_TOKEN (MANAGE_ORDERS only).
-		OrderPaymentNotificationState: { access: "live", auth: "none" },
-		OrderPaymentNotificationClaim: { access: "mutate", auth: "none" },
-		OrderPaymentNotificationRelease: { access: "mutate", auth: "none" },
-		OrderPaymentConfirmationTrigger: { access: "mutate", auth: "none" },
 	},
 };

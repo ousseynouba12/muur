@@ -9,13 +9,13 @@ vi.mock("./client", () => ({
 }));
 vi.mock("./cache/manifest", () => ({ applyCacheProfile: () => undefined }));
 vi.mock("./operations", () => ({
-	operationNameFromDocument: () => "OrderPaymentNotificationState",
+	operationNameFromDocument: () => "MerchantSettlementSettingsAdmin",
 	resolveOperationCall: () => ({ access: "live", auth: "none" }),
 }));
 
 const { liveQuery } = await import("./access");
 
-const doc = { toString: () => 'query OrderPaymentNotificationState { order(id: "x") { id } }' } as never;
+const doc = { toString: () => 'query MerchantSettlementSettingsAdmin { order(id: "x") { id } }' } as never;
 
 describe("liveQuery per-call headers (core override, see paper-version.json)", () => {
 	beforeEach(() => executeGraphQL.mockClear());

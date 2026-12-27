@@ -91,10 +91,6 @@ Rows are keyed by file and enclosing function, not line, so formatting does not 
 | cachedQuery      | ChannelMerchantSettingsDocument          | CACHE_PROFILES.channels                       | src/lib/custom/merchant-settlement.ts › fetchMerchantSettlementSettings                       |
 | liveQuery        | NationalDeliveryCheckoutDocument         | —                                             | src/lib/custom/national-delivery-sync.ts › reconcile                                          |
 | mutate           | NationalDeliverySelectDocument           | —                                             | src/lib/custom/national-delivery-sync.ts › reconcile                                          |
-| liveQuery        | OrderPaymentNotificationStateDocument    | —                                             | src/lib/custom/order-payment-notification.ts › handleOrderFullyPaid                           |
-| mutate           | OrderPaymentConfirmationTriggerDocument  | —                                             | src/lib/custom/order-payment-notification.ts › handleOrderFullyPaid                           |
-| mutate           | OrderPaymentNotificationClaimDocument    | —                                             | src/lib/custom/order-payment-notification.ts › handleOrderFullyPaid                           |
-| mutate           | OrderPaymentNotificationReleaseDocument  | —                                             | src/lib/custom/order-payment-notification.ts › handleOrderFullyPaid                           |
 | cachedQuery      | StorefrontCollectionsDocument            | CACHE_PROFILES.collections                    | src/lib/custom/storefront-merch.ts › fetchCollections                                         |
 | cachedQuery      | StorefrontCategoriesDocument             | CACHE_PROFILES.categories                     | src/lib/custom/storefront-merch.ts › getCategoryTree                                          |
 | liveQuery        | ProductsBySlugsDocument                  | —                                             | src/lib/custom/storefront-merch.ts › getFavoriteProductsLive                                  |
