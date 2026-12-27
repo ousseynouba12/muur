@@ -16,20 +16,19 @@ const keys = (caps: Capability[]) =>
 
 describe("filterNavigation", () => {
 	it("shows only what the staff member can access", () => {
-		expect(keys(["studio.access", "overview.view"])).toEqual(["overview", "statistics"]);
-		expect(keys(["overview.view", "orders.view", "orders.fulfill"])).toEqual([
-			"overview",
-			"orders",
-			"statistics",
-		]);
-		expect(keys(["overview.view", "inventory.manage"])).toEqual([
-			"overview",
-			"catalogue[stocks]",
-			"statistics",
-		]);
+		expect(keys(["studio.access", "overview.view"])).toEqual(["overview"]);
+		expect(keys(["overview.view", "orders.view", "orders.fulfill"])).toEqual(["overview", "orders"]);
+		expect(keys(["overview.view", "inventory.manage"])).toEqual(["overview", "catalogue[stocks]"]);
 		expect(keys(["overview.view", "catalogue.manage", "inventory.manage"])).toEqual([
 			"overview",
 			"catalogue[products,categories,collections,stocks]",
+		]);
+	});
+
+	it("shows Statistiques only with the statistics capability (owner and payments staff)", () => {
+		expect(keys(["overview.view", "orders.view", "stats.view"])).toEqual([
+			"overview",
+			"orders",
 			"statistics",
 		]);
 	});

@@ -57,6 +57,8 @@ export type AuditEvent =
 	| "giftcards.gap.paid"
 	| "giftcards.gap.loss"
 	| "giftcards.gap.refunded"
+	| "stats.refreshed"
+	| "stats.rejected"
 	| "promotions.created"
 	| "promotions.updated"
 	| "promotions.activated"

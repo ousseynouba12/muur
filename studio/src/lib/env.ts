@@ -29,6 +29,12 @@ export type StudioEnv = {
 	 * e-mail, and the plugin's built-in default is in English (STUDIO_REFUNDS_ENABLED=true).
 	 */
 	refundsEnabled: boolean;
+	/**
+	 * Emergency switch for « Statistiques » (STUDIO_STATISTICS_ENABLED=false): when off, the
+	 * statistics pages read nothing from Saleor and say the feature is turned off. On by default
+	 * (development); the initial production deployment sets it to false (docs/murideen/PRODUCTION.md § 13).
+	 */
+	statisticsEnabled: boolean;
 	/** Business timezone for period boundaries (month of collected payments). */
 	timeZone: string;
 	isProduction: boolean;
@@ -123,8 +129,14 @@ export function parseStudioEnv(source: Record<string, string | undefined>): Stud
 		throw new StudioConfigError("STUDIO_REFUNDS_ENABLED must be true or false.");
 	}
 
+	const statisticsFlag = source.STUDIO_STATISTICS_ENABLED?.trim().toLowerCase() ?? "true";
+	if (statisticsFlag !== "true" && statisticsFlag !== "false" && statisticsFlag !== "") {
+		throw new StudioConfigError("STUDIO_STATISTICS_ENABLED must be true or false.");
+	}
+
 	return {
 		refundsEnabled: refundsFlag === "true",
+		statisticsEnabled: statisticsFlag !== "false",
 		timeZone: "Africa/Dakar",
 		saleorApiUrl: url.toString(),
 		storefrontUrl,

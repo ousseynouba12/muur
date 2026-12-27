@@ -17,6 +17,7 @@ export const testEnv: StudioEnv = {
 	secureCookies: false,
 	sessionSecret: "test-secret-0123456789-abcdefghijklmnop",
 	refundsEnabled: true,
+	statisticsEnabled: true,
 	timeZone: "Africa/Dakar",
 	isProduction: false,
 };

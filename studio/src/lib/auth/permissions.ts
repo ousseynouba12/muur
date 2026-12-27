@@ -147,6 +147,9 @@ export const CAPABILITIES = {
 		permissions: ["MANAGE_DISCOUNTS", "MANAGE_CHANNELS"],
 		role: "owner",
 	},
+	// « Statistiques » (Phase 9): owner and payments staff (MANAGE_ORDERS reads every figure needed,
+	// including the gift cards used on each order).
+	"stats.view": { permissions: ["MANAGE_ORDERS"], role: "payments" },
 	// Internal component gallery (off unless STUDIO_COMPONENT_GALLERY=true): owners only.
 	"gallery.view": { permissions: [], role: "owner" },
 } as const satisfies Record<string, Requirement>;

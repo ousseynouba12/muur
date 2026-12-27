@@ -109,8 +109,7 @@ export const NAVIGATION: readonly NavItem[] = [
 		label: "Statistiques",
 		href: "/statistiques",
 		icon: "statistics",
-		anyOf: ["overview.view"],
-		deferred: true,
+		anyOf: ["stats.view"],
 	},
 ];
 
