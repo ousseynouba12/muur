@@ -340,13 +340,71 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
 
 - [ ] The production shipping-filter webhook subscription carries the checkout lines
       (`lines { quantity requiresShipping undiscountedUnitPrice { amount currency }
-  undiscountedTotalPrice { amount currency } }`) — without them free delivery is never granted.
+undiscountedTotalPrice { amount currency } }`) — without them free delivery is never granted.
 - [ ] Configure the national policy in Studio after the delivery areas; check « Livraison » shows no
       « À corriger ».
 - [ ] The storefront's channel-metadata revalidation webhook is active (the advertised threshold).
 - [ ] Install the updated `order-totals` partial with the other e-mail templates (« Offerte »).
 - [ ] Decide the tax treatment if a tax rate is ever applied in Senegal (the threshold uses listed
       prices before tax).
+
+## 13. Statistiques (Phase 9, `STATISTICS.md`)
+
+Statistics are a secondary feature: the shop and the team come first. Measured on local Docker only
+(Phase 9); they **must be validated on the actual production infrastructure before the merchant
+gets them**.
+
+- [ ] Launch with `STUDIO_STATISTICS_ENABLED=false`. The statistics pages then read nothing from
+      Saleor and show « Les statistiques sont désactivées pour le moment. »
+- [ ] Before enabling: on the production Saleor and Studio, measure with statistics off, then
+      while statistics are being calculated (one staff member, then several, plus repeated
+      « Actualiser »): storefront browsing, the complete browser checkout, stock adjustments, order
+      search, payments, shipments and delivery quotes — median, p95 and maximum.
+- [ ] Enable (`true`, restart Studio) only if customer-facing workflows (browsing, checkout) are
+      not materially slower. If they are, statistics stay disabled until the cause is fixed.
+- [ ] After enabling, if the shop ever slows down while statistics are used: set `false` and
+      restart Studio at once.
+- [ ] Statistics access is for the owner and payments staff only (`stats.view`, MANAGE_ORDERS).
+- [ ] The advanced statistics explored during Phase 9 (full-history store, Finances, Commandes et
+      livraison) are not part of the application and are not to be restored in production.
+
+### Performance findings to carry into production (Phase 9, local Docker)
+
+Final benchmark after the 60-second cooldown (`STATISTICS.md`, « Performance »). With realistic use
+(three staff members choosing a period every few seconds, or repeated « Actualiser ») customer and
+staff workflows stayed within measurement noise of the statistics-off baseline. Open findings:
+
+- **Unexplained spike (repeated « Actualiser », first run):** one calculation took 91 s instead of
+  ~45–55 s, browser checkout reached p95 13.9 s / max 15.8 s (baseline p95 9.4 s) and an order search
+  took 22–23 s (baseline max 2.9 s). The repeat run did not reproduce it (checkout 0 %, search
+  max 2.95 s); the cause is not identified. Watch for it in the production measurements.
+- **Continuous page reloading costs, with statistics on or off.** Three staff sessions reloading
+  Studio pages without pause (~230 loads each in ~10 minutes): with statistics **off**, storefront
+  browsing became 2.8 times slower (median 0.39 → 1.08 s, max 4.8 s); with statistics on (and refused
+  by the cooldown in 0.4 s each), checkout +33 % (p95 14.9 s) and staff workflows 2 to 3.5 times
+  slower. Calculations alone do not explain it (the same number at human pace had no effect).
+- **Per-request authentication and channel validation.** Every Studio page — including a refused or
+  cached statistics page — checks the staff session and reads the store channel from Saleor before
+  showing anything. This is deliberate (permissions and channel isolation are re-checked on every
+  request) and must not be weakened or cached across requests to gain speed. Its cost scales with
+  page loads, not with statistics.
+- **Studio's own Saleor requests are slower than direct ones** (0.3–2.4 s per statistics page inside
+  Studio against ~0.1 s for the same request sent directly, locally); transport, headers, tracing and
+  Studio CPU were ruled out, cause not identified.
+
+Requirements before the merchant gets statistics:
+
+- [ ] **Global load test on the production infrastructure** (Saleor, database, Studio, storefront
+      together), not only statistics: storefront browsing and the complete browser checkout under
+      expected and peak traffic, with Studio in use, then with statistics enabled.
+- [ ] **Rate limiting at the infrastructure level** (reverse proxy / hosting platform) for Studio
+      and the storefront — requests per client per second, with burst limits — so that a runaway
+      tab, script or crawler cannot reload pages continuously. Studio's own login limiter and the
+      statistics cooldown do not cover ordinary page loads.
+- [ ] **Validate customer browsing, checkout and the operational workflows** (order search,
+      payments, preparation and shipment, stock adjustments, delivery quotes) with statistics off,
+      then on — median, p95 and maximum — before setting `STUDIO_STATISTICS_ENABLED=true`. Any
+      material slowdown of browsing or checkout keeps statistics disabled.
 
 ## 9. Deployment constraints (Studio and notifications)
 

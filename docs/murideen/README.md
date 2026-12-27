@@ -16,6 +16,8 @@ Gift cards (purchase, issuance, redemption, restoration, refunds, Studio): see `
 (Phase 8A).
 Promotions (catalogue promotions, codes, automatic cart offers, Studio « Promotions »): see `PROMOTIONS.md`
 (Phase 8B).
+Studio « Statistiques » (Vue d'ensemble and Meilleures ventes; definitions, bounded reads, kill switch):
+see `STATISTICS.md` (Phase 9).
 
 ## Architecture (what changed)
 
