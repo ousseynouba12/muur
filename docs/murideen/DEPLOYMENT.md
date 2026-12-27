@@ -1,0 +1,300 @@
+# MURIDEEN — deployment
+
+One server, Docker Compose, no Kubernetes and no managed database. The same files run the
+temporary Azure demonstration and the permanent Netcup server; only `deploy/.env`, the env files
+and the edge mode differ. Production requirements (Saleor, e-mail, payments, staff) stay in
+[PRODUCTION.md](PRODUCTION.md); channel provisioning is described in
+[provisioning/README.md](../../provisioning/README.md).
+
+## 1. Architecture
+
+```
+                 Azure (demonstration)                     Netcup (permanent)
+Internet ──► :80 ACME + redirect, :443 nginx         Cloudflare edge ──► tunnel ──► cloudflared
+                 access gate (password)                    Access JWT checked by cloudflared
+                          │                                           │
+                          └───────────────► nginx ◄───────────────────┘
+                     shop.<host>  studio.<host>  api.<host> (+ /media)  mail.<host>  dashboard.<host>
+                          │            │             │
+                   storefront:3000  studio:3001   api:8000 (2 uvicorn workers)
+                                                  worker (Celery, concurrency 2) · beat (PersistentScheduler)
+                                                  PostgreSQL 15 · Valkey (AOF everysec, noeviction)
+```
+
+| Network                                    | Members                                                   | Purpose                                            |
+| ------------------------------------------ | --------------------------------------------------------- | -------------------------------------------------- |
+| `data` (internal, no route out)            | db, cache, api, worker, beat, migrate, mailpit            | PostgreSQL and Valkey are reachable only by Saleor |
+| `egress`                                   | api, worker, beat, certbot                                | outbound SMTP and webhooks                         |
+| `app` (172.30.10.0/24, nginx fixed at .10) | nginx, storefront, studio, api, tools, mailpit, dashboard | HTTP between nginx and the applications            |
+| `edge` (Cloudflare only)                   | cloudflared, nginx                                        | the tunnel's only way in                           |
+
+- **Only nginx publishes ports**, and only on Azure (80/443). With Cloudflare nothing is
+  published: the origin cannot be reached around Cloudflare.
+- **Server-side calls stay on the server.** The storefront and Studio resolve the public host
+  names to nginx (`extra_hosts`) and call Saleor over TLS:
+  - **Azure:** Let's Encrypt certificates, which are publicly trusted.
+  - **Netcup:** a Cloudflare Origin CA certificate. Node trusts it through `NODE_EXTRA_CA_CERTS`
+    (`deploy/certs/trust/extra-ca.pem`).
+  - No TLS verification is disabled.
+- **Saleor's webhooks go to the public storefront address,** with Saleor's IP filter on. On Azure
+  they come back through the VM's public IP; on Netcup through Cloudflare.
+- **Client IP:**
+  - nginx overwrites `X-Forwarded-For` with the real client address for every public request.
+    The address comes from `CF-Connecting-IP`, trusted only from cloudflared's network.
+  - The applications' own server-side calls keep the IP they forward; Studio forwards the staff
+    member's IP at sign-in.
+  - "Own calls" means exactly the storefront, Studio and tools containers, recognised by their
+    fixed addresses. It never means the whole Docker subnet, whose gateway can carry outside
+    traffic through Docker's proxy (found and fixed during the local validation).
+  - Saleor reads `REAL_IP_ENVIRON=HTTP_X_FORWARDED_FOR,REMOTE_ADDR`.
+- **Rate limits (nginx, per client address):**
+  - pages 20 requests/s (burst 150);
+  - Saleor GraphQL 30 requests/s (burst 100);
+  - sign-in POSTs 10 per minute;
+  - 60 concurrent connections.
+  - Static build files are never limited.
+  - **Why the bursts are generous:** one Studio page prefetches every sidebar link, and
+    Senegalese mobile carriers put many customers behind one shared address. Tighter limits
+    broke Studio's scripts during the local validation.
+  - The limits stop runaway scripts, tabs and crawlers; the applications' own calls are never
+    limited.
+- **Security headers** on every host: HSTS, `X-Content-Type-Options`, `Referrer-Policy`,
+  `Permissions-Policy` and a frame policy. Studio keeps its own stricter headers.
+- **Memory limits:** 5.2 GB in total for the containers, leaving about 2.8 GB of an 8 GB server
+  for Ubuntu, Docker and the page cache.
+
+| Container | db     | cache  | api      | worker   | beat   | storefront | studio | nginx  | mailpit |
+| --------- | ------ | ------ | -------- | -------- | ------ | ---------- | ------ | ------ | ------- |
+| Limit     | 768 MB | 256 MB | 1,280 MB | 1,024 MB | 384 MB | 768 MB     | 512 MB | 128 MB | 128 MB  |
+
+### Access control
+
+|                                    | Azure demonstration                                                                                                                                  | Netcup (permanent)                                                                                                                                                                        |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storefront, API, media             | **Access gate:** one shared password (HTTP Basic on `/__access`), then a random-token cookie for every host. Webhook paths are exempt (HMAC-signed). | Public                                                                                                                                                                                    |
+| Studio                             | Access gate **and** Studio's own staff sign-in                                                                                                       | **Cloudflare Access**: cloudflared validates the Access JWT (signature, audience, expiry), and nginx accepts Studio only from cloudflared's network. Studio's staff sign-in also applies. |
+| Mailpit                            | Access gate                                                                                                                                          | Not deployed                                                                                                                                                                              |
+| Saleor Dashboard (`admin` profile) | Access gate **plus** the administrator IP allowlist (`ADMIN_ALLOW_CIDR`)                                                                             | Cloudflare Access, validated by cloudflared                                                                                                                                               |
+| SSH                                | Azure firewall (NSG): your IP only                                                                                                                   | Netcup firewall: your IP only; key authentication                                                                                                                                         |
+
+**Gate cookie:**
+
+- `murideen_access`, set on the parent domain: `Secure`, `HttpOnly`, `SameSite=Lax`, 7 days.
+- The merchant signs in once, from any network, mobile data included.
+- Rotating `DEMO_ACCESS_TOKEN` and restarting nginx signs everyone out.
+
+## 2. Images
+
+| Image                                 | Tag                           | Built by                                                                                  |
+| ------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------- |
+| `ghcr.io/<owner>/murideen-studio`     | `<sha>`                       | `studio/Dockerfile` (environment-independent)                                             |
+| `ghcr.io/<owner>/murideen-tools`      | `<sha>`                       | `studio/Dockerfile --target tools` (provisioning)                                         |
+| `ghcr.io/<owner>/murideen-storefront` | `<sha>-azure`, `<sha>-netcup` | `deploy/ci/build-storefront.sh` (one per environment: `NEXT_PUBLIC_*` are fixed at build) |
+
+- **Code generation** uses the pinned schema snapshot `schema/saleor-3.23.51.graphql`
+  (`SALEOR_SCHEMA_FILE`). Re-export it on any Saleor upgrade.
+- **The storefront build prerenders pages** that read the channel from Saleor.
+  `build-storefront.sh` starts a throwaway Saleor (the pinned image), provisions the base
+  `murideen` channel in it, and builds against it:
+  - the environment's real API host name points at `127.0.0.1` for the build only;
+  - TLS comes from a throwaway CA passed as a BuildKit secret, never stored in a layer.
+- **`deploy.sh` purges the storefront cache after every deploy,** so build-time data is never
+  served.
+- **No secret is in any image.** Env files are mounted at runtime only.
+- **Reproducible:** base images pinned by digest, `pnpm install --frozen-lockfile`, pinned schema,
+  and the commit recorded in the `org.opencontainers.image.revision` label.
+
+## 3. CI/CD
+
+- `.github/workflows/ci.yml` runs the storefront and Studio verify suites on every push and pull
+  request.
+- `.github/workflows/images.yml` is started by hand (Actions › Images › environment) and pushes
+  linux/amd64 images to GHCR.
+  - Set `SHOP_HOST` and `API_HOST` as variables on the GitHub environments `azure` and `netcup`.
+  - Check once that the three packages are **private** (GitHub › Packages › Package settings).
+- **Deployment is manual on the server, and running the script is the approval.** GitHub has no
+  SSH access to the server.
+
+  ```bash
+  cd /opt/murideen/deploy
+  echo <read-only GHCR token> | docker login ghcr.io -u <github-user> --password-stdin   # once
+  ./scripts/deploy.sh ghcr.io/<owner>/murideen-studio:<sha> ghcr.io/<owner>/murideen-storefront:<sha>-netcup
+  ```
+
+  `deploy.sh` proceeds in this order:
+  1. migrations (a no-op while Saleor is pinned);
+  2. Saleor;
+  3. storefront;
+  4. Studio is **stopped, then started** (never two Studio processes);
+  5. nginx;
+  6. cache purge;
+  7. health checks.
+
+  Every release is appended to `deploy/.release-history`.
+
+- **Rollback:** `./scripts/rollback.sh` redeploys the previous line of the history, then records
+  that as the newest line, so running it twice returns to the newer release. Saleor is pinned and
+  the applications keep no database, so a rollback never touches data.
+- **Removed upstream workflows:**
+
+  | Workflow                      | Why it was removed                                                                              |
+  | ----------------------------- | ----------------------------------------------------------------------------------------------- |
+  | `check-licenses.yaml`         | Used Saleor's private action `saleor/saleor-internal-actions`, which this repository cannot run |
+  | `e2e-preview.yml`, `lint.yml` | Triggered by Vercel deployments                                                                 |
+  | `update_types.yml`            | Pulled Saleor's latest schema, which contradicts the pin                                        |
+  | `build.yml`                   | Built against Saleor's public demo API                                                          |
+
+  The license obligations are unchanged: `LICENSE` and its notice stay.
+  `agent-skills.yml` is kept.
+
+## 4. First installation (any server)
+
+1. **Ubuntu packages:** Docker Engine with the Compose plugin, `openssl`, `python3`.
+2. **Firewall:** SSH from your IP only. 80/443 open only on Azure; nothing inbound on Netcup
+   except SSH.
+3. **Configuration:**
+   - Clone the repository, or copy `deploy/` only, to `/opt/murideen`.
+   - `cp deploy/.env.example deploy/.env`, then fill in the host names, edge mode and image tags.
+   - `./scripts/generate-secrets.sh` creates every env file with fresh secrets and asks for the
+     demonstration password on Azure.
+   - `cp env/provisioning.env.example env/provisioning.env` (SMTP: Mailpit on Azure).
+4. **Edge:**
+   - **Azure:** `docker compose up -d nginx`, then `./scripts/azure-tls.sh`.
+   - **Netcup:** `cloudflared/config.yml` and the tunnel credentials (§7), plus the Origin CA
+     certificate in `certs/tls/origin.pem|key` and its root in `certs/trust/extra-ca.pem`.
+5. **Deploy and create the owner:**
+   - `./scripts/deploy.sh <studio-image> <storefront-image>`.
+   - `docker compose run --rm api python manage.py createsuperuser` creates the owner (you type
+     the password).
+6. **Provision:**
+   - `./scripts/provision.sh base --fresh-install`. It asks for the owner sign-in and creates and
+     then deletes a temporary app token.
+   - Copy the printed `STUDIO_PAYMENT_GROUP_IDS`, and the owner's user ID, into `env/studio.env`.
+   - `docker compose up -d studio`.
+7. **Check:** `./scripts/provision.sh verify` and `./scripts/healthcheck.sh`.
+
+## 5. Azure demonstration, then preparation, then migration
+
+| Day | Step                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Demonstration.** Fresh install (§4) + `./scripts/provision.sh demo`: fictional products without photos, `@example.com` customers, delivery areas, pickup and payment details all labelled « démo » / « COMPTE FICTIF ». All e-mails go to Mailpit (`mail.<host>`, behind the gate). No real transaction is possible: the payment numbers are fictional and nothing reaches a real inbox.                                                                                                                                                                                                                                                     |
+| 2   | **Clean preparation store** (if the merchant approves). `./scripts/reset-to-clean.sh --yes` backs up the demonstration, then replaces the database and media with an empty Saleor. Then `createsuperuser`, `deploy.sh`, `./scripts/provision.sh base --fresh-install` (no demo). Nothing fictional remains.                                                                                                                                                                                                                                                                                                                                    |
+| 2–5 | **The merchant prepares the real store on Azure:** products, photos, prices, SKUs, **initial stock**, categories, collections, banners, About page, delivery areas and prices, pickup, free delivery threshold, contact details, payment numbers (her real numbers are typed only now and never used for a transaction on Azure), prepared promotions. No real sale: the gate keeps the site private. Avoid test orders. If any were placed, `./scripts/purge-test-data.sh --yes` removes orders, checkouts, payments, issued gift cards and customers with Saleor's own `clearorders` command. The catalogue, stock levels and settings stay. |
+| 2–5 | **In parallel:** Netcup server installed (§4) with Cloudflare (§7), validated on an empty database.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 6   | **Migration** (§6).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+### Why a full database migration and not a selective export
+
+The merchant's work spans Saleor's catalogue, stock, Studio's channel settings (delivery,
+pickup, payment numbers, banners, About page, contact), promotions, media and the e-mail
+configuration.
+
+- **Selective export/import** would need custom code for each of those data types, and every
+  gap would be lost work.
+- **Moving the PostgreSQL dump and the media** carries everything, byte for byte, with
+  Saleor's own tools (`pg_dump`/`pg_restore`).
+
+Two things make that move safe:
+
+- the preparation database starts clean on day 2, so no fictional data travels;
+- environment-specific values (URLs, webhooks, SMTP, secrets) are re-applied on Netcup by the
+  idempotent provisioning.
+
+The selective export was therefore not built.
+
+## 6. Migration Azure → Netcup (day 6)
+
+1. **Announce a short maintenance window** (about 30 minutes). The merchant stops editing.
+2. **Final backup on Azure:** `./scripts/backup.sh --final`. It stops Studio, the storefront,
+   the worker and beat, then dumps the database, media and configuration into the encrypted
+   restic repository. The applications stay stopped, so nothing can change after the dump.
+3. **Copy the restic repository to Netcup** (`rsync -a`). It is encrypted, and the password
+   travels separately through the password manager. Keep a copy on your Mac.
+4. **Restore on Netcup** (already installed per §4):
+   - `./scripts/restore.sh <snapshot> --yes`. **Do not** use `--with-config`: Netcup keeps its
+     own URLs, secrets and SMTP settings.
+   - `./scripts/provision.sh base` updates the webhooks to the Netcup URLs and secrets, and the
+     e-mail plugin to Brevo with the templates rebuilt for the real domain. The merchant's
+     settings are kept.
+   - `./scripts/provision.sh rewrite-urls` with
+     `REWRITE_ORIGINS="https://api.<azure-host>=>https://api.<domain>,https://shop.<azure-host>=>https://<domain>"`
+     rewrites media URLs held in « Ma vitrine » settings.
+   - `./scripts/provision.sh verify` fails if any setting or template still points at Azure,
+     sslip.io or localhost.
+5. **The merchant checks her store on Netcup:**
+   - products, photos, prices, stock;
+   - homepage and About page;
+   - delivery areas, prices, pickup, free delivery;
+   - contact details and payment numbers;
+   - prepared promotions.
+6. **Launch test:** PRODUCTION.md §8, the controlled Brevo send, DNS and Access checks.
+7. **Rollback** (Netcup not validated): Azure is untouched. Start it again with
+   `docker compose up -d` and fix Netcup. **Azure resources are deleted only after the merchant
+   approves the Netcup store** (§8).
+
+## 7. Cloudflare (permanent)
+
+Your Cloudflare account handles:
+
+- the registrar;
+- DNS;
+- Zero Trust (Tunnel and Access);
+- Email Routing for incoming business mail.
+
+Brevo SMTP sends the transactional e-mails (PRODUCTION.md §1).
+
+1. **Tunnel:**
+   - `cloudflared tunnel create murideen` gives you the credentials JSON; copy it to
+     `deploy/cloudflared/`.
+   - Write `config.yml` from the example: one ingress rule per host name, all pointing at
+     `http://nginx:80`.
+2. **DNS:** route `<domain>`, `api.<domain>`, `studio.<domain>` and `dashboard.<domain>` to the
+   tunnel.
+3. **Access:**
+   - One self-hosted application each for `studio.<domain>` and `dashboard.<domain>` (allowed
+     e-mails: the team).
+   - Copy each application's AUD tag and your team name into `originRequest.access`:
+     cloudflared then refuses any request without a valid Access token.
+4. **Origin certificate:** create a Cloudflare Origin CA certificate covering `<domain>` and
+   `*.<domain>`.
+   - Save it as `certs/tls/origin.pem` and its key as `certs/tls/origin.key`.
+   - Save the Origin CA root as `certs/trust/extra-ca.pem`, and set
+     `NODE_EXTRA_CA_CERTS=/certs/trust/extra-ca.pem` in the storefront and Studio env files.
+5. **WAF:** skip bot challenges for `/api/revalidate` and `/api/webhooks/*` on the storefront
+   host. These are Saleor's HMAC-signed calls.
+
+## 8. Teardown checklist (Azure)
+
+Only after the merchant has approved the Netcup store:
+
+1. **Last backup:** `./scripts/backup.sh`, then copy the restic repository to your Mac and
+   check it with `restic snapshots`.
+2. **Delete the resource group:** Azure Portal › Resource groups › the MURIDEEN group ›
+   **Delete resource group**. That removes the VM, OS disk, network interface, public IP,
+   network security group and virtual network together.
+3. **Look for leftovers:** search « All resources » for any disk, snapshot, public IP or
+   Network Watcher left behind.
+4. **Check costs:** Cost Management › Cost analysis the next day should show no running
+   resources. Remove any budget alert.
+5. **Revoke access:**
+   - the GHCR token used on the VM;
+   - the gate password, which is no longer valid;
+   - the VM's SSH key, removed from your `~/.ssh/known_hosts`.
+
+## 9. Azure B2ms limits
+
+B2ms is **burstable**: 2 vCPUs with a baseline of about 60 % of the VM, plus CPU credits
+earned while idle (figures from Azure's B-series documentation; check the current values).
+
+- **Normal use** stays under the baseline.
+- **Bursts and their limit:**
+  - The storefront alone peaked at 1.85 cores in the Phase 11A load test.
+  - Sustained load tests, image builds or the statistics calculations (which stay off) drain
+    the credits.
+  - Once the credits are exhausted, the VM is held to its baseline and pages slow down.
+- **Hence:**
+  - images are never built on the VM;
+  - load tests there stay short;
+  - the « CPU Credits Remaining » metric in Azure Monitor shows the state.
+- **The 64 GiB Standard SSD** is enough for the test: the operating system, about 6 GB of
+  images, a database under 100 MB and the media.

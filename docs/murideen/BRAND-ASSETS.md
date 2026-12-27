@@ -43,6 +43,9 @@ generated.
 | `orange-money.png`         | `orange-money-vector-logo-seeklogo/orange-money-seeklogo.png`                                                              | Resized 1996×2000 → 256×256, transparent padding (proportions kept)                                                                 | **Unofficial copy** from SeekLogo, not Orange's own kit. Before production, obtain the official file and usage permission from Orange Money Sénégal.     |
 | `wave.png`                 | `Wave - Transfert d'Argent dans l'App Store.jpg` (App Store share image, 735×386)                                          | Cropped to the app-icon tile only (262 px), page-grey corners outside the icon's rounded shape made transparent, resized to 256×256 | **Provisional, development only.** Replace with the official logo from Wave (Wave Business / account manager) and confirm usage terms before production. |
 
+**Phase 11B: the Wave and Orange Money logos are hidden** (`src: null`) until the official files
+and permissions are obtained; the WhatsApp glyphs stay. The method names are always shown in text.
+
 Where they appear:
 
 - **Order confirmation cards:** Wave and Orange Money logos, 40 px.

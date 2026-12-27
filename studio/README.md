@@ -839,7 +839,10 @@ collection a product left; renaming a category refreshes every grid and the prod
   - moving those operations behind a server-side app token that Studio alone uses, with staff
     holding no direct `MANAGE_ORDERS`.
 
-## Deployment (later phase)
+## Deployment
+
+See [docs/murideen/DEPLOYMENT.md](../docs/murideen/DEPLOYMENT.md) (image `studio/Dockerfile`,
+exactly one container, stop-then-start deploys). The text below is the original constraint.
 
 Studio is deployed as its own project: root directory `studio/`, its own subdomain (for
 example `studio.<domain>`), HTTPS and a Node.js runtime. Search engines are excluded through

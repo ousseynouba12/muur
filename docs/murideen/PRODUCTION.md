@@ -1,7 +1,18 @@
 # MURIDEEN — production configuration checklist
 
 Everything below is required before real customers use the store. It is the single list;
-details live in the linked documents. Nothing here is configured by the repository itself.
+details live in the linked documents.
+
+**Deployment (Phase 11B):**
+
+- The server stack, edge (Azure demonstration / Cloudflare), CI images, backups, migration and
+  teardown are in [DEPLOYMENT.md](DEPLOYMENT.md).
+- The channel configuration is applied by the idempotent provisioning
+  ([provisioning/README.md](../../provisioning/README.md)): channel, taxes, warehouse, attributes,
+  product types, gift card, staff groups, webhooks and e-mail templates.
+- The sections below still list what provisioning cannot decide: real numbers, prices, domain,
+  Brevo and the legal pages.
+- Every environment variable is listed in §14.
 
 ## 1. Saleor platform (production instance)
 
@@ -101,13 +112,19 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
 ## 3. Merchant data
 
 - [ ] **Real settlement settings** in the production channel's metadata (`ORDERS-AND-SETTLEMENT.md`
-      §5): WhatsApp, Wave and Orange Money numbers and holder names. The local values are
-      **fictional** (`221770000099`, `221770000001`, `221780000002`, "COMPTE FICTIF (DEV)").
+      §5): WhatsApp, Wave and Orange Money numbers and holder names. The local and demonstration
+      values are **fictional** (`221770000099`, `221770000001`, `221780000002`, « COMPTE FICTIF »).
+      The merchant types her real numbers in Studio on the clean preparation store
+      (DEPLOYMENT.md §5); they are never used for a transaction on Azure.
 - [ ] Real catalogue, categories and collections. The local database holds Saleor demo data.
 - [ ] Content: the announcement bar and the About page texts are placeholders.
 - [ ] Contact details and legal, delivery and returns pages.
 
 ## 4. Brand assets (`BRAND-ASSETS.md`)
+
+The provisional Wave and Orange Money logos are **hidden** since Phase 11B
+(`src/config/payment-brand-assets.ts`, `src: null`). The methods are named in text everywhere.
+Restore them only with the official files and permission.
 
 - [ ] **Wave:** `public/brand/payments/wave.png` is a **development-only** crop of the App Store
       image. Replace it with the official logo from Wave and obtain usage permission.
@@ -125,18 +142,24 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
 ## 6. Known risks to monitor
 
 - **Deprecated trigger:** `externalNotificationTrigger` is deprecated in Saleor's schema
-  (works in 3.23.51). Re-test "Paiement confirmé" on every Saleor upgrade (`EMAILS.md`).
+  (works in 3.23.51). Studio uses it for three e-mails only: « Paiement reçu » after a partial
+  payment, « Prête au retrait », and « Renvoyer ». « Paiement confirmé » is Saleor's own e-mail
+  since Phase 10. Re-test those three on every Saleor upgrade (`EMAILS.md` « Saleor upgrades »,
+  `studio/src/lib/orders/notify-trigger.integration.test.ts`).
 - **No e-mail retry:** Saleor's e-mail Celery tasks do not retry an SMTP failure. Watch the
   worker logs, or the missing "e-mail sent" event on the order.
 - **Core override:** `src/lib/saleor/access.ts` is declared in `paper-version.json`; port it on
   Paper upgrades.
 
-- **Storefront 404 page in English:** a missing page (deleted category or collection,
-  unpublished collection, mistyped address) shows Paper's default « 404 Page Not Found — The
-  page you're looking for doesn't exist or has been moved. Go Home / Browse Products ». It
-  must be translated into French before launch (not changed in Phase 5B). It also answers
-  HTTP 200 for these routes (streamed rendering), which search engines may index: check the
-  `not-found` handling and status during the production review.
+- **Storefront 404 page:** in French since Phase 11B (« Page introuvable », « Création
+  introuvable »).
+  - An unknown address answers HTTP 404.
+  - A missing product, category, collection or content page still answers **HTTP 200**, with
+    `<meta name="robots" content="noindex">`. Next.js commits the status when the prerendered
+    shell starts streaming, before the page knows the item is missing.
+  - Search engines do not index these pages.
+  - A real 404 status would need a Saleor lookup in the request proxy on every catalogue page
+    view, which is not done (cost and latency). This is documented, not a launch blocker.
 - **Homepage merchandising references:** resolved in Phase 7 — Studio's deletion checks read
   « Ma vitrine »'s saved banner, featured collections and « À découvrir » picks from Saleor
   right before deleting. Deletions made in the Saleor Dashboard bypass them; the storefront
@@ -176,14 +199,11 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
       with at least 12 months' retention (longer if your accountant requires it), access
       restricted to the owner; the lines carry staff ids and operation ids, no passwords, tokens
       or card data.
-- [ ] **Payment e-mails when payments are not recorded in Studio.** Verified on `studio-test`
-      (Mailpit): Studio's « Enregistrer un règlement » sends exactly one « Paiement confirmé »;
-      Dashboard « Mark as paid » (`orderMarkAsPaid`) one; a Dashboard manual transaction
-      (`transactionCreate` with an amount charged) one. An integration that reports a payment
-      with `transactionEventReport(CHARGE_SUCCESS)` **without** first writing the claim key
-      `murideen.notifications.payment_confirmation` gets two: Saleor sends its own e-mail and
-      the `ORDER_FULLY_PAID` webhook handler sends another before Saleor's « e-mail sent » event
-      exists. Record payments in Studio; any other integration must write the claim first.
+- [ ] **Payment e-mails.** Since Phase 10 « Paiement confirmé » is sent by Saleor only, once per
+      order fully paid: Studio's « Enregistrer un règlement », the Dashboard's « Mark as paid »
+      and a manual transaction each lead to exactly one e-mail. There is no storefront fallback
+      and no `ORDER_FULLY_PAID` webhook, and the claim key is no longer used. Record payments in
+      Studio so its own checks apply (`EMAILS.md`).
 - [ ] **Clients (Phase 6).** Staff who manage customers need MANAGE_USERS; amounts also need the
       payments role. Customer accounts are global in Saleor (not per channel). Studio creates
       accounts without e-mail or password (the customer uses « Mot de passe oublié »), keeps the
@@ -441,3 +461,46 @@ Requirements before the merchant gets statistics:
   notifications (the Saleor SMTP App on order webhooks). Moving means hosting that app, moving every
   template, and finding a route for « Paiement reçu » and « Prête au retrait », which Saleor has no
   event for — to plan before any Saleor upgrade that removes `externalNotificationTrigger`.
+
+## 14. Environment variables (Phase 11B)
+
+Templates: `deploy/.env.example` and `deploy/env/*.env.example`. `deploy/scripts/generate-secrets.sh`
+creates the real files with fresh random secrets (never committed, `chmod 600`).
+
+| File                   | Variable                                                                                                                                                                                                  | Notes                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `deploy/.env`          | `COMPOSE_FILE`, `EDGE_MODE`, `COMPOSE_PROFILES`                                                                                                                                                           | Edge: `azure` / `cloudflare` (`local` only for validation)             |
+|                        | `SHOP_HOST`, `STUDIO_HOST`, `API_HOST`, `MAIL_HOST`, `DASHBOARD_HOST`                                                                                                                                     | Public host names                                                      |
+|                        | `STOREFRONT_IMAGE`, `STUDIO_IMAGE`, `TOOLS_IMAGE`                                                                                                                                                         | Written by `deploy.sh`; history in `.release-history`                  |
+|                        | `APP_SUBNET`, `NGINX_APP_IP`, `STOREFRONT_APP_IP`, `STUDIO_APP_IP`, `TOOLS_APP_IP`, `EDGE_SUBNET`                                                                                                         | Internal networks (defaults)                                           |
+| `env/postgres.env`     | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`                                                                                                                                                       | Internal network only                                                  |
+| `env/saleor.env`       | `DEBUG=False`, `SECRET_KEY`, `RSA_PRIVATE_KEY` (PEM, multi-line, quoted)                                                                                                                                  | JWT signing key                                                        |
+|                        | `DATABASE_URL`, `CACHE_URL`, `CELERY_BROKER_URL`                                                                                                                                                          | `db`, `cache` (Valkey DB 0 cache, DB 1 broker)                         |
+|                        | `PUBLIC_URL`, `ALLOWED_HOSTS` (API host + `127.0.0.1`), `ALLOWED_CLIENT_HOSTS` (shop, Studio)                                                                                                             | Required with `DEBUG=False`                                            |
+|                        | `REAL_IP_ENVIRON=HTTP_X_FORWARDED_FOR,REMOTE_ADDR`                                                                                                                                                        | nginx overwrites the header                                            |
+|                        | `HTTP_IP_FILTER_ENABLED=True`, `HTTP_IP_FILTER_ALLOW_LOOPBACK_IPS=False`                                                                                                                                  | Webhooks to public addresses only                                      |
+|                        | `DEFAULT_FROM_EMAIL`, `EMAIL_URL`                                                                                                                                                                         | Global sender; the channel plugin has its own SMTP                     |
+| `env/storefront.env`   | `NEXT_PUBLIC_SALEOR_API_URL`, `NEXT_PUBLIC_STOREFRONT_URL`, `NEXT_PUBLIC_DEFAULT_CHANNEL`, `STOREFRONT_CHANNELS`, `NEXT_PUBLIC_DEFAULT_LOCALE`, `NEXT_PUBLIC_STOREFRONT_LOCALES`, `CONTENT_PROVIDER=code` | `NEXT_PUBLIC_*` must equal the image's build values                    |
+|                        | `ORDER_VIEW_SECRET`, `REVALIDATE_SECRET`                                                                                                                                                                  | Each ≥ 32 random characters                                            |
+|                        | `SALEOR_WEBHOOK_SECRET`, `SALEOR_SHIPPING_FILTER_WEBHOOK_SECRET`                                                                                                                                          | Same values given to provisioning                                      |
+|                        | `MURIDEEN_OFFER_CODE_SECRET`                                                                                                                                                                              | Same value in Studio                                                   |
+|                        | `NODE_EXTRA_CA_CERTS`                                                                                                                                                                                     | Empty on Azure; Cloudflare Origin CA root on Netcup                    |
+|                        | _never_: `IMAGE_ALLOW_LOCAL_IP`, `ALLOW_DUMMY_PAYMENT`, `NEXT_PUBLIC_ALLOW_DUMMY_PAYMENT`                                                                                                                 |                                                                        |
+| `env/studio.env`       | `SALEOR_API_URL`, `STUDIO_CHANNEL=murideen`, `STUDIO_PUBLIC_URL` (https), `STUDIO_STOREFRONT_URL`                                                                                                         |                                                                        |
+|                        | `STUDIO_OWNER_USER_IDS`, `STUDIO_PAYMENT_GROUP_IDS`                                                                                                                                                       | Owner account ID; group ID printed by provisioning                     |
+|                        | `STUDIO_SESSION_SECRET`                                                                                                                                                                                   | Required, ≥ 32 characters                                              |
+|                        | `STUDIO_SESSION_MAX_HOURS=12`, `STUDIO_COMPONENT_GALLERY=false`, **`STUDIO_STATISTICS_ENABLED=false`**, `STUDIO_REFUNDS_ENABLED=true`, `MURIDEEN_OFFER_CODE_SECRET`, `NODE_EXTRA_CA_CERTS`                | Statistics stay off (§13)                                              |
+| `env/nginx.env`        | `COOKIE_DOMAIN`, `DEMO_ACCESS_TOKEN`, `ADMIN_ALLOW_CIDR`                                                                                                                                                  | Azure access gate; `certs/tls/demo.htpasswd` holds the shared password |
+| `env/provisioning.env` | `SMTP_*`, `EMAIL_SENDER_ADDRESS`, `EMAIL_SENDER_NAME`                                                                                                                                                     | Mailpit on Azure, Brevo on Netcup (the key is typed, not stored)       |
+| `env/backup.env`       | `RESTIC_REPOSITORY`, `RESTIC_PASSWORD_FILE`                                                                                                                                                               | The password file lives outside `deploy/` and in a password manager    |
+
+### Brevo sending limit
+
+- **The free plan sends at most 300 e-mails a day** (Brevo help centre, checked December 2026).
+  E-mails over the limit are refused, and Saleor never retries them.
+- **Typical volume per order:** about 3 e-mails (Commande reçue, Paiement confirmé, Commande
+  expédiée), 4 for a gift card purchase. Add sign-ups, password resets and resends.
+- **When to upgrade:** move to a paid plan (Starter, about $9 a month, no daily cap) before
+  sustained volume reaches **about 60 orders a day**, or as soon as Brevo's statistics show more
+  than **200 e-mails on a day**.
+- No subscription is bought before that point.

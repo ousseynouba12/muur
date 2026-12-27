@@ -534,6 +534,13 @@ the estimated delay (`murideen_delivery_delay`). Installed on studio-test (recei
 payment confirmed, fulfilled) and checked in Mailpit; to install on the real channel with the other
 templates. See `DELIVERY.md`.
 
+## Brevo daily limit (Phase 11B)
+
+Brevo's free plan sends at most **300 e-mails a day**; e-mails over the limit are refused and
+Saleor does not retry them. Upgrade before about 60 orders a day, or when Brevo shows more than
+200 e-mails on a day (PRODUCTION.md §14, « Brevo sending limit »). The Azure demonstration sends
+nothing through Brevo: every e-mail goes to Mailpit.
+
 ## Not tested / remaining
 
 - **Saleor upgrades (deprecated trigger, legacy plugin).** Saleor stays pinned to the exact tested

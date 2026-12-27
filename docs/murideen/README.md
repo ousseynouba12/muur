@@ -8,7 +8,9 @@ visual layer, navigation, homepage and merchandising surfaces are replaced.
 See also: [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) · [BRAND-ASSETS.md](BRAND-ASSETS.md) ·
 [ORDERS-AND-SETTLEMENT.md](ORDERS-AND-SETTLEMENT.md) (unpaid orders, statuses, Dashboard settings) ·
 [EMAILS.md](EMAILS.md) (transactional e-mails) ·
-[PRODUCTION.md](PRODUCTION.md) (production configuration checklist).
+[PRODUCTION.md](PRODUCTION.md) (production configuration checklist) ·
+[DEPLOYMENT.md](DEPLOYMENT.md) (server stack, CI images, backups, migration) ·
+[provisioning/README.md](../../provisioning/README.md) (automated channel configuration).
 
 Delivery areas, fees, delays, free delivery and pickup: see `DELIVERY.md` (Phase 7B; national free
 delivery « Livraison offerte partout au Sénégal », Phase 8C).

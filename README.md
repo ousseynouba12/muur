@@ -133,17 +133,18 @@ Sign in to Studio with a Saleor staff account. The [Studio README](studio/README
 
 ## Documentation
 
-| Document                                                                                        | Topic                                                      |
-| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| [Project overview](docs/murideen/README.md)                                                     | What changed from Paper, content configuration, data layer |
-| [Design system](docs/murideen/DESIGN-SYSTEM.md) · [Brand assets](docs/murideen/BRAND-ASSETS.md) | Bissap palette, typography, components, logos              |
-| [Orders and settlement](docs/murideen/ORDERS-AND-SETTLEMENT.md)                                 | Unpaid orders, Wave and Orange Money, statuses, refunds    |
-| [Delivery](docs/murideen/DELIVERY.md)                                                           | Zones, fees, free delivery, pickup, quotes                 |
-| [Gift cards](docs/murideen/GIFT-CARDS.md) · [Promotions](docs/murideen/PROMOTIONS.md)           | Purchase, redemption, discounts and codes                  |
-| [E-mails](docs/murideen/EMAILS.md)                                                              | Templates, lifecycle, SMTP, Saleor upgrades                |
-| [Statistics](docs/murideen/STATISTICS.md)                                                       | Definitions, limits, kill switch                           |
-| [Studio](studio/README.md)                                                                      | Back office architecture, permissions, modules             |
-| [Production checklist](docs/murideen/PRODUCTION.md)                                             | Everything required before real customers                  |
+| Document                                                                                        | Topic                                                               |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| [Project overview](docs/murideen/README.md)                                                     | What changed from Paper, content configuration, data layer          |
+| [Design system](docs/murideen/DESIGN-SYSTEM.md) · [Brand assets](docs/murideen/BRAND-ASSETS.md) | Bissap palette, typography, components, logos                       |
+| [Orders and settlement](docs/murideen/ORDERS-AND-SETTLEMENT.md)                                 | Unpaid orders, Wave and Orange Money, statuses, refunds             |
+| [Delivery](docs/murideen/DELIVERY.md)                                                           | Zones, fees, free delivery, pickup, quotes                          |
+| [Gift cards](docs/murideen/GIFT-CARDS.md) · [Promotions](docs/murideen/PROMOTIONS.md)           | Purchase, redemption, discounts and codes                           |
+| [E-mails](docs/murideen/EMAILS.md)                                                              | Templates, lifecycle, SMTP, Saleor upgrades                         |
+| [Statistics](docs/murideen/STATISTICS.md)                                                       | Definitions, limits, kill switch                                    |
+| [Studio](studio/README.md)                                                                      | Back office architecture, permissions, modules                      |
+| [Production checklist](docs/murideen/PRODUCTION.md)                                             | Everything required before real customers                           |
+| [Deployment](docs/murideen/DEPLOYMENT.md) · [Provisioning](provisioning/README.md)              | Docker Compose stack, CI images, backups, migration, channel set-up |
 
 ## Built on Saleor and Paper
 
