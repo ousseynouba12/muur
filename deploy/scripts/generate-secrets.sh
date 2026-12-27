@@ -65,6 +65,8 @@ if [ "${EDGE_MODE}" != cloudflare ] && [ ! -f certs/tls/demo.htpasswd ]; then
   if [ -z "${DEMO_PASSWORD:-}" ]; then read -r -s -p "Demonstration password (shared with the merchant): " DEMO_PASSWORD; echo; fi
   [ ${#DEMO_PASSWORD} -ge 12 ] || { echo "Use at least 12 characters." >&2; exit 1; }
   printf 'murideen:%s\n' "$(openssl passwd -apr1 "$DEMO_PASSWORD")" > certs/tls/demo.htpasswd
-  chmod 640 certs/tls/demo.htpasswd; echo "create certs/tls/demo.htpasswd (user: murideen)"
+  # Readable by nginx's worker inside the container (group 101), not by other users of the host.
+  chmod 640 certs/tls/demo.htpasswd; chgrp 101 certs/tls/demo.htpasswd 2>/dev/null || sudo chgrp 101 certs/tls/demo.htpasswd
+  echo "create certs/tls/demo.htpasswd (user: murideen)"
 fi
 echo "Done. Still to fill by hand: STUDIO_OWNER_USER_IDS and STUDIO_PAYMENT_GROUP_IDS (after provisioning)."

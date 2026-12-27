@@ -18,7 +18,8 @@ fi
 DOMAINS=(-d "$SHOP_HOST" -d "$STUDIO_HOST" -d "$API_HOST")
 [[ ",${COMPOSE_PROFILES:-}," == *",testing,"* ]] && DOMAINS+=(-d "$MAIL_HOST")
 [[ ",${COMPOSE_PROFILES:-}," == *",admin,"* ]] && DOMAINS+=(-d "$DASHBOARD_HOST")
-dc run --rm --no-deps certbot certonly --webroot -w /var/www/acme --cert-name murideen \
+# --entrypoint certbot: the service's own entrypoint is the renewal loop.
+dc run --rm --no-deps --entrypoint certbot certbot certonly --webroot -w /var/www/acme --cert-name murideen \
   "${DOMAINS[@]}" --agree-tos --register-unsafely-without-email --non-interactive --keep-until-expiring --expand "${DRY[@]}"
 [ ${#DRY[@]} -gt 0 ] && { log "dry run passed (staging): run again without --dry-run"; exit 0; }
 dc exec nginx nginx -s reload
