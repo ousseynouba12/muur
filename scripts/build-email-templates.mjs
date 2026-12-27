@@ -69,9 +69,9 @@ export const EMAILS = [
 		// Partial / final fulfilment: Studio's murideen_fulfil_partial / murideen_fulfil_final.
 		// Gift card orders (murideen_gift_card_order): Saleor fulfils them itself once fully paid.
 		subject:
-			"{{#if order.metadata.murideen_gift_card_order}}Votre carte cadeau est émise — commande n° {{ order.number }}{{else}}{{#if order.collection_point_name}}{{#if order.metadata.murideen_fulfil_partial}}Commande n° {{ order.number }} : retrait partiel — merci{{else}}Commande n° {{ order.number }} retirée — merci{{/if}}{{else}}{{#if order.metadata.murideen_fulfil_partial}}Une partie de votre commande n° {{ order.number }} est en route{{else}}{{#if order.metadata.murideen_fulfil_final}}La suite de votre commande n° {{ order.number }} est en route{{else}}Votre commande n° {{ order.number }} est en route{{/if}}{{/if}}{{/if}}{{/if}}",
+			"{{#if order.metadata.murideen_gift_card_order}}Votre carte cadeau est active — commande n° {{ order.number }}{{else}}{{#if order.collection_point_name}}{{#if order.metadata.murideen_fulfil_partial}}Commande n° {{ order.number }} : retrait partiel — merci{{else}}Commande n° {{ order.number }} retirée — merci{{/if}}{{else}}{{#if order.metadata.murideen_fulfil_partial}}Une partie de votre commande n° {{ order.number }} est en route{{else}}{{#if order.metadata.murideen_fulfil_final}}La suite de votre commande n° {{ order.number }} est en route{{else}}Votre commande n° {{ order.number }} est en route{{/if}}{{/if}}{{/if}}{{/if}}",
 		preheader:
-			"{{#if order.metadata.murideen_gift_card_order}}Votre carte cadeau est émise : son code arrive dans un e-mail séparé.{{else}}{{#if order.collection_point_name}}Les articles de votre commande n° {{order.number}} vous ont été remis.{{else}}Les articles de votre commande n° {{order.number}} ont été expédiés.{{/if}}{{/if}}",
+			"{{#if order.metadata.murideen_gift_card_order}}Elle est utilisable dès maintenant ; son code arrive dans un e-mail séparé.{{else}}{{#if order.collection_point_name}}Les articles de votre commande n° {{order.number}} vous ont été remis.{{else}}Les articles de votre commande n° {{order.number}} ont été expédiés.{{/if}}{{/if}}",
 	},
 	{
 		name: "order-pickup-ready",
@@ -128,6 +128,38 @@ export const EMAILS = [
 		subjectField: "account_password_reset_subject",
 		subject: "Réinitialisation de votre mot de passe MURIDEEN",
 		preheader: "Choisissez un nouveau mot de passe pour votre compte MURIDEEN.",
+	},
+	{
+		name: "account-delete",
+		label: "Suppression du compte",
+		templateField: "account_delete",
+		subjectField: "account_delete_subject",
+		subject: "Confirmez la suppression de votre compte MURIDEEN",
+		preheader: "Confirmez la suppression de votre compte MURIDEEN, ou ignorez cet e-mail.",
+	},
+	{
+		name: "account-email-change-request",
+		label: "Changement d'adresse e-mail",
+		templateField: "account_change_email_request",
+		subjectField: "account_change_email_request_subject",
+		subject: "Confirmez votre nouvelle adresse e-mail MURIDEEN",
+		preheader: "Un clic pour confirmer la nouvelle adresse de votre compte MURIDEEN.",
+	},
+	{
+		name: "account-email-changed",
+		label: "Adresse e-mail modifiée",
+		templateField: "account_change_email_confirm",
+		subjectField: "account_change_email_confirm_subject",
+		subject: "L'adresse e-mail de votre compte MURIDEEN a changé",
+		preheader: "La nouvelle adresse e-mail de votre compte MURIDEEN.",
+	},
+	{
+		name: "account-set-password",
+		label: "Choix du mot de passe",
+		templateField: "account_set_customer_password",
+		subjectField: "account_set_customer_password_subject",
+		subject: "Choisissez votre mot de passe MURIDEEN",
+		preheader: "Un compte MURIDEEN a été créé pour vous : choisissez votre mot de passe.",
 	},
 ];
 

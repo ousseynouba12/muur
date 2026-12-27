@@ -1,6 +1,9 @@
-<!-- Payment confirmed. Saleor's payment-confirmation template: sent natively for gateway
-     payments, and for manual settlement by the storefront's ORDER_FULLY_PAID webhook
-     (externalNotificationTrigger) once the merchant has marked the order as paid.
+<!-- Payment confirmed. Saleor's payment-confirmation template, sent natively by Saleor when an
+     order becomes fully paid (a payment recorded in MURIDEEN Studio, or gift cards covering the
+     whole order at checkout).
+     Order paid entirely by gift card (no settlement tag, a gift card label, not a delivery
+     request): « Commande reçue » was sent in the same second, so this one announces the
+     preparation instead of repeating the order.
      Partial payment (MURIDEEN Studio, externalNotificationTrigger with extra_payload.partial):
      « Paiement reçu » with this payment, the total received, the order total and the balance —
      all from Saleor, captured in the e-mail's own payload (no shared order marker) — and how to
@@ -24,7 +27,7 @@
 {{else}}
 <h1 class="h1" style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:28px;line-height:1.2;color:#48152E;">Votre paiement est confirmé.</h1>
 <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">{{#if order.billing_address.first_name}}Bonjour {{order.billing_address.first_name}},{{else}}Bonjour,{{/if}}</p>
-<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Nous avons bien reçu le règlement de votre commande n° {{order.number}}. {{#if order.metadata.murideen_gift_card_order}}Votre carte cadeau est émise : son code vous est envoyé dans un e-mail séparé, « Votre carte cadeau MURIDEEN ».{{else}}Nous préparons maintenant votre commande avec soin.{{/if}}</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">{{#if order.metadata.murideen_gift_card_order}}Nous avons bien reçu le règlement de votre commande n° {{order.number}}. Cet e-mail est votre reçu de paiement. Votre carte cadeau et son code vous parviennent séparément.{{else}}{{#if order.metadata.murideen_settlement}}Nous avons bien reçu le règlement de votre commande n° {{order.number}}. Nous préparons maintenant votre commande avec soin.{{else}}{{#if order.metadata.murideen_delivery_quote}}Nous avons bien reçu le règlement de votre commande n° {{order.number}}. Nous préparons maintenant votre commande avec soin.{{else}}{{#if order.metadata.murideen_gift_card_label}}Votre commande n° {{order.number}} est confirmée : vos cartes cadeaux la règlent entièrement, vous n'avez rien à payer. Nous la préparons maintenant avec soin et vous préviendrons dès {{#if order.collection_point_name}}qu'elle sera prête au retrait{{else}}son expédition{{/if}}.{{else}}Nous avons bien reçu le règlement de votre commande n° {{order.number}}. Nous préparons maintenant votre commande avec soin.{{/if}}{{/if}}{{/if}}{{/if}}</p>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;"><tr>
 <td style="background-color:#48152E;border-radius:999px;padding:6px 14px;font-size:13px;color:#FFFAF8;font-weight:bold;">Statut du paiement : payée</td>
 </tr></table>
