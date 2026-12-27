@@ -24,3 +24,8 @@ coverage
 **/tsconfig.tsbuildinfo
 README.md
 config/saleor/email-templates/dist
+# Generated files: always regenerated inside the image from schema/ (local builds behave like CI).
+src/gql
+src/checkout/graphql/generated
+studio/src/gql
+**/next-env.d.ts

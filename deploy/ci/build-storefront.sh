@@ -33,6 +33,8 @@ STAFF_PASSWORD=$(openssl rand -hex 16)
 "${DC[@]}" exec -T -e STAFF_PASSWORD="$STAFF_PASSWORD" api python manage.py shell -c "
 import os; from saleor.account.models import User
 u = User(email='build@murideen.invalid', is_staff=True, is_superuser=True, is_active=True); u.set_password(os.environ['STAFF_PASSWORD']); u.save()" >/dev/null 2>&1
+echo "== Studio GraphQL types (offline, pinned schema: provisioning loads Studio's modules)"
+( cd "$ROOT/studio" && SALEOR_SCHEMA_FILE="$ROOT/schema/saleor-3.23.51.graphql" pnpm -s generate )
 echo "== base configuration (channel murideen)"
 ( cd "$ROOT" && SALEOR_API_URL=http://127.0.0.1:18000/graphql/ SALEOR_PROVISIONING_TOKEN="$TOKEN" \
   STOREFRONT_PUBLIC_URL="https://$SHOP_HOST" SALEOR_WEBHOOK_SECRET=build SALEOR_SHIPPING_FILTER_WEBHOOK_SECRET=build \
