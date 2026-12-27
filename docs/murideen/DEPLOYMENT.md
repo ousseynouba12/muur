@@ -281,20 +281,22 @@ Only after the merchant has approved the Netcup store:
    - the gate password, which is no longer valid;
    - the VM's SSH key, removed from your `~/.ssh/known_hosts`.
 
-## 9. Azure B2ms limits
+## 9. Azure VM used for the demonstration
 
-B2ms is **burstable**: 2 vCPUs with a baseline of about 60 % of the VM, plus CPU credits
-earned while idle (figures from Azure's B-series documentation; check the current values).
+**Standard_D2s_v4** (Spain Central): 2 vCPUs, **not burstable** (no CPU credits), 8 GiB,
+x86_64, Ubuntu Server 24.04 LTS.
 
-- **Normal use** stays under the baseline.
-- **Bursts and their limit:**
-  - The storefront alone peaked at 1.85 cores in the Phase 11A load test.
-  - Sustained load tests, image builds or the statistics calculations (which stay off) drain
-    the credits.
-  - Once the credits are exhausted, the VM is held to its baseline and pages slow down.
-- **Hence:**
-  - images are never built on the VM;
-  - load tests there stay short;
-  - the « CPU Credits Remaining » metric in Azure Monitor shows the state.
-- **The 64 GiB Standard SSD** is enough for the test: the operating system, about 6 GB of
-  images, a database under 100 MB and the media.
+- **CPU:** the local measurements fit — 2.15 GB of container memory and about 2 cores for the
+  storefront at saturation (30 simultaneous clients). Sustained load is limited by the 2 vCPUs,
+  never throttled by credits.
+- **Images:** still never built on the VM. GitHub Actions builds them for linux/amd64, the
+  VM's architecture.
+- **No local temporary disk on v4 sizes:** everything lives on the OS disk. Use at least 64 GiB
+  (Ubuntu images default to 30 GiB). Add a 2 GiB swap file as a safety margin, since Azure's
+  Ubuntu images ship without swap.
+- **Public IP:** must be **static**. The sslip.io host names, the certificate and the storefront
+  image all contain it.
+- **TLS:** `sslip.io` is not on the Public Suffix List, so Let's Encrypt's weekly limit for it
+  may be shared with other users. Always run `./scripts/azure-tls.sh --dry-run` first (staging).
+  If production issuance is refused for rate limits, wait for the weekly window; or switch to
+  another free ACME CA, which needs a free account, so ask first.
