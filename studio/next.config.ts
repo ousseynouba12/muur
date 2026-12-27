@@ -17,6 +17,8 @@ const securityHeaders = [
 
 const config: NextConfig = {
 	reactStrictMode: true,
+	// Container images (studio/Dockerfile) build a self-contained server; local dev is unchanged.
+	output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
 	poweredByHeader: false,
 	turbopack: { root: repositoryRoot },
 	outputFileTracingRoot: repositoryRoot,

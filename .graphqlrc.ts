@@ -21,7 +21,8 @@ import type { CodegenConfig } from "@graphql-codegen/cli";
 
 loadEnvConfig(process.cwd());
 
-let schemaUrl = process.env.NEXT_PUBLIC_SALEOR_API_URL;
+// SALEOR_SCHEMA_FILE: offline generation from the pinned schema snapshot (CI and image builds).
+let schemaUrl = process.env.SALEOR_SCHEMA_FILE || process.env.NEXT_PUBLIC_SALEOR_API_URL;
 
 if (process.env.GITHUB_ACTION === "generate-schema-from-file") {
 	schemaUrl = "schema.graphql";

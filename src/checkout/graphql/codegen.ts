@@ -8,7 +8,8 @@ import type { CodegenConfig } from "@graphql-codegen/cli";
 
 loadEnvConfig(process.cwd());
 
-const schemaUrl = process.env.NEXT_PUBLIC_SALEOR_API_URL;
+// SALEOR_SCHEMA_FILE: offline generation from the pinned schema snapshot (CI and image builds).
+const schemaUrl = process.env.SALEOR_SCHEMA_FILE || process.env.NEXT_PUBLIC_SALEOR_API_URL;
 
 if (!schemaUrl) {
 	console.error("Missing NEXT_PUBLIC_SALEOR_API_URL environment variable");

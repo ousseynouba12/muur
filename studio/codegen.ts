@@ -7,7 +7,8 @@ import type { CodegenConfig } from "@graphql-codegen/cli";
 
 loadEnvConfig(__dirname);
 
-const schema = process.env.SALEOR_API_URL;
+// SALEOR_SCHEMA_FILE: offline generation from the pinned schema snapshot (CI and image builds).
+const schema = process.env.SALEOR_SCHEMA_FILE || process.env.SALEOR_API_URL;
 if (!schema) {
 	console.error("Set SALEOR_API_URL (see studio/.env.example) before generating GraphQL types.");
 	process.exit(1);
