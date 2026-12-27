@@ -1,0 +1,76 @@
+# Production images, built off-server for linux/amd64 and pushed to GitHub Container Registry
+# (private packages). Started by hand for one environment; deployment stays manual on the server
+# (deploy/scripts/deploy.sh), so building never changes a running site.
+#
+# Tags: the commit SHA (Studio, tools) and <sha>-<environment> (storefront, whose public URLs are
+# fixed at build time). Environment variables (no secrets): SHOP_HOST and API_HOST, set on the
+# GitHub environment of the same name (Settings › Environments: `azure`, `netcup`).
+name: Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment (storefront URLs)
+        type: choice
+        options: [azure, netcup]
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: images-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ inputs.environment }}
+    env:
+      SHOP_HOST: ${{ vars.SHOP_HOST }}
+      API_HOST: ${{ vars.API_HOST }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Check environment variables
+        run: |
+          test -n "$SHOP_HOST" && test -n "$API_HOST" || { echo "Set SHOP_HOST and API_HOST on the '${{ inputs.environment }}' environment."; exit 1; }
+      - run: pnpm install --frozen-lockfile
+      - name: Registry login
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Image names
+        id: names
+        run: |
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          sha=$(git rev-parse --short=12 HEAD)
+          echo "studio=ghcr.io/$owner/murideen-studio:$sha" >> "$GITHUB_OUTPUT"
+          echo "tools=ghcr.io/$owner/murideen-tools:$sha" >> "$GITHUB_OUTPUT"
+          echo "storefront=ghcr.io/$owner/murideen-storefront:$sha-${{ inputs.environment }}" >> "$GITHUB_OUTPUT"
+      - name: Studio (environment-independent)
+        run: |
+          docker build --platform linux/amd64 -f studio/Dockerfile --label org.opencontainers.image.revision=$GITHUB_SHA -t "${{ steps.names.outputs.studio }}" .
+          docker push "${{ steps.names.outputs.studio }}"
+      - name: Provisioning tools
+        run: |
+          docker build --platform linux/amd64 -f studio/Dockerfile --target tools --label org.opencontainers.image.revision=$GITHUB_SHA -t "${{ steps.names.outputs.tools }}" .
+          docker push "${{ steps.names.outputs.tools }}"
+      - name: Storefront (${{ inputs.environment }})
+        run: deploy/ci/build-storefront.sh "${{ steps.names.outputs.storefront }}" "$SHOP_HOST" "$API_HOST" --push
+      - name: Summary
+        run: |
+          {
+            echo "### Images for ${{ inputs.environment }}"
+            echo '```'
+            echo "STUDIO_IMAGE=${{ steps.names.outputs.studio }}"
+            echo "STOREFRONT_IMAGE=${{ steps.names.outputs.storefront }}"
+            echo "TOOLS_IMAGE=${{ steps.names.outputs.tools }}"
+            echo '```'
+            echo "On the server: ./scripts/deploy.sh <STUDIO_IMAGE> <STOREFRONT_IMAGE>"
+          } >> "$GITHUB_STEP_SUMMARY"

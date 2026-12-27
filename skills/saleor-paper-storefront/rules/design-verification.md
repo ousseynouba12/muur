@@ -21,7 +21,7 @@ The checks to run after molding UI — the "autofixer loop" that keeps generated
 | Lint                      | `pnpm run lint`               | ESLint / Next rules                                                                        |
 | Tests                     | `pnpm run test:run`           | Colocated `*.test.ts` regressions                                                          |
 
-For a tight styling inner loop, `pnpm run verify:quick` runs just `lint:design-tokens` + `typecheck`. Iterate until `verify` is green before declaring done. Keep `verify` mirrored with `.github/workflows/build.yml`.
+For a tight styling inner loop, `pnpm run verify:quick` runs just `lint:design-tokens` + `typecheck`. Iterate until `verify` is green before declaring done. Keep `verify` mirrored with `.github/workflows/ci.yml`.
 
 The design-token gate (`scripts/check-design-tokens.mjs`) scans component styling only — color _data_ in `.ts` (swatch maps, fixtures) is excluded. Rare legitimate literal? Add a `design-tokens-allow` comment on that line.
 
