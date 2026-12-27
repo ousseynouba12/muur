@@ -1,4 +1,4 @@
-# MURIDEEN by Bousso Sally — storefront
+# MURIDEEN by Bousso Bally — storefront
 
 Redesign of the Saleor **Paper** storefront (Next.js 16.4 App Router, Cache Components/PPR,
 Tailwind 3, next-intl, pnpm) into the MURIDEEN experience. The Saleor engine — GraphQL

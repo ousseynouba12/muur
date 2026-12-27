@@ -91,7 +91,7 @@ metadata onto the order line.
   auto-detected numbers, addresses and dates in the palette on iOS.
 - **Text-only by design (merchant decision, 2026-12-02):** the e-mails contain no images at
   all: no signature, no payment logos, no WhatsApp icon. The header is the
-  "murideen." / "BY BOUSSO SALLY" typography on Deep Bissap. Payment cards, numbers, rounded
+  "murideen." / "BY BOUSSO BALLY" typography on Deep Bissap. Payment cards, numbers, rounded
   corners and colours are HTML and CSS only, so nothing depends on an external request or on
   images being enabled. The build fails if an `<img>` or CSS `url()` appears.
 - **HTTPS links:** the build refuses a non-`https://` storefront origin other than localhost,

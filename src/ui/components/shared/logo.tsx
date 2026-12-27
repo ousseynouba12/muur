@@ -21,7 +21,7 @@ interface LogoProps {
 
 export const Logo = ({
 	className,
-	ariaLabel = "MURIDEEN by Bousso Sally",
+	ariaLabel = "MURIDEEN by Bousso Bally",
 	inverted = false,
 	size = "sm",
 	withSubtitle = true,

@@ -124,7 +124,7 @@ export const defaultStorefrontContent = {
 		},
 		about: {
 			eyebrow: "La maison",
-			title: "MURIDEEN by Bousso Sally.",
+			title: "MURIDEEN by Bousso Bally.",
 			intro: "Une maison de mode féminine contemporaine, née au Sénégal.",
 			// Placeholder structure — replace with the brand's approved texts. No invented biography.
 			paragraphs: [

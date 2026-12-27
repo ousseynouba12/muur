@@ -18,10 +18,10 @@ export const brandConfig = {
 	siteName: "MURIDEEN",
 
 	/** Legal entity name for copyright notices */
-	copyrightHolder: "MURIDEEN by Bousso Sally",
+	copyrightHolder: "MURIDEEN by Bousso Bally",
 
 	/** Organization name for structured data (JSON-LD) */
-	organizationName: "MURIDEEN by Bousso Sally",
+	organizationName: "MURIDEEN by Bousso Bally",
 
 	/** Default brand name for products without a brand */
 	defaultBrand: "MURIDEEN",
@@ -31,7 +31,7 @@ export const brandConfig = {
 
 	/** Homepage meta description */
 	description:
-		"MURIDEEN by Bousso Sally — maison de mode féminine contemporaine sénégalaise. Robes, ensembles et silhouettes libres.",
+		"MURIDEEN by Bousso Bally — maison de mode féminine contemporaine sénégalaise. Robes, ensembles et silhouettes libres.",
 
 	/** Logo aria-label for accessibility */
 	logoAriaLabel: "MURIDEEN — accueil",

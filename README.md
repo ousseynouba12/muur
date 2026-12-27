@@ -1,8 +1,8 @@
 <div align="center">
-  <img src="src/app/opengraph-image.png" alt="MURIDEEN by Bousso Sally" width="720" />
+  <img src="src/app/opengraph-image.png" alt="MURIDEEN by Bousso Bally" width="720" />
   <br/>
   <br/>
-  <p><strong>The e-commerce platform of MURIDEEN by Bousso Sally: contemporary women's fashion, designed in Senegal.</strong></p>
+  <p><strong>The e-commerce platform of MURIDEEN by Bousso Bally: contemporary women's fashion, designed in Senegal.</strong></p>
   <p>A French, mobile-first <b>Storefront</b> for customers and a <b>Studio</b> back office for the team,<br/>both running on <a href="https://github.com/saleor/saleor">Saleor</a>.</p>
   <p>
     <a href="docs/murideen/README.md">Documentation</a>

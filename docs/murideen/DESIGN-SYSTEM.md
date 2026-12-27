@@ -71,7 +71,7 @@ Containers: `container-content` (80rem body), `container-wide` (96rem editorial 
   `ry` to the centre, so the M sits in a clear field and stays dominant. Even loops Petal,
   odd loops Deep Bissap at 40% (`tone="inverse"` swaps the M to Warm White).
 - **BrandMonogram** — the M alone (`currentColor`).
-- **BrandWordmark** — `murideen.` (Fraunces, Hibiscus full stop) + `BY BOUSSO SALLY`.
+- **BrandWordmark** — `murideen.` (Fraunces, Hibiscus full stop) + `BY BOUSSO BALLY`.
   _Temporary digital treatment until final brand assets are approved._
 
 Used only in: footer, loaders, empty states, hero placeholder, app icon / OG card.

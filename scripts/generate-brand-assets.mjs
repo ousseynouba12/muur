@@ -37,7 +37,7 @@ writeFileSync(
 );
 writeFileSync(
 	`${root}/public/brand/wordmark.svg`,
-	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96"><text x="160" y="56" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-size="52" font-weight="500" letter-spacing="-1" fill="${DEEP}">murideen<tspan fill="${HIB}">.</tspan></text><text x="160" y="84" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="11" font-weight="600" letter-spacing="4.2" fill="${DEEP}">BY BOUSSO SALLY</text></svg>`,
+	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96"><text x="160" y="56" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-size="52" font-weight="500" letter-spacing="-1" fill="${DEEP}">murideen<tspan fill="${HIB}">.</tspan></text><text x="160" y="84" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="11" font-weight="600" letter-spacing="4.2" fill="${DEEP}">BY BOUSSO BALLY</text></svg>`,
 );
 // App icon: signature on Deep Bissap rounded square — bold strokes so it survives 16px.
 const iconSvg = (size) => {
@@ -81,7 +81,7 @@ writeFileSync(`${root}/src/app/favicon.ico`, Buffer.concat([header, ico32]));
 const og = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="${DEEP}"/>
 <g transform="translate(110 115) scale(2)">${loops(PETAL, "rgba(246,232,236,0.28)", 0.7)}<path d="${M}" fill="${WHITE}"/></g>
 <text x="590" y="300" font-family="Georgia, serif" font-size="96" fill="${WHITE}">murideen<tspan fill="${PETAL}">.</tspan></text>
-<text x="594" y="352" font-family="Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="8" fill="${PETAL}">BY BOUSSO SALLY</text>
+<text x="594" y="352" font-family="Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="8" fill="${PETAL}">BY BOUSSO BALLY</text>
 <text x="594" y="440" font-family="Georgia, serif" font-style="italic" font-size="34" fill="${MIST}">African Contemporary Luxury</text></svg>`;
 await sharp(Buffer.from(og)).png().toFile(`${root}/src/app/opengraph-image.png`);
 await sharp(Buffer.from(og)).png().toFile(`${root}/src/app/twitter-image.png`);

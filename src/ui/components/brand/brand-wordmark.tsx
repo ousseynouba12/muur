@@ -6,7 +6,7 @@ export type BrandWordmarkSize = "sm" | "md" | "lg" | "fluid";
 export interface BrandWordmarkProps {
 	className?: string;
 	size?: BrandWordmarkSize;
-	/** Show the BY BOUSSO SALLY line (hide in tight mobile headers if needed). */
+	/** Show the BY BOUSSO BALLY line (hide in tight mobile headers if needed). */
 	withSubtitle?: boolean;
 	/** Render the visible name as decorative (when an outer link already names it). */
 	decorative?: boolean;
@@ -21,7 +21,7 @@ const sizes: Record<BrandWordmarkSize, { word: string; sub: string }> = {
 
 /**
  * Temporary digital wordmark: lowercase "murideen." set in Fraunces with the
- * BY BOUSSO SALLY subtitle in Plus Jakarta Sans. Live text (not an image) so it
+ * BY BOUSSO BALLY subtitle in Plus Jakarta Sans. Live text (not an image) so it
  * stays crisp, accessible and inherits `currentColor` on any surface. Replace with
  * the approved logo asset once final brand files are delivered.
  */
@@ -42,7 +42,7 @@ export function BrandWordmark({
 			</span>
 			{withSubtitle ? (
 				<span className={cn("mt-1 font-sans font-semibold uppercase opacity-80", s.sub)}>
-					by Bousso Sally
+					by Bousso Bally
 				</span>
 			) : null}
 		</span>
