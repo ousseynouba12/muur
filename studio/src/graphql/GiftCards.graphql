@@ -48,6 +48,13 @@ fragment StudioGiftCardRow on GiftCard {
 		name
 	}
 	recipient: privateMetafield(key: "murideen.recipient")
+	# Successful code e-mails (Saleor writes these events only after its worker sent the e-mail).
+	codeSent: events(filter: { type: SENT_TO_CUSTOMER }) {
+		id
+	}
+	codeResent: events(filter: { type: RESENT }) {
+		id
+	}
 }
 
 fragment StudioGiftCardDetail on GiftCard {

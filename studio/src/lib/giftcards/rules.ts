@@ -191,6 +191,40 @@ export function lastSentAt(events: readonly GiftCardEventLike[]): number | null 
 	return times.length ? Math.max(...times) : null;
 }
 
+/**
+ * The code e-mail (« Votre carte cadeau MURIDEEN »): Saleor sends it when it issues a purchased card
+ * and when Studio creates one, and writes « E-mail envoyé » / « E-mail renvoyé » only after its
+ * worker handed the e-mail to the mail server. Nothing is recorded when sending fails (no retry).
+ * So a card without such an event after a few minutes is « Envoi non confirmé » — not « jamais
+ * envoyé »: the absence of the event does not prove the mail server never accepted the message.
+ */
+export const CODE_SEND_PENDING_MS = 10 * 60_000;
+
+export type CodeSendState = "envoye" | "en-cours" | "non-confirme";
+
+export function codeSendState(
+	card: {
+		created: string;
+		isActive: boolean;
+		/** Purchased in the shop (Saleor e-mails the buyer) vs created in Studio (its recipient). */
+		product?: unknown;
+		createdByEmail?: string | null;
+		recipient?: string | null;
+		codeSent?: readonly unknown[] | null;
+		codeResent?: readonly unknown[] | null;
+	},
+	now = Date.now(),
+): CodeSendState | null {
+	// No e-mail was expected (no recipient known, e.g. a card made outside Studio without one).
+	const expected = card.product ? Boolean(card.createdByEmail) : Boolean(card.recipient);
+	if (!expected) return null;
+	if ((card.codeSent?.length ?? 0) + (card.codeResent?.length ?? 0) > 0) return "envoye";
+	// A deactivated card cannot be resent and needs no follow-up.
+	if (!card.isActive) return null;
+	const created = Date.parse(card.created);
+	return Number.isFinite(created) && now - created < CODE_SEND_PENDING_MS ? "en-cours" : "non-confirme";
+}
+
 // ---------------------------------------------------------------------------------------------
 // Order-linked restoration (cancelled order that used gift cards)
 // ---------------------------------------------------------------------------------------------

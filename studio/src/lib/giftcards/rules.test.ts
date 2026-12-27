@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+	codeSendState,
+	CODE_SEND_PENDING_MS,
 	giftCardHistory,
 	giftCardOrigin,
 	giftCardStatus,
@@ -210,5 +212,29 @@ describe("history, resend guard, manual amounts", () => {
 		expect(validateManualAmount("12,5").ok).toBe(false);
 		expect(validateManualAmount("500").ok).toBe(false);
 		expect(validateManualAmount("2000000").ok).toBe(false);
+	});
+});
+
+describe("code e-mail state (« Envoi non confirmé »)", () => {
+	const created = "2026-12-27T10:00:00Z";
+	const later = Date.parse(created) + CODE_SEND_PENDING_MS + 1;
+	const purchased = { created, isActive: true, product: { id: "P" }, createdByEmail: "a@example.com" };
+	const studio = { created, isActive: true, product: null, recipient: "b@example.com" };
+
+	it("is sent once Saleor recorded a successful send or resend", () => {
+		expect(codeSendState({ ...purchased, codeSent: [{}] }, later)).toBe("envoye");
+		expect(codeSendState({ ...studio, codeResent: [{}] }, later)).toBe("envoye");
+	});
+
+	it("is pending for a few minutes, then « non confirmé » (never « jamais envoyé »)", () => {
+		expect(codeSendState(purchased, Date.parse(created) + 60_000)).toBe("en-cours");
+		expect(codeSendState(purchased, later)).toBe("non-confirme");
+		expect(codeSendState(studio, later)).toBe("non-confirme");
+	});
+
+	it("says nothing when no e-mail was expected or the card is deactivated", () => {
+		expect(codeSendState({ ...studio, recipient: null }, later)).toBeNull();
+		expect(codeSendState({ ...purchased, createdByEmail: null }, later)).toBeNull();
+		expect(codeSendState({ ...purchased, isActive: false }, later)).toBeNull();
 	});
 });

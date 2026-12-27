@@ -8,6 +8,7 @@ import {
 	balanceMovementsAfter,
 	type BalanceMovement,
 	GIFT_CARD_STATUSES,
+	codeSendState,
 	giftCardStatus,
 	maskedCode,
 	parseRefundClaim,
@@ -18,6 +19,7 @@ import {
 import { giftCardParam, readOrderGiftCards } from "@studio/lib/giftcards/service";
 import { readRefundReasons } from "@studio/lib/services/order";
 import { CardSection } from "@studio/ui/card";
+import { CodeSendWarning } from "../../cartes-cadeaux/code-send-warning";
 import { StatusBadge } from "@studio/ui/status-badge";
 import {
 	GiftCardRefundDialog,
@@ -89,6 +91,7 @@ export async function OrderGiftCards({
 	if (!purchase && coverage === 0 && !order.giftCardRestorations) return null;
 	const money = (amount: number) => formatMoney(amount, currency);
 	const canView = session.can("giftcards.view").allowed;
+	const canResendCards = session.can("giftcards.resend").allowed;
 	const cards = canView ? await readOrderGiftCards(session, order) : null;
 	const loaded = cards?.status === "ok" ? cards.data : null;
 	const open = ["UNCONFIRMED", "UNFULFILLED"].includes(order.status);
@@ -146,6 +149,14 @@ export async function OrderGiftCards({
 												{money(card.initialBalance.amount)} · solde {money(card.currentBalance.amount)}
 											</span>
 											<StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+											{codeSendState(card) === "non-confirme" ? (
+												<div className="w-full">
+													<CodeSendWarning
+														canResend={canResendCards}
+														cardHref={`/cartes-cadeaux/${giftCardParam(card.id)}`}
+													/>
+												</div>
+											) : null}
 										</li>
 									);
 								})}

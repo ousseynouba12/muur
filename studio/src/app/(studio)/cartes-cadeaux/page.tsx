@@ -77,13 +77,15 @@ export default async function CartesCadeauxPage({
 	}
 	const { rows, summary, currency, truncated } = result.data;
 	const matching = filterGiftCards(rows, params);
+	const unconfirmed = rows.filter((row) => row.codeSend === "non-confirme").length;
 	const page = paginate(matching, params.page ?? 1, PAGE_SIZE);
-	const filtered = Boolean(params.q || params.statut || params.origine);
+	const filtered = Boolean(params.q || params.statut || params.origine || params.envoi);
 	const href = (pageNumber: number) => {
 		const query = new URLSearchParams();
 		if (params.q) query.set("q", params.q);
 		if (params.statut) query.set("statut", params.statut);
 		if (params.origine) query.set("origine", params.origine);
+		if (params.envoi) query.set("envoi", params.envoi);
 		if (pageNumber > 1) query.set("page", String(pageNumber));
 		const text = query.toString();
 		return text ? `/cartes-cadeaux?${text}` : "/cartes-cadeaux";
@@ -100,6 +102,11 @@ export default async function CartesCadeauxPage({
 						{row.origin === "purchase" ? "Achetée sur la boutique" : "Créée dans le Studio"} ·{" "}
 						{formatDate(row.created)}
 					</span>
+					{row.codeSend === "non-confirme" ? (
+						<span className="mt-1 block" data-testid="gift-card-row-send-unconfirmed">
+							<StatusBadge tone="warning">Envoi non confirmé</StatusBadge>
+						</span>
+					) : null}
 				</span>
 			),
 		},
@@ -174,10 +181,26 @@ export default async function CartesCadeauxPage({
 				l&apos;achat de la carte ; une commande réglée par carte cadeau n&apos;ajoute aucun encaissement.
 			</p>
 
+			{unconfirmed > 0 && !params.envoi ? (
+				<p
+					className="mb-4 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-foreground"
+					data-testid="gift-cards-send-unconfirmed"
+				>
+					{unconfirmed === 1
+						? "1 carte a un envoi du code non confirmé."
+						: `${unconfirmed} cartes ont un envoi du code non confirmé.`}{" "}
+					<Link
+						href="/cartes-cadeaux?envoi=non-confirme"
+						className="font-medium text-hibiscus underline underline-offset-2"
+					>
+						Voir les envois non confirmés
+					</Link>
+				</p>
+			) : null}
 			<SearchFilterBar
 				searchLabel="Rechercher une carte"
 				searchPlaceholder="4 derniers caractères, e-mail…"
-				values={{ q: params.q, statut: params.statut, origine: params.origine }}
+				values={{ q: params.q, statut: params.statut, origine: params.origine, envoi: params.envoi }}
 				filters={[
 					{
 						name: "statut",
@@ -196,6 +219,11 @@ export default async function CartesCadeauxPage({
 							{ value: "purchase", label: "Achetées sur la boutique" },
 							{ value: "studio", label: "Créées dans le Studio" },
 						],
+					},
+					{
+						name: "envoi",
+						label: "Envoi du code",
+						options: [{ value: "non-confirme", label: "Envois non confirmés" }],
 					},
 				]}
 				resetHref="/cartes-cadeaux"

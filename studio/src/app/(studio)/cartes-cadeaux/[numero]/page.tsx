@@ -19,6 +19,7 @@ import {
 	RevealCodeButton,
 	ToggleGiftCardButton,
 } from "../gift-card-actions";
+import { CodeSendWarning } from "../code-send-warning";
 
 export const metadata: Metadata = { title: "Carte cadeau" };
 
@@ -84,6 +85,11 @@ export default async function CarteCadeauPage({ params }: { params: Promise<{ nu
 				}
 				actions={<StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
 			/>
+			{card.codeSend === "non-confirme" ? (
+				<div className="mb-6">
+					<CodeSendWarning canResend={canResend} />
+				</div>
+			) : null}
 
 			<div className="grid gap-6 lg:grid-cols-3">
 				<div className="space-y-6 lg:col-span-2">

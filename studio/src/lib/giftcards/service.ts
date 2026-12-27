@@ -12,7 +12,13 @@ import type { SaleorResult } from "@studio/lib/saleor/transport";
 import type { StaffSession } from "@studio/lib/auth/session";
 import { readStoreChannel } from "@studio/lib/services/channel";
 import { MESSAGES, unavailable, type ServiceResult } from "@studio/lib/services/result";
-import { giftCardOrigin, giftCardStatus, type GiftCardStatusKey } from "./rules";
+import {
+	codeSendState,
+	giftCardOrigin,
+	giftCardStatus,
+	type CodeSendState,
+	type GiftCardStatusKey,
+} from "./rules";
 
 /**
  * Read-only gift card services. Cards are not channel-scoped in Saleor: Studio lists the cards
@@ -22,12 +28,16 @@ import { giftCardOrigin, giftCardStatus, type GiftCardStatusKey } from "./rules"
 export type GiftCardRow = StudioGiftCardRowFragment & {
 	status: GiftCardStatusKey;
 	origin: "purchase" | "studio";
+	/** Code e-mail: « Envoi non confirmé » when no successful send is recorded (see codeSendState). */
+	codeSend: CodeSendState | null;
 };
 
 export type GiftCardListParams = {
 	q?: string;
 	statut?: GiftCardStatusKey;
 	origine?: "purchase" | "studio";
+	/** « Envois non confirmés »: cards whose code e-mail has no recorded successful send. */
+	envoi?: "non-confirme";
 	page?: number;
 };
 
@@ -47,6 +57,7 @@ export function parseGiftCardListParams(
 		q: one("q")?.trim().slice(0, 100) || undefined,
 		statut: STATUS_KEYS.includes(statut as GiftCardStatusKey) ? (statut as GiftCardStatusKey) : undefined,
 		origine: origine === "purchase" || origine === "studio" ? origine : undefined,
+		envoi: one("envoi") === "non-confirme" ? "non-confirme" : undefined,
 		page: Number.isInteger(page) && page > 0 && page < 1000 ? page : 1,
 	};
 }
@@ -81,7 +92,12 @@ export async function readGiftCards(
 		const connection: StudioGiftCardsQuery["giftCards"] = result.data.giftCards;
 		for (const edge of connection?.edges ?? []) {
 			const card = edge.node;
-			rows.push({ ...card, status: giftCardStatus(card), origin: card.product ? "purchase" : "studio" });
+			rows.push({
+				...card,
+				status: giftCardStatus(card),
+				origin: card.product ? "purchase" : "studio",
+				codeSend: codeSendState(card),
+			});
 		}
 		if (!connection?.pageInfo.hasNextPage) break;
 		if (rows.length >= MAX_CARDS) {
@@ -102,7 +118,9 @@ export async function readGiftCards(
 export const filterGiftCards = (rows: readonly GiftCardRow[], params: GiftCardListParams) =>
 	rows.filter(
 		(row) =>
-			(!params.statut || row.status === params.statut) && (!params.origine || row.origin === params.origine),
+			(!params.statut || row.status === params.statut) &&
+			(!params.origine || row.origin === params.origine) &&
+			(!params.envoi || row.codeSend === params.envoi),
 	);
 
 /** « 22 » in the URL ↔ Saleor's id. */
@@ -116,6 +134,7 @@ export const giftCardParam = (id: string): string => {
 export type GiftCardDetail = StudioGiftCardDetailFragment & {
 	status: GiftCardStatusKey;
 	origin: ReturnType<typeof giftCardOrigin>;
+	codeSend: CodeSendState | null;
 };
 
 export async function readGiftCard(
@@ -133,7 +152,12 @@ export async function readGiftCard(
 	if (!card || card.currentBalance.currency !== channel.data.currency) return { status: "ok", data: null };
 	return {
 		status: "ok",
-		data: { ...card, status: giftCardStatus(card), origin: giftCardOrigin(card.events) },
+		data: {
+			...card,
+			status: giftCardStatus(card),
+			origin: giftCardOrigin(card.events),
+			codeSend: codeSendState(card),
+		},
 	};
 }
 
