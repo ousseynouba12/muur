@@ -52,10 +52,11 @@ environment files in production.
     `product { slug category { slug ancestors(first: 10) { edges { node { slug } } } } collections { slug } }`:
     parent categories (« Robes » for an abaya) list their subcategories' products and are
     refreshed from `ancestors`; without it every category grid of the channel is refreshed;
-  - **order notifications App:** `MANAGE_ORDERS` only. `ORDER_FULLY_PAID` webhook to
-    `https://<storefront>/api/webhooks/saleor/order-fully-paid`;
-  - both webhooks with a **secret key** (HMAC); copy the secrets to the storefront
-    environment (section 2).
+  - no order notifications App (removed in Phase 10: Saleor sends « Paiement confirmé » itself).
+    If one was created on this instance before (« MURIDEEN order notifications », `ORDER_FULLY_PAID`
+    webhook to `/api/webhooks/saleor/order-fully-paid`), delete the App: its route no longer exists;
+  - the webhook with a **secret key** (HMAC); copy the secret to the storefront environment
+    (section 2).
 - [ ] **Delivery areas (Phase 7B, `DELIVERY.md`):** on the cache App, add `MANAGE_CHECKOUTS` and a
       synchronous `CHECKOUT_FILTER_SHIPPING_METHODS` webhook to
       `https://<storefront>/api/webhooks/saleor/filter-shipping` with the subscription query of
@@ -67,11 +68,18 @@ environment files in production.
 - [ ] **E-mail (User emails plugin)** on the production channel:
   - Brevo SMTP set with `scripts/configure-saleor-smtp.sh`, or an equivalent run of the same
     Django snippet inside the production API container;
-  - the seven templates and French subjects installed, built with the **HTTPS** storefront
-    origin:
+  - **all 14 templates** and French subjects installed (`dist/manifest.json`: orders, gift card,
+    the six account e-mails; only `invoice_ready` keeps Saleor's default — never sent), built with
+    the **HTTPS** storefront origin:
     `MURIDEEN_STOREFRONT_URL=https://<domain> node scripts/build-email-templates.mjs`;
-  - sender name `MURIDEEN` and a **verified** sender address;
-  - Brevo domain authentication (SPF, DKIM, DMARC) verified.
+  - sender name `MURIDEEN` and a **verified domain sender** (e.g. `commandes@<domain>`), never a
+    personal Gmail or other free-mail address (it fails DMARC alignment through Brevo and lands in
+    spam or is rejected);
+  - Brevo domain authentication: the DKIM records Brevo gives, SPF including Brevo, and a DMARC
+    record (start with `p=none` and a reporting address, then move to `p=quarantine` once the
+    reports are clean);
+  - one controlled real send to an approved address, and a look at it in Gmail, Outlook and Apple
+    Mail (rendering, spam folder, links).
 - [ ] **Site setting:** keep "confirm e-mail on registration" as intended (currently on).
 
 ## 2. Storefront environment (server)
@@ -84,8 +92,6 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
 - [ ] `ORDER_VIEW_SECRET`: required in production (guest order links).
 - [ ] `REVALIDATE_SECRET`: manual revalidation.
 - [ ] `SALEOR_WEBHOOK_SECRET`: the cache App's webhook secret.
-- [ ] `SALEOR_NOTIFICATIONS_APP_TOKEN` and `SALEOR_NOTIFICATIONS_WEBHOOK_SECRET`: the
-      notifications App.
 - [ ] Optional `SALEOR_APP_TOKEN`: enables `/order/find` and the default country.
 - [ ] Never set `IMAGE_ALLOW_LOCAL_IP`, `ALLOW_DUMMY_PAYMENT` or
       `NEXT_PUBLIC_ALLOW_DUMMY_PAYMENT` in production.
@@ -312,8 +318,10 @@ Server-only values must never be `NEXT_PUBLIC_*`. See `.env.example`.
       readiness and handover, filter and reconciliation (`GIFT-CARDS.md`). The 5-second wait stays.
 - [ ] Payments role and owner briefed on « Écart carte cadeau »: check the filter daily; a gap
       payment is noted by Studio, not Saleor, so refund it separately if the order is cancelled.
-- [ ] Customer e-mail lifecycle: the native redundancy is accepted until Phase 10 (a unified
-      notification sender, before production; `EMAILS.md` « Accepted redundancy (until Phase 10) »).
+- [x] Customer e-mail lifecycle: Phase 10 minimal option (native e-mails, Brevo SMTP); a gift card
+      purchase sends four e-mails with distinct wording (`EMAILS.md` « Lifecycle and e-mail counts »).
+- [ ] Payments role briefed on « Envoi non confirmé » (Cartes cadeaux filter « Envois non
+      confirmés »): check with the customer, then « Renvoyer l'e-mail » — never a new card.
 - [ ] Re-run the gift card tests after any Saleor upgrade (issuance, redemption locks,
       `giftCardBalanceAdjust`, the gift card e-mail payload, the race scenarios).
 
@@ -421,6 +429,14 @@ Requirements before the merchant gets statistics:
 - **Customer e-mails**: Saleor's « User emails » plugin, SMTP configured per channel in the Dashboard;
   no other mail sender. Delivery is at most once (Saleor does not retry SMTP errors); Studio shows
   each e-mail's status and lets the payments role resend six of them (`EMAILS.md`).
+- **Saleor version**: pinned to the exact tested release (3.23.51, by image digest) for `api` and
+  `worker`. Before any upgrade: `EMAILS.md` « Saleor upgrades » (deprecated
+  `externalNotificationTrigger` and the legacy « User emails » plugin).
+- **Celery broker (Valkey/Redis)**: persistent storage with the append-only file on
+  (`appendonly yes`, `appendfsync everysec`) and `maxmemory-policy noeviction`. With a managed
+  Redis/Valkey, choose a plan with persistence (AOF) and no eviction. This keeps queued e-mails and
+  webhooks across a broker restart (about one second of writes at risk); it does not recover a
+  task a worker crashed on, nor retry a failed SMTP send.
 - **Future migration (not a launch requirement)**: Saleor's supported direction is app-based
   notifications (the Saleor SMTP App on order webhooks). Moving means hosting that app, moving every
   template, and finding a route for « Paiement reçu » and « Prête au retrait », which Saleor has no

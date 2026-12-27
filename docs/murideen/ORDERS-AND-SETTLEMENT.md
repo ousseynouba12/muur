@@ -110,13 +110,13 @@ records settlements with `transactionCreate` + `transactionEventReport(CHARGE_SU
 and multiple payments, reference de-duplication) instead of `orderMarkAsPaid`, and refunds with
 `orderGrantRefundCreate` + `REFUND_SUCCESS`. The table below is the original plan.
 
-| Action                  | Saleor operation (3.23)                                                                   | Permission      |
-| ----------------------- | ----------------------------------------------------------------------------------------- | --------------- |
-| List unpaid orders      | `orders(where: { chargeStatus: { eq: NONE } })`, or filter `metadata murideen_settlement` | `MANAGE_ORDERS` |
-| Mark as paid            | `orderMarkAsPaid(id, transactionReference: "<Wave/OM ref>")`                              | `MANAGE_ORDERS` |
-| Prepare / fulfil        | `orderFulfill`, `orderFulfillmentApprove`                                                 | `MANAGE_ORDERS` |
-| Cancel an unpaid order  | `orderCancel(id)`: releases allocated stock                                               | `MANAGE_ORDERS` |
-| Confirm (after payment) | `orderConfirm(id)`: unpaid orders are created `UNCONFIRMED`                               | `MANAGE_ORDERS` |
+| Action                 | Saleor operation (3.23)                                                                   | Permission      |
+| ---------------------- | ----------------------------------------------------------------------------------------- | --------------- |
+| List unpaid orders     | `orders(where: { chargeStatus: { eq: NONE } })`, or filter `metadata murideen_settlement` | `MANAGE_ORDERS` |
+| Mark as paid           | `orderMarkAsPaid(id, transactionReference: "<Wave/OM ref>")`                              | `MANAGE_ORDERS` |
+| Prepare / fulfil       | `orderFulfill`, `orderFulfillmentApprove`                                                 | `MANAGE_ORDERS` |
+| Cancel an unpaid order | `orderCancel(id)`: releases allocated stock                                               | `MANAGE_ORDERS` |
+| Confirm                | automatic once fully paid (channel setting); `orderConfirm(id)` for a manual confirmation | `MANAGE_ORDERS` |
 
 - `orderMarkAsPaid` with the channel's **transaction flow** creates a `TransactionItem` that
   charges the order total and moves `chargeStatus` to `FULL`. It then fires the
@@ -150,9 +150,15 @@ and multiple payments, reference de-duplication) instead of `orderMarkAsPaid`, a
 - **Automatic expiry** (`expireOrdersAfter`, in minutes) applies exactly to those orders:
   `UNCONFIRMED`, with no payment and no transaction. Saleor's `expire_orders_task` sets them
   to `EXPIRED`, releases the stock and releases the voucher usage.
-- Merchant sequence after checking the funds: `orderMarkAsPaid` (adds the transaction, so
-  the order no longer expires), then `orderConfirm`, then fulfilment. Saleor does not fulfil
-  unconfirmed orders.
+- Merchant sequence after checking the funds (Studio): record the payment (a transaction, so the
+  order no longer expires); once the order is fully paid Saleor confirms it itself (channel setting
+  « automatically confirm all new orders », on for MURIDEEN), then fulfilment. Saleor does not fulfil
+  unconfirmed orders. Since Phase 10 Studio no longer confirms before the first payment (the
+  « Commande confirmée » e-mail went out beside the payment e-mail): a partially paid order stays
+  `UNCONFIRMED` (it has a transaction, so it never expires; preparation waits for full payment
+  anyway). On a channel without automatic confirmation Studio confirms before the first payment.
+  An order that becomes fully paid without a new payment (e.g. a granted refund lowering what is
+  due) is not confirmed by Saleor: it shows « À confirmer » and the manual « Confirmer » applies.
 - **No deadline has been set.** How long a customer has to pay is a business decision.
   Choose it, then set `expireOrdersAfter` or have Studio cancel orders older than that delay.
   `deleteExpiredOrdersAfter` (days) later deletes expired orders without payments.

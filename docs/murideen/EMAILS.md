@@ -11,50 +11,32 @@ Saleor sends every e-mail. The storefront sends none and holds **no SMTP credent
   customer's browser is open. Saleor records an "e-mail sent" event on the order after each
   successful send.
 - **Why not the Saleor SMTP App:** the App is a separate Next.js service that needs its own
-  hosting and storage (APL). The built-in plugin covers six of the seven e-mails with no new
-  service. The one gap is payment confirmation (see below), and it is closed with a small
-  storefront endpoint, not a second mail sender.
+  hosting and storage (APL). The built-in plugin covers every customer e-mail with no new service
+  (Phase 10 decision: keep it, with Brevo SMTP).
 
 | E-mail              | Saleor trigger                                                          | Plugin template field            |
 | ------------------- | ----------------------------------------------------------------------- | -------------------------------- |
 | Commande reçue      | `checkoutComplete` (order created, paid or not)                         | `order_confirmation`             |
-| Commande confirmée  | `orderConfirm` (manual orders are created UNCONFIRMED)                  | `order_confirmed`                |
-| Paiement confirmé   | `ORDER_FULLY_PAID` webhook → storefront → `externalNotificationTrigger` | `order_payment_confirmation`     |
+| Commande confirmée  | `orderConfirm` by staff (manual « Confirmer », « Confirmer les frais ») | `order_confirmed`                |
+| Paiement confirmé   | the payment that completes the order (Saleor, natively)                 | `order_payment_confirmation`     |
 | Commande expédiée   | `orderFulfill` with `notifyCustomer: true`                              | `order_fulfillment_confirmation` |
 | Commande annulée    | `orderCancel`                                                           | `order_canceled`                 |
 | Remboursement       | refund recorded (`REFUND_SUCCESS`, MURIDEEN Studio)                     | `order_refund_confirmation`      |
 | Création de compte  | `accountRegister` (site setting "confirm e-mail" is on)                 | `account_confirmation`           |
 | Mot de passe oublié | `requestPasswordReset` (storefront validates the redirect)              | `account_password_reset`         |
 
-### Payment confirmation (the one gap)
+### Payment confirmation
 
-In Saleor 3.23, `orderMarkAsPaid` under the channel's **transaction flow** fires the
-`ORDER_FULLY_PAID` webhook but sends no e-mail. Saleor only sends it natively on the
-payment-gateway path (`handle_fully_paid_order`). So:
+Every payment is recorded in MURIDEEN Studio as a Saleor transaction, and Saleor sends « Paiement
+confirmé » itself when one completes the order (`handle_fully_paid_order`), including an order
+whose gift cards cover everything at checkout.
 
-1. A dedicated Saleor App (**MANAGE_ORDERS only**) owns an `ORDER_FULLY_PAID` webhook
-   pointing to `/api/webhooks/saleor/order-fully-paid`. The webhook has a secret key, so
-   Saleor signs each delivery with HMAC-SHA256.
-2. The route (`src/app/api/webhooks/saleor/order-fully-paid/route.ts`):
-   - verifies the signature, with no fallback secret;
-   - checks the `saleor-event` header;
-   - takes only the order id from the body.
-3. `src/lib/custom/order-payment-notification.ts` then:
-   - **re-reads the order** from Saleor and sends only when `chargeStatus` is `FULL` or
-     `OVERCHARGED`, the order has an e-mail address, and no payment e-mail was sent before;
-   - records a claim in the order's **private metadata**
-     (`murideen.notifications.payment_confirmation`);
-   - calls `externalNotificationTrigger(externalEventType: "order_payment_confirmation")`.
-     **Saleor's own plugin** renders and sends the e-mail, from the same template it uses
-     natively.
-4. **Retries:** on a transient failure the route answers 503 and Saleor retries the
-   delivery (up to 5 times, with back-off). If the trigger is refused, the claim is
-   released so the retry can send.
-5. **Duplicates:** a retried or replayed delivery finds the claim or Saleor's "e-mail
-   sent" event and answers 200 without sending.
-
-Opening WhatsApp never marks anything as paid. Only an authorized merchant action
-(`orderMarkAsPaid`) leads to this e-mail.
+**Phase 10:** the storefront's former fallback (an `ORDER_FULLY_PAID` webhook calling
+`externalNotificationTrigger`, for `orderMarkAsPaid`) was removed with its route, its Saleor App and
+its two environment variables. It raced Saleor's own e-mail on orders paid by gift card at checkout
+and sent a second, identical « Paiement confirmé » (seen on 9 studio-test orders). Consequence:
+« Marquer comme payée » in Saleor's Dashboard sends no payment e-mail — the Dashboard is not used
+for orders (`PRODUCTION.md` § 9). Opening WhatsApp never marks anything as paid.
 
 ### Settlement details and amounts in e-mails
 
@@ -189,29 +171,15 @@ approved address.
 
 ## Storefront server configuration (no SMTP secrets)
 
-| Variable                              | Purpose                                                                                                                       |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `SALEOR_NOTIFICATIONS_APP_TOKEN`      | Token of the "order notifications" Saleor App (**MANAGE_ORDERS only**). Reads the order, writes the claim, calls the trigger. |
-| `SALEOR_NOTIFICATIONS_WEBHOOK_SECRET` | Secret key of that App's `ORDER_FULLY_PAID` webhook (HMAC verification).                                                      |
-| `SALEOR_WEBHOOK_SECRET`               | Secret key of the cache-revalidation webhook (`/api/revalidate`), including `CHANNEL_METADATA_UPDATED`.                       |
+| Variable                | Purpose                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- |
+| `SALEOR_WEBHOOK_SECRET` | Secret key of the cache-revalidation webhook (`/api/revalidate`), including `CHANNEL_METADATA_UPDATED`. |
 
-These variables are server-only and must never be `NEXT_PUBLIC_*`. The route answers 503 if
-the token is missing, so Saleor keeps retrying until it is set.
+These variables are server-only and must never be `NEXT_PUBLIC_*`. (`SALEOR_NOTIFICATIONS_APP_TOKEN`
+and `SALEOR_NOTIFICATIONS_WEBHOOK_SECRET` were removed in Phase 10 with the payment-e-mail fallback.)
 
 **Webhook subscription queries:**
 
-- **Order notifications App**, `ORDER_FULLY_PAID` → `https://<storefront>/api/webhooks/saleor/order-fully-paid`:
-  ```graphql
-  subscription {
-  	event {
-  		... on OrderFullyPaid {
-  			order {
-  				id
-  			}
-  		}
-  	}
-  }
-  ```
 - **Cache App**, `CHANNEL_METADATA_UPDATED` (plus your catalog events) → `https://<storefront>/api/revalidate`:
   ```graphql
   subscription {
@@ -225,8 +193,7 @@ the token is missing, so Saleor keeps retrying until it is set.
   }
   ```
 
-Keep the two Apps separate, so the token stored on the storefront server cannot edit
-channels.
+No order-notification App exists any more (Phase 10).
 
 ## Local set-up (done 2026-12-02, development only)
 
@@ -239,9 +206,9 @@ channels.
 - **Apps:**
   - "MURIDEEN storefront cache (local)": `manage_channels`, no token stored, webhook
     `CHANNEL_METADATA_UPDATED` → `/api/revalidate`;
-  - "MURIDEEN order notifications (local)": `manage_orders`, webhook `ORDER_FULLY_PAID` →
-    `/api/webhooks/saleor/order-fully-paid`.
-- **Secrets:** the three variables above are in the gitignored `.env`.
+  - "MURIDEEN order notifications (local)": removed in Phase 10 (with its `ORDER_FULLY_PAID`
+    webhook).
+- **Secrets:** `SALEOR_WEBHOOK_SECRET` is in the gitignored `.env`.
 - **Plugin:** the seven templates, their French subjects and the sender name "MURIDEEN" are
   installed on the local `default-channel` User emails plugin (still Mailpit). The previous
   configuration was backed up before the change.
@@ -307,10 +274,9 @@ external URL other than links; cards, numbers, button text and colours intact; f
 
 - **Settlement path:** Studio records payments with `transactionEventReport(CHARGE_SUCCESS)`, not
   `orderMarkAsPaid`. When a payment completes the order, Saleor itself sends « Paiement confirmé »
-  (`handle_fully_paid_order`) **and** fires `ORDER_FULLY_PAID`. Studio writes the claim key
-  `murideen.notifications.payment_confirmation` just before that payment, so the webhook above
-  skips (`already_triggered`) and the customer receives exactly one e-mail. Verified on the
-  isolated test channel: 4 fully paid orders → 4 webhook deliveries (2xx) → 4 e-mails.
+  (`handle_fully_paid_order`). (Until Phase 10 Studio also wrote a claim,
+  `murideen.notifications.payment_confirmation`, to stop the storefront fallback; both are gone. Old
+  orders may still carry the key: it is ignored.)
 - **Payment paths verified again (Phase 5C, `studio-test`, Mailpit):** Studio settlement → 1
   « Paiement confirmé »; `orderMarkAsPaid` → 1; `transactionCreate` with `amountCharged` → 1;
   `transactionEventReport(CHARGE_SUCCESS)` without Studio's claim → **2** (Saleor's native e-mail
@@ -340,19 +306,19 @@ image). Studio adds two e-mails Saleor has no event for, through the same mechan
 already uses for « Paiement confirmé » (`externalNotificationTrigger`, see below), with that
 e-mail's own figures in its `extra_payload`.
 
-| Stage                         | Trigger                                                    | Template (`templateField`)                                    | Wording markers                                                                              |
-| ----------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Commande reçue                | order created                                              | `order_confirmation`                                          | —                                                                                            |
-| Demande de livraison reçue    | order created (request)                                    | `order_confirmation`                                          | `murideen_delivery_quote` (storefront)                                                       |
-| Frais de livraison confirmés  | Studio « Confirmer les frais » → `orderConfirm`            | `order_confirmed`                                             | `murideen_delivery_quote_confirmed` (Studio)                                                 |
-| Commande confirmée            | Studio's first payment → `orderConfirm`                    | `order_confirmed`                                             | —                                                                                            |
-| Paiement reçu (partial)       | Studio, after each recorded partial payment                | `order_payment_confirmation`                                  | `extra_payload.partial`, `payment_label`, `received_label`, `total_label`, `balance_label`   |
-| Paiement confirmé             | payment completing the order: Saleor itself (transactions) | `order_payment_confirmation`                                  | — (storefront fallback for `orderMarkAsPaid`, see « Payment confirmation »)                  |
-| Envoi partiel / final / total | `orderFulfill` with « Prévenir la cliente »                | `order_fulfillment_confirmation`                              | `murideen_fulfil_partial`, `murideen_fulfil_final` (Studio, just before)                     |
-| Prête au retrait              | Studio « Prête au retrait » (no fulfilment)                | `order_fulfillment_update` (`emails/order-pickup-ready.html`) | `extra_payload.pickup_ready`, pickup name, address, hours, instructions                      |
-| Retrait partiel / complet     | `orderFulfill` (« Remettre ») on a pickup order            | `order_fulfillment_confirmation`                              | same markers as shipments                                                                    |
-| Commande annulée              | `orderCancel`                                              | `order_canceled`                                              | `murideen_cancel_paid_*`, request wording                                                    |
-| Remboursement partiel / total | refund recorded (`REFUND_SUCCESS`)                         | `order_refund_confirmation`                                   | `murideen_refund_label` (this refund), `murideen_refund_total_label`, `murideen_refund_full` |
+| Stage                         | Trigger                                                                                     | Template (`templateField`)                                    | Wording markers                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Commande reçue                | order created                                                                               | `order_confirmation`                                          | —                                                                                            |
+| Demande de livraison reçue    | order created (request)                                                                     | `order_confirmation`                                          | `murideen_delivery_quote` (storefront)                                                       |
+| Frais de livraison confirmés  | Studio « Confirmer les frais » → `orderConfirm`                                             | `order_confirmed`                                             | `murideen_delivery_quote_confirmed` (Studio)                                                 |
+| Commande confirmée            | Studio « Confirmer » (manual), or first payment on a channel without automatic confirmation | `order_confirmed`                                             | —                                                                                            |
+| Paiement reçu (partial)       | Studio, after each recorded partial payment                                                 | `order_payment_confirmation`                                  | `extra_payload.partial`, `payment_label`, `received_label`, `total_label`, `balance_label`   |
+| Paiement confirmé             | payment completing the order: Saleor itself (transactions)                                  | `order_payment_confirmation`                                  | — (storefront fallback for `orderMarkAsPaid`, see « Payment confirmation »)                  |
+| Envoi partiel / final / total | `orderFulfill` with « Prévenir la cliente »                                                 | `order_fulfillment_confirmation`                              | `murideen_fulfil_partial`, `murideen_fulfil_final` (Studio, just before)                     |
+| Prête au retrait              | Studio « Prête au retrait » (no fulfilment)                                                 | `order_fulfillment_update` (`emails/order-pickup-ready.html`) | `extra_payload.pickup_ready`, pickup name, address, hours, instructions                      |
+| Retrait partiel / complet     | `orderFulfill` (« Remettre ») on a pickup order                                             | `order_fulfillment_confirmation`                              | same markers as shipments                                                                    |
+| Commande annulée              | `orderCancel`                                                                               | `order_canceled`                                              | `murideen_cancel_paid_*`, request wording                                                    |
+| Remboursement partiel / total | refund recorded (`REFUND_SUCCESS`)                                                          | `order_refund_confirmation`                                   | `murideen_refund_label` (this refund), `murideen_refund_total_label`, `murideen_refund_full` |
 
 ### Partial payments
 
@@ -427,35 +393,58 @@ two minutes, and a repeated submission returns the first answer.
   que votre règlement aura été confirmé. », then carries the same payment block as any unpaid order
   (`partials/settlement.html`: exact amount, Wave / Orange Money from the order's snapshot,
   « Envoyer mon justificatif sur WhatsApp » with the order number) and « Voir ma commande »; no
-  pickup or delivery column (`partials/customer.html`). « Paiement confirmé » says it is issued, Saleor's fulfilment e-mail reads « Votre carte cadeau est
-  émise » (never « en route »), « Commande annulée » says no card will be issued, and the totals
-  have no delivery row.
+  pickup or delivery column (`partials/customer.html`). Then (Phase 10 wording): « Paiement
+  confirmé » is the payment receipt; Saleor's fulfilment e-mail reads « Votre carte cadeau est
+  active » (never « en route ») and explains that the code comes separately and how to ask for it;
+  « Commande annulée » says no card will be issued; the totals have no delivery row.
+- **Recovery when the code e-mail fails (Phase 10).** Saleor writes the card's « E-mail envoyé » /
+  « E-mail renvoyé » event only after its worker handed the e-mail to the mail server, and nothing
+  when sending fails. Ten minutes after a card was issued (purchase) or created in Studio without
+  such an event, Studio shows **« Envoi non confirmé »** on the card, on its purchase order, and in
+  Cartes cadeaux (filter **« Envois non confirmés »** and a notice above the list). « Non confirmé »,
+  not « jamais envoyé »: the message may still have been accepted, so staff check with the customer
+  first. « Renvoyer l'e-mail » (unchanged: gift card right + payments role, two-minute guard) is
+  Saleor's `giftCardResend`: the same card again, **no new card, no balance change**. Deactivated
+  cards and cards without a known recipient show nothing.
 - Orders paid with a card: « Carte cadeau −X » row and « Reste à régler »; fully covered orders get
   no payment instructions and exactly one « Paiement confirmé » (Saleor's own).
 
-### Accepted redundancy (until Phase 10)
+### Lifecycle and e-mail counts (Phase 10, minimal option)
 
-Decision (Phase 8A): the native lifecycle stays as it is. Saleor 3.23.51 cannot skip three e-mails
-per order — « Paiement confirmé » on any payment completing an order (`handle_fully_paid_order`),
-the fulfilment e-mail of its automatic gift card issue (`notify_customer=True` is hard-coded) and
-« Commande reçue » — and its only off-switch is an empty template, i.e. for every order of the
-channel. So today:
+Decision (Phase 10): keep Saleor's native e-mails and Brevo SMTP; remove redundancy only where it is
+safe without a custom notification system; accept the rest with distinct wording.
 
-- gift card bought with one payment: « Commande reçue », « Commande confirmée », « Paiement
-  confirmé », « Votre carte cadeau est émise », « Votre carte cadeau MURIDEEN » (5);
-- order fully paid with gift cards at checkout: « Commande reçue » and « Paiement confirmé » (2);
-- any order: « Commande confirmée » goes out in the same second as the first payment e-mail
-  (Studio confirms the order explicitly just before recording it, to get that e-mail; Saleor would
-  otherwise confirm it silently, the channel auto-confirms on any recorded payment).
+- **No « Commande confirmée » before a payment.** Studio no longer confirms the order just before the
+  first payment. With the channel's automatic confirmation (MURIDEEN's channels), Saleor confirms the
+  order silently once it is fully paid, and « Paiement confirmé » says it. Preparation requires full
+  payment, so a partially paid order stays unconfirmed (« non préparée ») until then, exactly as
+  before for every other rule. On a channel without automatic confirmation Studio still confirms
+  explicitly before the first payment (with its e-mail), so a fully paid order can be prepared.
+  « Confirmer » (manual) and « Confirmer les frais » (delivery request) are unchanged.
+- **Real duplicate removed:** the storefront fallback (see « Payment confirmation »).
 
-**Phase 10 — unified notification architecture (before production).** One sender with per-order
-rules (Saleor SMTP App or a small MURIDEEN notification service fed by Saleor webhooks), the
-plugin turned off per channel at the cutover. Targets: gift card purchase in two e-mails (order
-received with payment instructions; the card with its code, amount, how to use it and the payment
-confirmation), card-funded orders in one, no « Commande confirmée » beside a payment e-mail, partial
-payments only when one is recorded; keep the claims, idempotency and « Notifications de la
-cliente » statuses; record every sending (the resend recording gap below disappears); replace the
-deprecated `externalNotificationTrigger`. Every template is re-tested in Mailpit.
+| Scenario (one payment unless stated)      | Before Phase 10 | Now   | E-mails now                                                                       |
+| ----------------------------------------- | --------------- | ----- | --------------------------------------------------------------------------------- |
+| Order paid, then shipped                  | 4               | **3** | reçue · paiement confirmé · expédiée                                              |
+| Partial payment, balance, shipped         | 5               | **4** | reçue · paiement reçu · paiement confirmé · expédiée                              |
+| Pickup order                              | 5               | **4** | reçue · paiement confirmé · prête au retrait · retirée                            |
+| Delivery request, paid, shipped           | 4               | 4     | demande reçue · frais confirmés · paiement confirmé · expédiée                    |
+| Gift card purchase                        | 5               | **4** | reçue · paiement confirmé (reçu) · carte active · « Votre carte cadeau MURIDEEN » |
+| Merchandise order fully paid by gift card | 2, sometimes 3  | **2** | reçue (« rien à régler ») · paiement confirmé (« préparation »)                   |
+| Cancellation / refund                     | unchanged       |       | one each                                                                          |
+
+**Redundancy kept, with distinct wording.** Saleor sends « Paiement confirmé » on every completing
+payment and hard-codes « notify the customer » when it issues a purchased gift card; its only switch
+is an empty template, i.e. for every order of the channel. So:
+
+- gift card purchase: « Paiement confirmé » is the **payment receipt**; « Votre carte cadeau est
+  active » says the card is usable, that its code is sent separately for security, and what to do if
+  it does not arrive (WhatsApp link with the order number); « Votre carte cadeau MURIDEEN » carries
+  the code, the amount and how to use it;
+- order fully paid by gift card (no settlement tag, a gift card label, not a delivery request):
+  « Commande reçue » says there is nothing to pay; « Paiement confirmé » says the order is confirmed
+  and being prepared.
+- E-mails of one operation may arrive in any order (Saleor's worker sends them independently).
 
 ### Free delivery in e-mails (Phase 8C)
 
@@ -495,9 +484,29 @@ or « Code X » for a typed code — then the total. An automatic offer's hidden
   the card may mark the wrong one « Envoyé » (seen in the final run: 16 500 shown sent, 14 500
   actually received). The count is right — one « Non confirmé » with « Renvoyer » — but check the
   customer's copy before resending. Not fixable from Saleor's event data.
-- `externalNotificationTrigger` is deprecated in Saleor's schema. When it is removed, these two
-  e-mails (and the storefront's « Paiement confirmé » fallback) must move to the Saleor SMTP App or
-  another single sender, keeping the same claims and idempotency rules.
+- `externalNotificationTrigger` is deprecated in Saleor's schema (« No longer supported ») and has
+  no native replacement in 3.23 for its three remaining uses, all in Studio: « Paiement reçu »
+  (partial payment), « Prête au retrait », and « Renvoyer ». See « Saleor upgrades » below.
+- **Queue durability (Phase 10).** Valkey, Saleor's Celery broker, writes an append-only file
+  (`appendonly yes`, `appendfsync everysec`) on its persistent volume: queued e-mails and webhooks
+  survive a Valkey restart or crash, losing at most about one second of writes. It does **not**
+  recover a task a worker had already taken when it crashed (Celery acknowledges on receipt —
+  at most once, never twice) and it does **not** retry a failed SMTP send. Those remain visible in
+  Studio (« Non confirmé », « Envoi non confirmé ») with a manual resend.
+
+## Account e-mails in French (Phase 10, installed on studio-test only)
+
+Every customer-facing template is now French Bissap; only the unused invoice template keeps Saleor's
+default. Saleor builds the links and their one-time tokens; the templates only print them.
+
+| E-mail (`templateField`)                                | Sent when                                                                       | Link printed       |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------ |
+| Confirmez votre compte (`account_confirmation`)         | storefront sign-up                                                              | `confirm_url`      |
+| Mot de passe (`account_password_reset`)                 | « Mot de passe oublié »                                                         | `reset_url`        |
+| Suppression du compte (`account_delete`)                | storefront « Supprimer mon compte »                                             | `delete_url`       |
+| Nouvelle adresse (`account_change_email_request`)       | e-mail change requested (sent to the new address)                               | `redirect_url`     |
+| Adresse modifiée (`account_change_email_confirm`)       | e-mail change confirmed (sent to the old address)                               | none               |
+| Choix du mot de passe (`account_set_customer_password`) | account created for the customer with a redirect URL (not used by Studio today) | `password_set_url` |
 
 ## Delivery on request (« Tarif sur devis », installed on studio-test only)
 
@@ -527,12 +536,17 @@ templates. See `DELIVERY.md`.
 
 ## Not tested / remaining
 
-- **Deprecated trigger:** `externalNotificationTrigger` is marked deprecated in Saleor's schema
-  ("No longer supported"). It works in 3.23.51 (tested above), and the lint warning is left
-  visible on purpose. Re-test it on every Saleor upgrade. If it is removed, send "Paiement
-  confirmé" from the Saleor SMTP App (move all order e-mails there to keep one sender), or
-  from MURIDEEN Studio right after `orderMarkAsPaid`. The webhook endpoint, claim and
-  idempotency rules stay the same.
+- **Saleor upgrades (deprecated trigger, legacy plugin).** Saleor stays pinned to the exact tested
+  release (3.23.51, image digest pinned). Before any upgrade, on a copy of the target version:
+  - run `pnpm generate` in `studio/` (fails if a field Studio uses disappeared) and the opt-in check
+    `STUDIO_IT_TRIGGER=1 SALEOR_API_URL=… pnpm --filter @murideen/studio test`
+    (`notify-trigger.integration.test.ts`: the mutation exists with Studio's arguments and is still
+    resolved; no data change, nothing sent);
+  - check that the « User emails » plugin still exists and sends each template (Mailpit);
+  - if the trigger or the plugin is gone, do not upgrade: the supported path is an app-based sender
+    (Saleor SMTP App), a separate project.
+    If Saleor ever refuses the trigger, Studio already says the e-mail was not sent and offers
+    « Renvoyer »; the payment or pickup itself is never affected.
 
 - **Real delivery through Brevo:** needs your credentials in the Dashboard first, then one
   controlled send to an address you approve.

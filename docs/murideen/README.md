@@ -81,9 +81,8 @@ search overlay uses the existing `/api/listing` BFF route, favourites use `/api/
 
 `.env` / `.env.example`: `NEXT_PUBLIC_DEFAULT_LOCALE=fr`, `NEXT_PUBLIC_STOREFRONT_LOCALES=fr`,
 `NEXT_PUBLIC_SALEOR_API_URL`, `NEXT_PUBLIC_DEFAULT_CHANNEL`. Server-only additions for the
-order e-mails and cache webhooks: `SALEOR_NOTIFICATIONS_APP_TOKEN`,
-`SALEOR_NOTIFICATIONS_WEBHOOK_SECRET`, `SALEOR_WEBHOOK_SECRET` (see EMAILS.md and
-PRODUCTION.md). No SMTP credentials are stored in the storefront.
+cache webhooks: `SALEOR_WEBHOOK_SECRET` (see EMAILS.md and PRODUCTION.md; the order-notification
+variables were removed in Phase 10). No SMTP credentials are stored in the storefront.
 
 ### Required Saleor configuration (not changed by this work)
 
