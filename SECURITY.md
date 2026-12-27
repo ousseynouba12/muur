@@ -1,5 +1,9 @@
-# Reporting a Vulnerability
+# Reporting a vulnerability
 
-If you discover a security vulnerability in storefront please disclose it via [our huntr page](https://huntr.dev/repos/saleor/storefront/). Information about bounties, CVEs, response times and past reports are all there.
+Please do not open a public issue for a security problem in MURIDEEN (Storefront or Studio).
+Report it privately through this repository's **Security** tab ("Report a vulnerability"),
+with the steps to reproduce and the affected component.
 
-Thank you for improving the security of storefront.
+A vulnerability in Saleor itself, or in the upstream Paper storefront, should also be reported
+to Saleor through their own security channels (see the
+[Saleor security policy](https://github.com/saleor/saleor/security/policy)).

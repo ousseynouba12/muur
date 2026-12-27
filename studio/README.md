@@ -8,9 +8,9 @@ Saleor stays the single source of truth. Studio has no database, never reads Pos
 and calls Saleor's GraphQL API only from the server. Advanced administration stays in the
 Saleor Dashboard.
 
-**Status: phase 2 (design system and application shell).** Phase 1 added sign-in, sessions
-and authorization. Phase 2 adds the responsive shell, navigation, reusable components and
-protected placeholders for every module. No business data is read or written yet.
+Modules: Vue d'ensemble, Commandes (manual settlement, preparation, delivery, refunds),
+Catalogue (products, categories, collections, stocks), Clients, Ma vitrine, Cartes cadeaux,
+Promotions and Statistiques. Each module is documented in its own section below.
 
 ## Run locally
 
@@ -18,7 +18,7 @@ Prerequisites: the local Saleor (`saleor-platform`) is running at `http://localh
 and dependencies are installed from the repository root (`pnpm install`).
 
 ```bash
-cp studio/.env.example studio/.env.local   # then adjust if needed (no secrets in phase 1)
+cp studio/.env.example studio/.env.local   # then set STUDIO_SESSION_SECRET and the owner IDs
 pnpm --filter @murideen/studio dev         # http://localhost:3001
 ```
 

@@ -1,5 +1,5 @@
 name: Bug Report
-description: Create a report to help us improve the Saleor React Storefront
+description: Report a problem in the MURIDEEN Storefront or Studio
 labels: ["type: bug"]
 body:
   - type: markdown
@@ -29,13 +29,6 @@ body:
         4. See error
     validations:
       required: true
-
-  - type: input
-    id: link-to-reproduction
-    attributes:
-      label: A link to a reproduction repository
-      description: The fastest way to describe your bug is to provide a reproduction repository.
-      placeholder: https://github.com/project/link-to-your-reproduction-repo
 
   - type: textarea
     id: env
