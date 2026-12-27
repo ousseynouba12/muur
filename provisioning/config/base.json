@@ -1,0 +1,138 @@
+{
+	"$comment": "MURIDEEN base configuration (reference: studio-test, Phases 4–10). Structural settings are reconciled on every run; merchant-managed settings (marked `initialDefault`) are written only when they were never set, so a later run never overwrites Studio changes. Values marked `unconfirmed` must be validated before the commercial launch.",
+	"channel": {
+		"slug": "murideen",
+		"name": "MURIDEEN",
+		"currencyCode": "XOF",
+		"defaultCountry": "SN",
+		"allocationStrategy": "PRIORITIZE_SORTING_ORDER",
+		"orderSettings": {
+			"allowUnpaidOrders": true,
+			"automaticallyConfirmAllNewOrders": true,
+			"automaticallyFulfillNonShippableGiftCard": true,
+			"expireOrdersAfter": null,
+			"deleteExpiredOrdersAfter": 60,
+			"markAsPaidStrategy": "TRANSACTION_FLOW",
+			"includeDraftOrderInVoucherUsage": false
+		},
+		"paymentSettings": { "defaultTransactionFlowStrategy": "CHARGE" }
+	},
+	"tax": {
+		"unconfirmed": "Zero tax for the demonstration. The tax treatment (Senegal and exports) must be validated before the commercial launch (PRODUCTION.md).",
+		"chargeTaxes": false,
+		"taxCalculationStrategy": "FLAT_RATES",
+		"displayGrossPrices": true,
+		"pricesEnteredWithTax": true
+	},
+	"warehouse": {
+		"slug": "murideen-dakar",
+		"name": "MURIDEEN — Dakar",
+		"unconfirmed": "Placeholder address: the merchant's real address replaces it (Saleor Dashboard or Studio pickup).",
+		"address": {
+			"companyName": "MURIDEEN",
+			"streetAddress1": "Adresse à confirmer",
+			"city": "DAKAR",
+			"country": "SN"
+		}
+	},
+	"stockThreshold": { "initialDefault": 5 },
+	"freeDelivery": { "initialDefault": { "enabled": true, "threshold": 25000 } },
+	"attributes": [
+		{
+			"slug": "size",
+			"name": "Taille",
+			"inputType": "DROPDOWN",
+			"values": [
+				{ "name": "XS" },
+				{ "name": "S" },
+				{ "name": "M" },
+				{ "name": "L" },
+				{ "name": "XL" },
+				{ "name": "XXL" }
+			]
+		},
+		{
+			"slug": "color",
+			"name": "Couleur",
+			"inputType": "SWATCH",
+			"unconfirmed": "Starter palette, to confirm with the merchant.",
+			"values": [
+				{ "name": "Noir", "value": "#000000" },
+				{ "name": "Blanc", "value": "#FFFFFF" },
+				{ "name": "Bordeaux", "value": "#6D1A36" },
+				{ "name": "Bissap", "value": "#48152E" },
+				{ "name": "Beige", "value": "#D8C3A5" },
+				{ "name": "Or", "value": "#C9A44C" }
+			]
+		}
+	],
+	"productTypes": [
+		{
+			"slug": "murideen-vetement-tailles-couleurs",
+			"name": "Vêtement (tailles et couleurs)",
+			"variantAttributes": ["size", "color"]
+		},
+		{
+			"slug": "murideen-accessoire-couleurs",
+			"name": "Accessoire (couleurs)",
+			"variantAttributes": ["color"]
+		},
+		{ "slug": "murideen-article-simple", "name": "Article simple (sans option)", "variantAttributes": [] }
+	],
+	"giftCard": {
+		"productTypeSlug": "carte-cadeau-murideen",
+		"productTypeName": "Carte cadeau MURIDEEN",
+		"categorySlug": "cartes-cadeaux",
+		"categoryName": "Cartes cadeaux",
+		"productSlug": "carte-cadeau-murideen",
+		"productName": "Carte cadeau MURIDEEN",
+		"amounts": [10000, 25000, 50000, 100000],
+		"nominalStock": 1000
+	},
+	"staffGroups": [
+		{
+			"name": "Studio — Propriétaire",
+			"permissions": [
+				"MANAGE_PAGES",
+				"MANAGE_CHANNELS",
+				"MANAGE_PRODUCTS",
+				"MANAGE_ORDERS",
+				"HANDLE_PAYMENTS",
+				"MANAGE_SHIPPING",
+				"MANAGE_USERS",
+				"MANAGE_GIFT_CARD",
+				"MANAGE_PRODUCT_TYPES_AND_ATTRIBUTES",
+				"MANAGE_DISCOUNTS"
+			]
+		},
+		{
+			"name": "Studio — Règlements",
+			"studioPaymentGroup": true,
+			"permissions": ["MANAGE_ORDERS", "HANDLE_PAYMENTS", "MANAGE_SHIPPING", "MANAGE_GIFT_CARD"]
+		},
+		{ "name": "Studio — Préparation", "permissions": ["MANAGE_ORDERS", "MANAGE_SHIPPING"] }
+	],
+	"storefrontApp": {
+		"permissions": ["MANAGE_PRODUCTS", "MANAGE_CHANNELS", "MANAGE_CHECKOUTS"],
+		"revalidateEvents": [
+			"PRODUCT_CREATED",
+			"PRODUCT_UPDATED",
+			"PRODUCT_DELETED",
+			"PRODUCT_VARIANT_CREATED",
+			"PRODUCT_VARIANT_UPDATED",
+			"PRODUCT_VARIANT_DELETED",
+			"PRODUCT_VARIANT_STOCK_UPDATED",
+			"PRODUCT_VARIANT_OUT_OF_STOCK",
+			"PRODUCT_VARIANT_BACK_IN_STOCK",
+			"PRODUCT_VARIANT_DISCOUNTED_PRICE_UPDATED",
+			"CATEGORY_CREATED",
+			"CATEGORY_UPDATED",
+			"CATEGORY_DELETED",
+			"COLLECTION_CREATED",
+			"COLLECTION_UPDATED",
+			"COLLECTION_DELETED",
+			"CHANNEL_METADATA_UPDATED"
+		]
+	},
+	"email": { "senderName": "MURIDEEN" }
+}

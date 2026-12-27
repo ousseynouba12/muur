@@ -1,0 +1,36 @@
+# Delivery areas: synchronous shipping-method filter (POST https://<shop>/api/webhooks/saleor/
+# filter-shipping, HMAC secret SALEOR_SHIPPING_FILTER_WEBHOOK_SECRET). The lines carry the
+# undiscounted prices the national free-delivery threshold is computed on (DELIVERY.md).
+subscription {
+	event {
+		... on CheckoutFilterShippingMethods {
+			checkout {
+				channel {
+					slug
+					metafield(key: "murideen.delivery")
+				}
+				shippingAddress {
+					city
+					country {
+						code
+					}
+				}
+				lines {
+					quantity
+					requiresShipping
+					undiscountedUnitPrice {
+						amount
+						currency
+					}
+					undiscountedTotalPrice {
+						amount
+						currency
+					}
+				}
+			}
+			shippingMethods {
+				id
+			}
+		}
+	}
+}

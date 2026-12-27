@@ -1,0 +1,131 @@
+{
+	"$comment": "OPTIONAL DEMONSTRATION DATA — fictional, clearly labelled, never for real sales. Applied only with `provision.ts demo` and only where nothing was configured yet. The Azure environment is reset to a clean base before the merchant prepares the real store (docs/murideen/DEPLOYMENT.md « Day 2 »).",
+	"settlement": {
+		"wave": {
+			"enabled": true,
+			"phone": "+221770000001",
+			"holderName": "COMPTE FICTIF (DÉMO)"
+		},
+		"orangeMoney": {
+			"enabled": true,
+			"phone": "+221780000002",
+			"holderName": "COMPTE FICTIF (DÉMO)"
+		}
+	},
+	"contact": {
+		"whatsapp": "+221770000099"
+	},
+	"deliveryAreas": [
+		{
+			"name": "Dakar Plateau (démo)",
+			"destinations": ["Plateau", "Médina", "Fann"],
+			"pricing": "fixed",
+			"fee": 1500,
+			"minDays": 1,
+			"maxDays": 2,
+			"active": true
+		},
+		{
+			"name": "Dakar et banlieue (démo)",
+			"destinations": ["Pikine", "Guédiawaye", "Rufisque"],
+			"pricing": "fixed",
+			"fee": 2500,
+			"minDays": 1,
+			"maxDays": 3,
+			"active": true
+		},
+		{
+			"name": "Régions du Sénégal (démo)",
+			"destinations": ["Thiès", "Saint-Louis", "Touba", "Ziguinchor"],
+			"pricing": "fixed",
+			"fee": 4000,
+			"minDays": 2,
+			"maxDays": 5,
+			"active": true
+		},
+		{
+			"name": "International (démo, sur devis)",
+			"destinations": [],
+			"pricing": "quote",
+			"countries": ["FR", "CI"],
+			"international": true,
+			"active": false
+		}
+	],
+	"pickup": {
+		"enabled": true,
+		"name": "Atelier MURIDEEN (démo)",
+		"hours": "Du lundi au samedi, 10 h – 18 h (démo)",
+		"instructions": "Adresse fictive de démonstration.",
+		"streetAddress1": "Rue fictive 12",
+		"streetAddress2": "",
+		"city": "DAKAR",
+		"phone": "+221770000099"
+	},
+	"categories": [
+		{
+			"slug": "robes",
+			"name": "Robes (démo)",
+			"children": [
+				{
+					"slug": "abayas",
+					"name": "Abayas (démo)"
+				},
+				{
+					"slug": "robes-longues",
+					"name": "Robes longues (démo)"
+				}
+			]
+		},
+		{
+			"slug": "accessoires",
+			"name": "Accessoires (démo)"
+		}
+	],
+	"products": [
+		{
+			"slug": "demo-robe-teranga",
+			"name": "Robe Teranga (démo)",
+			"type": "murideen-vetement-tailles-couleurs",
+			"category": "robes-longues",
+			"price": 32000,
+			"sizes": ["S", "M", "L"],
+			"colors": ["Bissap", "Noir"],
+			"stock": 5,
+			"description": "Création fictive de démonstration."
+		},
+		{
+			"slug": "demo-abaya-sahel",
+			"name": "Abaya Sahel (démo)",
+			"type": "murideen-vetement-tailles-couleurs",
+			"category": "abayas",
+			"price": 27500,
+			"sizes": ["M", "L", "XL"],
+			"colors": ["Beige", "Bordeaux"],
+			"stock": 4,
+			"description": "Création fictive de démonstration."
+		},
+		{
+			"slug": "demo-foulard-dune",
+			"name": "Foulard Dune (démo)",
+			"type": "murideen-accessoire-couleurs",
+			"category": "accessoires",
+			"price": 9000,
+			"colors": ["Or", "Noir"],
+			"stock": 10,
+			"description": "Création fictive de démonstration."
+		}
+	],
+	"customers": [
+		{
+			"email": "awa.demo@example.com",
+			"firstName": "Awa",
+			"lastName": "Démo"
+		},
+		{
+			"email": "fatou.demo@example.com",
+			"firstName": "Fatou",
+			"lastName": "Démo"
+		}
+	]
+}

@@ -1,0 +1,123 @@
+# Storefront cache revalidation webhook (POST https://<shop>/api/revalidate, HMAC secret
+# SALEOR_WEBHOOK_SECRET). Same events and payload as the validated studio-test webhook: products
+# carry their category ancestors and collections so only the affected grids are refreshed.
+subscription {
+	event {
+		... on ProductCreated {
+			product {
+				...ProductRefs
+			}
+		}
+		... on ProductUpdated {
+			product {
+				...ProductRefs
+			}
+		}
+		... on ProductDeleted {
+			product {
+				...ProductRefs
+			}
+		}
+		... on ProductVariantCreated {
+			productVariant {
+				product {
+					...ProductRefs
+				}
+			}
+		}
+		... on ProductVariantUpdated {
+			productVariant {
+				product {
+					...ProductRefs
+				}
+			}
+		}
+		... on ProductVariantDeleted {
+			productVariant {
+				product {
+					...ProductRefs
+				}
+			}
+		}
+		... on ProductVariantStockUpdated {
+			productVariant {
+				product {
+					...ProductRefs
+				}
+			}
+		}
+		... on ProductVariantOutOfStock {
+			productVariant {
+				product {
+					...ProductRefs
+				}
+			}
+		}
+		... on ProductVariantBackInStock {
+			productVariant {
+				product {
+					...ProductRefs
+				}
+			}
+		}
+		... on ProductVariantDiscountedPriceUpdated {
+			variant: productVariant {
+				product {
+					...ProductRefs
+				}
+			}
+		}
+		... on CategoryCreated {
+			category {
+				slug
+			}
+		}
+		... on CategoryUpdated {
+			category {
+				slug
+			}
+		}
+		... on CategoryDeleted {
+			category {
+				slug
+			}
+		}
+		... on CollectionCreated {
+			collection {
+				slug
+			}
+		}
+		... on CollectionUpdated {
+			collection {
+				slug
+			}
+		}
+		... on CollectionDeleted {
+			collection {
+				slug
+			}
+		}
+		... on ChannelMetadataUpdated {
+			channel {
+				slug
+			}
+		}
+	}
+}
+
+fragment ProductRefs on Product {
+	slug
+	category {
+		slug
+		ancestors(first: 10) {
+			edges {
+				node {
+					slug
+				}
+			}
+		}
+	}
+	collections {
+		slug
+	}
+}
