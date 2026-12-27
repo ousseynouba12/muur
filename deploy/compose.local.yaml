@@ -1,0 +1,23 @@
+# LOCAL VALIDATION ONLY — never on a server. There is no public IP locally, so Saleor's webhooks
+# reach the storefront through nginx's private address: Saleor's IP filter (which refuses private
+# targets, as it must in production) is disabled here only, and Saleor trusts the throwaway
+# local CA. On Azure and Netcup webhooks go to the public HTTPS host with the IP filter on.
+services:
+  nginx:
+    ports:
+      - "127.0.0.1:443:443"
+  api:
+    env_file: [env/saleor.env, env/saleor.local.env]
+    extra_hosts: &local-hosts
+      - "${SHOP_HOST}:${NGINX_APP_IP:-172.30.10.10}"
+      - "${API_HOST}:${NGINX_APP_IP:-172.30.10.10}"
+    volumes:
+      - media:/app/media
+      - ./certs/trust:/certs/trust:ro
+  worker:
+    env_file: [env/saleor.env, env/saleor.local.env]
+    extra_hosts: *local-hosts
+    networks: [data, egress, app]
+    volumes:
+      - media:/app/media
+      - ./certs/trust:/certs/trust:ro

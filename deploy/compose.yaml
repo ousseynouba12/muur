@@ -1,0 +1,306 @@
+# MURIDEEN — production stack (single server). See docs/murideen/DEPLOYMENT.md.
+#
+# Combine with exactly one edge file, chosen by COMPOSE_FILE in deploy/.env:
+#   compose.yaml:compose.azure.yaml       temporary demonstration (sslip.io + Let's Encrypt + access gate)
+#   compose.yaml:compose.cloudflare.yaml  permanent (Cloudflare Tunnel, no published ports)
+#   compose.yaml:compose.local.yaml       local validation only (local CA, port 8443)
+# Optional profiles: `testing` (Mailpit, Azure only), `admin` (Saleor Dashboard, never public).
+#
+# Networks: `data` is internal (no route out): PostgreSQL and Valkey are reachable only by Saleor.
+# `egress` gives Saleor (API, worker, beat) outbound access for SMTP and webhooks. `app` carries
+# HTTP between nginx and the applications; nginx has a fixed address there so the applications
+# can resolve the public hostnames to it (server-side calls stay on the server, over TLS). The
+# storefront, Studio and tools also have fixed addresses: nginx trusts exactly those three (never
+# the whole subnet, whose gateway address can carry outside traffic through Docker's proxy).
+# No service except nginx (and only in the Azure/local edge files) publishes a port.
+
+name: murideen
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-saleor: &saleor
+  image: ${SALEOR_IMAGE:-ghcr.io/saleor/saleor@sha256:e2f99fb649caea29ff5ddd718907d392a6ef221b5810c3eb25def6b3961e5150}
+  user: saleor
+  env_file: [env/saleor.env]
+  volumes:
+    - media:/app/media
+  logging: *logging
+  restart: unless-stopped
+
+x-app-hosts: &app-hosts
+  extra_hosts:
+    - "${SHOP_HOST}:${NGINX_APP_IP:-172.30.10.10}"
+    - "${API_HOST}:${NGINX_APP_IP:-172.30.10.10}"
+    - "${STUDIO_HOST}:${NGINX_APP_IP:-172.30.10.10}"
+
+services:
+  db:
+    image: postgres:15-alpine@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1
+    env_file: [env/postgres.env]
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - max_connections=60
+      - -c
+      - log_min_duration_statement=2000
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      # TCP check: during first-boot initialisation the server listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 768m
+    shm_size: 128m
+    logging: *logging
+    restart: unless-stopped
+
+  cache:
+    # Celery broker and Django cache. AOF every second + noeviction keep queued e-mails and
+    # webhooks across a restart (about one second of writes at risk; PRODUCTION.md §9).
+    image: valkey/valkey:8.1-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
+    command:
+      - valkey-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - valkeydata:/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 256m
+    logging: *logging
+    restart: unless-stopped
+
+  migrate:
+    # One-shot: applies Saleor's migrations (a no-op while the pinned image is unchanged).
+    <<: *saleor
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    networks: [data]
+    depends_on:
+      db: { condition: service_healthy }
+      cache: { condition: service_healthy }
+    restart: "no"
+    mem_limit: 768m
+
+  api:
+    <<: *saleor
+    command:
+      - uvicorn
+      - saleor.asgi:application
+      - --host=0.0.0.0
+      - --port=8000
+      - --workers=2
+      - --lifespan=auto
+      - --ws=none
+      - --no-server-header
+      - --no-access-log
+      - --timeout-keep-alive=35
+      - --timeout-graceful-shutdown=30
+      - --limit-max-requests=10000
+    networks: [data, egress, app]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      # X-Forwarded-Proto: Saleor redirects plain HTTP to HTTPS when DEBUG is off.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request as u,sys; r=u.Request('http://127.0.0.1:8000/health/', headers={'X-Forwarded-Proto':'https'}); sys.exit(0 if u.urlopen(r, timeout=4).status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 6s
+      start_period: 60s
+      retries: 3
+    mem_limit: 1280m
+
+  worker:
+    <<: *saleor
+    command:
+      - celery
+      - -A
+      - saleor
+      - --app=saleor.celeryconf:app
+      - worker
+      - --loglevel=info
+      - --concurrency=2
+      - --max-tasks-per-child=500
+    networks: [data, egress]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "celery -A saleor --app=saleor.celeryconf:app inspect ping -d celery@$$HOSTNAME --timeout 10 >/dev/null",
+        ]
+      interval: 120s
+      timeout: 20s
+      start_period: 90s
+      retries: 3
+    mem_limit: 1024m
+
+  beat:
+    # Saleor's scheduler (promotions, search indexing, expiry). The default Celery scheduler
+    # stops for good after Saleor's first "nothing to do" (PRODUCTION.md §7).
+    <<: *saleor
+    command:
+      - celery
+      - -A
+      - saleor
+      - --app=saleor.celeryconf:app
+      - beat
+      - --loglevel=info
+      - --scheduler
+      - saleor.schedulers.schedulers.PersistentScheduler
+      - --schedule=/tmp/celerybeat-schedule
+    networks: [data, egress]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    mem_limit: 384m
+
+  storefront:
+    image: ${STOREFRONT_IMAGE:?set STOREFRONT_IMAGE in deploy/.env}
+    env_file: [env/storefront.env]
+    <<: *app-hosts
+    volumes:
+      - ./certs/trust:/certs/trust:ro
+    networks:
+      app:
+        ipv4_address: ${STOREFRONT_APP_IP:-172.30.10.20}
+    depends_on:
+      api: { condition: service_healthy }
+    mem_limit: 768m
+    logging: *logging
+    restart: unless-stopped
+
+  studio:
+    # Exactly one instance (in-memory locks, replay cache and login limiter). The fixed
+    # container name makes a second replica impossible; deploy.sh stops it before starting a
+    # new version (no overlap).
+    image: ${STUDIO_IMAGE:?set STUDIO_IMAGE in deploy/.env}
+    container_name: murideen-studio
+    env_file: [env/studio.env]
+    <<: *app-hosts
+    volumes:
+      - ./certs/trust:/certs/trust:ro
+    networks:
+      app:
+        ipv4_address: ${STUDIO_APP_IP:-172.30.10.21}
+    depends_on:
+      api: { condition: service_healthy }
+    mem_limit: 512m
+    logging: *logging
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+    env_file: [env/nginx.env]
+    environment:
+      SHOP_HOST: ${SHOP_HOST}
+      API_HOST: ${API_HOST}
+      STUDIO_HOST: ${STUDIO_HOST}
+      MAIL_HOST: ${MAIL_HOST:-mail.invalid}
+      DASHBOARD_HOST: ${DASHBOARD_HOST:-dashboard.invalid}
+      APP_SUBNET: ${APP_SUBNET:-172.30.10.0/24}
+      STOREFRONT_APP_IP: ${STOREFRONT_APP_IP:-172.30.10.20}
+      STUDIO_APP_IP: ${STUDIO_APP_IP:-172.30.10.21}
+      TOOLS_APP_IP: ${TOOLS_APP_IP:-172.30.10.22}
+      EDGE_SUBNET: ${EDGE_SUBNET:-172.30.20.0/24}
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/conf.d
+    volumes:
+      - ./nginx/common:/etc/nginx/murideen:ro
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./nginx/${EDGE_MODE:?set EDGE_MODE in deploy/.env}:/etc/nginx/templates/edge:ro
+      - ./certs/tls:/etc/nginx/tls:ro
+      - media:/srv/media:ro
+    networks:
+      app:
+        ipv4_address: ${NGINX_APP_IP:-172.30.10.10}
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/nginx-health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 128m
+    logging: *logging
+    restart: unless-stopped
+
+  tools:
+    # One-shot provisioning (deploy/scripts/provision.sh): `docker compose run --rm tools <command>`.
+    profiles: [tools]
+    image: ${TOOLS_IMAGE:-murideen-tools:missing}
+    <<: *app-hosts
+    environment:
+      NODE_EXTRA_CA_CERTS: ${TOOLS_EXTRA_CA:-}
+    volumes:
+      - ./certs/trust:/certs/trust:ro
+    networks:
+      app:
+        ipv4_address: ${TOOLS_APP_IP:-172.30.10.22}
+    restart: "no"
+    mem_limit: 512m
+
+  mailpit:
+    # Azure demonstration only: every e-mail is caught here, nothing reaches real inboxes.
+    profiles: [testing]
+    image: axllent/mailpit:v1.29@sha256:757f22b56c1da03570afdb3d259effe5091018008a81bbedc8158cee7e16fdbc
+    environment:
+      MP_MAX_MESSAGES: "5000"
+      MP_DATABASE: /data/mailpit.db
+    volumes:
+      - mailpitdata:/data
+    networks: [data, app]
+    mem_limit: 128m
+    logging: *logging
+    restart: unless-stopped
+
+  dashboard:
+    # Technical administration only; reachable through nginx's dashboard host, which is
+    # protected (Cloudflare Access or the demonstration gate + IP allowlist). Never public.
+    profiles: [admin]
+    image: ghcr.io/saleor/saleor-dashboard@sha256:19eb2f6bb231e5dea4c60efd6562a7c9bf53cfbfcf0b894ea0ee83e935624c74
+    environment:
+      API_URL: https://${API_HOST}/graphql/
+    networks: [app]
+    mem_limit: 128m
+    logging: *logging
+    restart: unless-stopped
+
+networks:
+  data:
+    internal: true
+  egress: {}
+  app:
+    ipam:
+      config:
+        - subnet: ${APP_SUBNET:-172.30.10.0/24}
+
+volumes:
+  pgdata:
+  valkeydata:
+  media:
+  mailpitdata:

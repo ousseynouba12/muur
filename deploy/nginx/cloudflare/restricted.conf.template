@@ -1,0 +1,4 @@
+# Studio is reachable only through cloudflared, which validates the Cloudflare Access token
+# (originRequest.access in cloudflared/config.yml) before forwarding. Any other source is refused.
+allow ${EDGE_SUBNET};
+deny all;

@@ -1,0 +1,16 @@
+# Mailpit (Azure demonstration only, profile `testing`): ${MAIL_HOST}. Every e-mail Saleor sends
+# on the demonstration is caught here; the merchant can read them after the access gate.
+server {
+    server_name ${MAIL_HOST};
+    include /etc/nginx/conf.d/edge/listen.conf;
+    include /etc/nginx/conf.d/edge/gate.conf;
+    include /etc/nginx/murideen/security-headers.conf;
+    set $mailpit http://mailpit:8025;
+    location / {
+        limit_req zone=pages burst=150 nodelay;
+        include /etc/nginx/murideen/proxy.conf;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_pass $mailpit;
+    }
+}

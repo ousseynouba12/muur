@@ -1,0 +1,23 @@
+# Saleor Dashboard (profile `admin`): ${DASHBOARD_HOST}. Technical administration only:
+# Cloudflare Access (permanent) or the access gate plus the admin IP allowlist (Azure).
+server {
+    server_name ${DASHBOARD_HOST};
+    include /etc/nginx/conf.d/edge/listen.conf;
+    include /etc/nginx/conf.d/edge/admin-only.conf;
+    include /etc/nginx/conf.d/edge/gate.conf;
+    include /etc/nginx/murideen/security-headers.conf;
+    add_header X-Frame-Options "DENY" always;
+    set $dashboard http://dashboard:80;
+    location / {
+        limit_req zone=pages burst=150 nodelay;
+        include /etc/nginx/murideen/proxy.conf;
+        proxy_pass $dashboard;
+    }
+}
+
+# Unknown host names: refuse.
+server {
+    server_name _;
+    include /etc/nginx/conf.d/edge/listen-default.conf;
+    return 444;
+}

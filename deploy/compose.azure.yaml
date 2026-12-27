@@ -1,0 +1,40 @@
+# Temporary Azure demonstration: nginx publishes 80 (Let's Encrypt challenges, redirect) and 443.
+# Host names under sslip.io (no domain to buy); the access gate keeps the site private.
+# One-time certificate set-up: deploy/scripts/azure-tls.sh.
+services:
+  nginx:
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - letsencrypt:/etc/letsencrypt:ro
+      - acme:/var/www/acme:ro
+    # Reload every 6 hours so a renewed certificate is picked up.
+    command:
+      [
+        "/bin/sh",
+        "-c",
+        "(while :; do sleep 21600; nginx -s reload; done) & exec /docker-entrypoint.sh nginx -g 'daemon off;'",
+      ]
+
+  certbot:
+    image: certbot/certbot:v5.2.2@sha256:5255405f241cd64b121f36ef0172711420816bbbd9c029674de53e5ed953182d
+    entrypoint:
+      [
+        "/bin/sh",
+        "-c",
+        "trap exit TERM; while :; do certbot renew --webroot -w /var/www/acme --quiet; sleep 12h & wait $${!}; done",
+      ]
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - acme:/var/www/acme
+    networks: [egress]
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+    restart: unless-stopped
+
+volumes:
+  letsencrypt:
+  acme:

@@ -1,0 +1,17 @@
+# Private demonstration gate (see gate.conf). The cookie value is a random token, not the
+# password; rotating DEMO_ACCESS_TOKEN signs every browser out of the gate.
+map $cookie_murideen_access $gate_cookie_ok {
+    "${DEMO_ACCESS_TOKEN}" 1;
+    default 0;
+}
+map $uri $gate_exempt_path {
+    /__access 1;
+    /api/revalidate 1;
+    ~^/api/webhooks/ 1;
+    ~^/\.well-known/acme-challenge/ 1;
+    default 0;
+}
+map "$gate_cookie_ok$from_app_network$gate_exempt_path" $gate_pass {
+    "000" 0;
+    default 1;
+}

@@ -1,0 +1,6 @@
+# Local validation only: certificate from the throwaway local CA (deploy/scripts/local-ca.sh).
+listen 443 ssl;
+http2 on;
+ssl_certificate /etc/nginx/tls/local.pem;
+ssl_certificate_key /etc/nginx/tls/local.key;
+ssl_protocols TLSv1.2 TLSv1.3;

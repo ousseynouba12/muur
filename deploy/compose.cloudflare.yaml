@@ -1,0 +1,27 @@
+# Permanent (Netcup): Cloudflare Tunnel is the only entry. No port is published on the host, so
+# the origin cannot be reached around Cloudflare; cloudflared validates the Cloudflare Access
+# token for Studio and the Dashboard (cloudflared/config.yml, originRequest.access).
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml", "run"]
+    volumes:
+      - ./cloudflared:/etc/cloudflared:ro
+    networks: [edge]
+    depends_on:
+      nginx: { condition: service_healthy }
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+    restart: unless-stopped
+
+  nginx:
+    networks:
+      edge: {}
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: ${EDGE_SUBNET:-172.30.20.0/24}

@@ -1,0 +1,17 @@
+# Private demonstration gate. One sign-in (HTTP Basic, deploy/certs/tls/demo.htpasswd) sets a
+# random token cookie for every MURIDEEN host (Domain=${COOKIE_DOMAIN}); nginx then checks it on
+# every request. Exempt: the applications' own server-side calls (app network) and Saleor's
+# HMAC-signed webhooks. Studio keeps its own staff sign-in behind it.
+# Set-Cookie without `always`: sent only with a successful (2xx) answer, never with the 401.
+location = /__access {
+    auth_basic "MURIDEEN demonstration privee";
+    auth_basic_user_file /etc/nginx/tls/demo.htpasswd;
+    add_header Set-Cookie "murideen_access=${DEMO_ACCESS_TOKEN}; Domain=${COOKIE_DOMAIN}; Path=/; Max-Age=604800; Secure; HttpOnly; SameSite=Lax";
+    add_header Cache-Control "no-store" always;
+    # Served after auth_basic (content phase). A `return` here would run BEFORE authentication.
+    default_type text/html;
+    alias /etc/nginx/murideen/access-granted.html;
+}
+if ($gate_pass = 0) {
+    return 302 /__access;
+}

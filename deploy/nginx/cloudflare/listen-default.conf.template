@@ -1,0 +1,3 @@
+listen 80 default_server;
+listen 443 ssl default_server;
+ssl_reject_handshake on;

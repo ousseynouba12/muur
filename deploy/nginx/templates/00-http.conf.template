@@ -1,0 +1,3 @@
+# Generated from deploy/nginx/templates (envsubst at container start). Do not edit in the container.
+include /etc/nginx/murideen/http.conf;
+include /etc/nginx/conf.d/edge/http.conf;

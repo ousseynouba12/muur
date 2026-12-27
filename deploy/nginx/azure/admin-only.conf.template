@@ -1,0 +1,3 @@
+# Dashboard: access gate plus the administrator allowlist.
+allow ${ADMIN_ALLOW_CIDR};
+deny all;

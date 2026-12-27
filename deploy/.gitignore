@@ -1,0 +1,11 @@
+# Server-specific files: secrets, certificates, release state. Only *.example files are tracked.
+.env
+env/*.env
+!env/*.env.example
+certs/tls/*
+certs/trust/*
+!certs/**/.gitkeep
+cloudflared/*
+!cloudflared/config.yml.example
+.release-history
+backups/
