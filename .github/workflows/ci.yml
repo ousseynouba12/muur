@@ -20,10 +20,9 @@ jobs:
     timeout-minutes: 30
     env:
       SALEOR_SCHEMA_FILE: ${{ github.workspace }}/schema/saleor-3.23.51.graphql
+      # Never contacted (offline generation and lint use SALEOR_SCHEMA_FILE); some configs require
+      # the variable to be set. Locale variables stay unset: the unit tests check the defaults.
       NEXT_PUBLIC_SALEOR_API_URL: https://api.ci.invalid/graphql/
-      NEXT_PUBLIC_DEFAULT_CHANNEL: murideen
-      NEXT_PUBLIC_DEFAULT_LOCALE: fr
-      NEXT_PUBLIC_STOREFRONT_LOCALES: fr
       SALEOR_API_URL: https://api.ci.invalid/graphql/
       NEXT_TELEMETRY_DISABLED: "1"
     steps:

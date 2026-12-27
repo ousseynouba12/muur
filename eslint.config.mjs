@@ -7,14 +7,16 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 nextEnv.loadEnvConfig(process.cwd());
 
 /**
- * Schema for `@graphql-eslint` — the same remote schema codegen reads (see `.graphqlrc.ts`).
- * Required: without it the deprecation rule would silently pass. Set it in `.env.local`
- * (CI sets it in `.github/workflows/lint.yml`).
+ * Schema for `@graphql-eslint` — the same schema codegen reads (see `.graphqlrc.ts`): the pinned
+ * snapshot when SALEOR_SCHEMA_FILE is set (CI, `.github/workflows/ci.yml`), else the live API.
+ * Required: without it the deprecation rule would silently pass. Set it in `.env.local`.
  */
-const saleorSchemaUrl = process.env.NEXT_PUBLIC_SALEOR_API_URL;
+const saleorSchemaUrl = process.env.SALEOR_SCHEMA_FILE || process.env.NEXT_PUBLIC_SALEOR_API_URL;
 
 if (!saleorSchemaUrl) {
-	throw new Error("NEXT_PUBLIC_SALEOR_API_URL is required to lint GraphQL documents. Set it in .env.local.");
+	throw new Error(
+		"SALEOR_SCHEMA_FILE or NEXT_PUBLIC_SALEOR_API_URL is required to lint GraphQL documents. Set it in .env.local.",
+	);
 }
 
 const graphqlConfigBlock = {
