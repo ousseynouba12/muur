@@ -21,11 +21,11 @@ export type PaymentBrandAsset = {
 };
 
 export const PAYMENT_BRAND_ASSETS: Record<PaymentBrandId, PaymentBrandAsset> = {
-	// Provisional (development): App Store icon supplied by the merchant, cropped to the
-	// icon tile only. Replace with the official file from Wave before production.
-	wave: { src: "/brand/payments/wave.png", aspectRatio: 1 },
-	// Supplied PNG (SeekLogo copy, not Orange's own kit) — confirm with Orange Money Sénégal.
-	orange_money: { src: "/brand/payments/orange-money.png", aspectRatio: 1 },
+	// Hidden until the official files and usage permission are obtained (BRAND-ASSETS.md): the
+	// provisional files stay in public/brand/payments/ (wave.png: App Store icon crop;
+	// orange-money.png: SeekLogo copy). Restore `src` once the official assets replace them.
+	wave: { src: null, aspectRatio: 1 },
+	orange_money: { src: null, aspectRatio: 1 },
 	// Official WhatsApp Brand Resource Center glyphs (Digital RGB, 2026), unmodified SVG.
 	whatsapp: {
 		src: "/brand/payments/whatsapp-glyph-green.svg",

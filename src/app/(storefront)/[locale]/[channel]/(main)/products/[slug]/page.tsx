@@ -49,7 +49,7 @@ export async function generateMetadata(props: {
 	const product = await getProductData(params.slug, params.channel, params.locale);
 
 	if (!product) {
-		return { title: "Product Not Found" };
+		return { title: "Création introuvable" };
 	}
 
 	// Translated description (Editor.js → plain text) so meta/OG never collapse to the

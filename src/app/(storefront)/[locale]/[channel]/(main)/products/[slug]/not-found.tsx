@@ -5,7 +5,7 @@ import { Search, Home, ArrowLeft } from "lucide-react";
 import { buttonClassName } from "@/ui/components/ui/button";
 
 /**
- * Product not found page.
+ * Product not found page (French: the only enabled locale).
  *
  * Shown when a product slug doesn't exist or has been removed.
  * Provides helpful navigation options.
@@ -20,23 +20,23 @@ export default function ProductNotFound() {
 				</span>
 
 				{/* Heading */}
-				<h1 className="mb-2 text-balance text-h1 text-foreground">Product Not Found</h1>
+				<h1 className="mb-2 text-balance text-h1 text-foreground">Création introuvable</h1>
 
 				{/* Message */}
 				<p className="mb-8 text-muted-foreground">
-					This product may have been removed, renamed, or is temporarily unavailable.
+					Cette création a peut-être été retirée ou renommée, ou n&apos;est plus disponible pour le moment.
 				</p>
 
 				{/* Actions */}
 				<div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
 					<Link href="/products" className={buttonClassName({ asLink: true })}>
 						<Search className="h-4 w-4" />
-						Browse Products
+						Voir la boutique
 					</Link>
 
 					<Link href="/" className={buttonClassName({ asLink: true, variant: "outline-solid" })}>
 						<Home className="h-4 w-4" />
-						Go Home
+						Retour à l&apos;accueil
 					</Link>
 				</div>
 
@@ -50,7 +50,7 @@ export default function ProductNotFound() {
 					className="mt-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
 				>
 					<ArrowLeft className="h-3 w-3" />
-					Go back
+					Revenir en arrière
 				</Link>
 			</div>
 		</div>
