@@ -1,0 +1,130 @@
+# « Statistiques » (Phase 9, simplified): one bounded read per calculation — the channel's orders
+# updated since the period start (every order created in the period, and every order whose money,
+# gift card gap or state changed during it), 25 per page. Only the fields the two sections need.
+# Gift card gaps are checked per order from the cards used on that order (MANAGE_ORDERS is enough).
+
+fragment StatisticsOrder on Order {
+	id
+	created
+	status
+	chargeStatus
+	total {
+		gross {
+			amount
+			currency
+		}
+	}
+	subtotal {
+		gross {
+			amount
+		}
+	}
+	shippingPrice {
+		gross {
+			amount
+		}
+	}
+	lines {
+		id
+		quantity
+		productName
+		isShippingRequired
+		unitPrice {
+			gross {
+				amount
+			}
+		}
+		totalPrice {
+			gross {
+				amount
+			}
+		}
+		variant {
+			product {
+				id
+				productType {
+					kind
+				}
+			}
+		}
+	}
+	fulfillments {
+		status
+		lines {
+			quantity
+			orderLine {
+				id
+			}
+		}
+	}
+	giftCards {
+		events {
+			type
+			orderId
+			balance {
+				currentBalance {
+					amount
+				}
+				oldCurrentBalance {
+					amount
+				}
+			}
+		}
+	}
+	transactions {
+		id
+		events {
+			type
+			pspReference
+			createdAt
+			amount {
+				amount
+				currency
+			}
+		}
+	}
+	payments {
+		id
+		transactions {
+			kind
+			isSuccess
+			created
+			amount {
+				amount
+				currency
+			}
+		}
+	}
+	wording: metafields(keys: ["murideen_delivery_quote"])
+	records: privateMetafields(
+		keys: ["murideen.giftcards.discrepancy", "murideen.delivery.quote", "murideen.giftcard.restorations"]
+	)
+}
+
+query StatisticsOrders($channelId: ID!, $since: DateTime!, $after: String) {
+	orders(first: 25, after: $after, where: { channelId: { eq: $channelId }, updatedAt: { gte: $since } }) {
+		pageInfo {
+			hasNextPage
+			endCursor
+		}
+		edges {
+			node {
+				...StatisticsOrder
+			}
+		}
+	}
+}
+
+query StatisticsProducts($ids: [ID!]!, $channel: String!) {
+	products(first: 10, where: { ids: $ids }, channel: $channel) {
+		edges {
+			node {
+				id
+				name
+				thumbnail(size: 128) {
+					url
+				}
+			}
+		}
+	}
+}
