@@ -53,6 +53,9 @@ export type CollectedPayments = {
 
 type Movement = { at: number; received: number; refunded: number; currency: string };
 
+/** One dated money movement of an order, with the transaction that holds it (null: legacy payment). */
+export type PaymentMovement = Movement & { transactionId: string | null };
+
 const time = (value: string) => Date.parse(value);
 
 function fromTransaction(events: ReadonlyArray<PaymentEventInput>): Movement[] {
@@ -117,6 +120,16 @@ function fromLegacyPayments(payments: OrderPaymentsInput["payments"]): Movement[
 	return movements;
 }
 
+/** Every counted movement of an order (same rules as `collectedPaymentsInPeriod`), undated filter. */
+export function orderPaymentMovements(order: OrderPaymentsInput): PaymentMovement[] {
+	return [
+		...(order.transactions ?? []).flatMap((transaction) =>
+			fromTransaction(transaction.events).map((movement) => ({ ...movement, transactionId: transaction.id })),
+		),
+		...fromLegacyPayments(order.payments).map((movement) => ({ ...movement, transactionId: null })),
+	];
+}
+
 /** Rounds to cents to avoid floating-point noise in sums of decimal amounts. */
 const round = (value: number) => Math.round(value * 100) / 100;
 
@@ -136,10 +149,9 @@ export function collectedPaymentsInPeriod(
 	};
 
 	for (const order of orders) {
-		const movements = [
-			...(order.transactions ?? []).flatMap((transaction) => fromTransaction(transaction.events)),
-			...fromLegacyPayments(order.payments),
-		].filter((movement) => Number.isFinite(movement.at) && movement.at >= from && movement.at < to);
+		const movements = orderPaymentMovements(order).filter(
+			(movement) => Number.isFinite(movement.at) && movement.at >= from && movement.at < to,
+		);
 		let counted = false;
 		for (const movement of movements) {
 			if (movement.currency !== period.currency) {
