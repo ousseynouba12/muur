@@ -344,19 +344,3 @@ export function parseResends(raw: string | null | undefined): ResendInput[] {
 		return [];
 	}
 }
-
-/**
- * « Paiement confirmé » already recorded? Partial-payment e-mails (and resends of payment e-mails)
- * produce the same Saleor event: only events beyond them count.
- */
-export function fullPaymentEmailRecorded(
-	events: readonly { type?: string | null; emailType?: string | null }[],
-	partialNotices: readonly unknown[],
-	resends: readonly ResendInput[],
-): boolean {
-	const sent = events.filter((e) => e.type === "EMAIL_SENT" && e.emailType === "PAYMENT_CONFIRMATION").length;
-	const accounted =
-		partialNotices.length +
-		resends.filter((r) => (r.kind === "partial" || r.kind === "payment") && r.outcome !== "refused").length;
-	return sent > accounted;
-}

@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	buildNotificationLog,
-	canResend,
-	fullPaymentEmailRecorded,
-	recentResend,
-	type NotificationLogInput,
-} from "./notification-log";
+import { buildNotificationLog, canResend, recentResend, type NotificationLogInput } from "./notification-log";
 import { planListingRecovery } from "@studio/lib/delivery/recovery";
 
 const t = (minutes: number) => new Date(Date.UTC(2026, 11, 24, 10, minutes)).toISOString();
@@ -134,17 +128,6 @@ describe("notification log", () => {
 		expect(recentResend(resends, "received", null, NOW)).toBeTruthy();
 		expect(recentResend(resends, "received", null, NOW + 3 * 60_000)).toBeNull();
 		expect(recentResend([{ ...resends[0]!, outcome: "refused" }], "received", null, NOW)).toBeNull();
-	});
-
-	it("counts « Paiement confirmé » beyond partial e-mails and resends", () => {
-		const events = [
-			{ type: "EMAIL_SENT", emailType: "PAYMENT_CONFIRMATION" },
-			{ type: "EMAIL_SENT", emailType: "PAYMENT_CONFIRMATION" },
-		];
-		expect(fullPaymentEmailRecorded(events, [{}], [])).toBe(true);
-		expect(
-			fullPaymentEmailRecorded(events, [{}], [{ kind: "partial", at: t(1), by: "u", outcome: "sent" }]),
-		).toBe(false);
 	});
 });
 

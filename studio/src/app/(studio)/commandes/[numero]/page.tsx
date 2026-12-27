@@ -1039,8 +1039,9 @@ export default async function OrderPage({ params }: Params) {
 											Préparer la commande
 										</button>
 									)}
-									{/* Unpaid orders are confirmed with their first settlement; a paid order that is
-								    still unconfirmed needs this explicit step before preparation. */}
+									{/* Saleor confirms an order itself once it is fully paid (channel setting); a paid
+								    order still unconfirmed (e.g. a granted refund lowered what is due, or a channel
+								    without automatic confirmation) needs this explicit step before preparation. */}
 									{showConfirm && paidInFull ? (
 										<ConfirmOrderButton orderNumber={order.number} primary />
 									) : null}

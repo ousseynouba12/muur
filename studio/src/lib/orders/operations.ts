@@ -9,7 +9,6 @@ import {
 	StudioOrderGrantRefundCreateDocument,
 	StudioOrderMetadataDeleteDocument,
 	StudioOrderMetadataUpdateDocument,
-	StudioOrderPrivateMetadataDeleteDocument,
 	StudioOrderPrivateMetadataUpdateDocument,
 	StudioSettlementTransactionCreateDocument,
 	StudioTransactionEventReportDocument,
@@ -28,8 +27,6 @@ import {
 	readChannelDeliverySettings,
 } from "@studio/lib/delivery/order-check";
 import { quoteHold } from "@studio/lib/delivery/quote-operations";
-import { parsePartialNotices } from "@/lib/order-notifications/payment-confirmation";
-import { fullPaymentEmailRecorded, parseResends } from "./notification-log";
 import { markPickupReady, notifyPartialPayment, resendNotification } from "./notifications";
 import { RESENDABLE, type NotificationKind } from "./notification-log";
 import { refundedInFullFrom } from "./business-status";
@@ -76,46 +73,9 @@ export const FULFIL_FINAL_KEY = "murideen_fulfil_final";
 export const REFUND_TOTAL_KEY = "murideen_refund_total_label";
 export const REFUND_FULL_KEY = "murideen_refund_full";
 
-/** Private-metadata key shared with the storefront's ORDER_FULLY_PAID webhook handler. */
-export const PAYMENT_CONFIRMATION_CLAIM_KEY = "murideen.notifications.payment_confirmation";
 /** Public-metadata labels read by the « Commande annulée » e-mail template. */
 export const CANCEL_PAID_LABEL = "murideen_cancel_paid_label";
 export const CANCEL_PAID_PARTIAL = "murideen_cancel_paid_partial";
-
-/**
- * A claim Studio wrote before a payment that, according to Saleor, never completed the order
- * (the payment failed or was lost). Left in place it would make the storefront skip the
- * « Paiement confirmé » e-mail if the order were later paid another way.
- */
-/** « Paiement confirmé » already sent (partial-payment e-mails and resends share its Saleor event). */
-const paymentEmailRecorded = (order: {
-	events: readonly { type?: string | null; emailType?: string | null }[];
-	partialNotices?: string | null;
-	notificationResends?: string | null;
-}) =>
-	fullPaymentEmailRecorded(
-		order.events,
-		parsePartialNotices(order.partialNotices),
-		parseResends(order.notificationResends),
-	);
-
-export function isStaleStudioClaim(order: {
-	paymentClaim?: string | null;
-	partialNotices?: string | null;
-	notificationResends?: string | null;
-	chargeStatus: string;
-	events: readonly { type?: string | null; emailType?: string | null }[];
-}): boolean {
-	if (!order.paymentClaim) return false;
-	if (order.chargeStatus === "FULL" || order.chargeStatus === "OVERCHARGED") return false;
-	// Partial-payment e-mails share the event: only one beyond them is the full-payment e-mail.
-	if (paymentEmailRecorded(order)) return false;
-	try {
-		return (JSON.parse(order.paymentClaim) as { via?: string }).via === "studio_settlement";
-	} catch {
-		return false;
-	}
-}
 
 const SALEOR_DOWN: ActionResult = {
 	ok: false,
@@ -573,9 +533,13 @@ export function recordSettlement(
 			}
 		}
 
-		// Saleor confirms an unconfirmed order by itself when money arrives (channel setting),
-		// without the "Commande confirmée" e-mail. Confirm explicitly first so the e-mail goes out.
-		if (order.status === "UNCONFIRMED" && order.channel.orderSettings.automaticallyConfirmAllNewOrders) {
+		// No explicit confirmation before a payment: with automatic confirmation (channel setting)
+		// Saleor confirms the order silently once it is fully paid, and its « Paiement confirmé »
+		// e-mail says so — a « Commande confirmée » in the same second would be redundant. Preparation
+		// requires full payment, so a partially paid order simply stays unconfirmed until then.
+		// A channel without automatic confirmation never confirms on payment: confirm explicitly
+		// (with its e-mail), as before, so a fully paid order can be prepared.
+		if (order.status === "UNCONFIRMED" && !order.channel.orderSettings.automaticallyConfirmAllNewOrders) {
 			const confirmed = await session.saleor(StudioOrderConfirmDocument, { variables: { id: order.id } });
 			if (!confirmed.ok) return UNCERTAIN;
 			const error = firstError(confirmed.data.orderConfirm?.errors);
@@ -590,41 +554,7 @@ export function recordSettlement(
 		const container = await ensureContainer(session, number, loaded, method);
 		if (!container) return SALEOR_DOWN;
 
-		// Full payment: Saleor sends "Paiement confirmé" itself (transaction flow) and also fires
-		// ORDER_FULLY_PAID. Claim the storefront's notification key first so its webhook does
-		// not send a second e-mail.
-		const alreadySent = paymentEmailRecorded(order);
-		// Recovery: a claim left by an earlier attempt whose payment never landed is removed
-		// before a partial payment (or replaced before a completing one).
-		const stale = isStaleStudioClaim(order);
-		if (stale && !completesPayment) {
-			const released = await session.saleor(StudioOrderPrivateMetadataDeleteDocument, {
-				variables: { id: order.id, keys: [PAYMENT_CONFIRMATION_CLAIM_KEY] },
-			});
-			if (!released.ok) return SALEOR_DOWN;
-		}
-		let wroteClaim = false;
-		if (completesPayment && (!order.paymentClaim || stale) && !alreadySent) {
-			const claim = await session.saleor(StudioOrderPrivateMetadataUpdateDocument, {
-				variables: {
-					id: order.id,
-					input: [
-						{
-							key: PAYMENT_CONFIRMATION_CLAIM_KEY,
-							value: JSON.stringify({ at: new Date().toISOString(), via: "studio_settlement", reference }),
-						},
-					],
-				},
-			});
-			if (!claim.ok || (claim.data.updatePrivateMetadata?.errors.length ?? 0) > 0) return SALEOR_DOWN;
-			wroteClaim = true;
-		}
-		const releaseClaim = async () => {
-			if (!wroteClaim) return;
-			await session.saleor(StudioOrderPrivateMetadataDeleteDocument, {
-				variables: { id: order.id, keys: [PAYMENT_CONFIRMATION_CLAIM_KEY] },
-			});
-		};
+		// Full payment: Saleor sends « Paiement confirmé » itself (transaction flow).
 
 		const report = await session.saleor(StudioTransactionEventReportDocument, {
 			variables: {
@@ -639,12 +569,10 @@ export function recordSettlement(
 		// Transport failure: the payment may or may not have landed. Ask Saleor.
 		if (!report.ok) {
 			const after = await load(session, number, true);
-			// Still unknown: keep the claim (harmless if the payment landed; removed by the
-			// next settlement if it did not) and ask the merchant to reload.
+			// Still unknown: ask the merchant to reload.
 			if (isResult(after)) return UNCERTAIN;
 			const landed = (after.order.transactions ?? []).some((t) => t.metadata.some((m) => m.key === key));
 			if (!landed) {
-				await releaseClaim();
 				return {
 					ok: false,
 					message: "Le règlement n'a pas été enregistré : le service n'a pas répondu. Vous pouvez réessayer.",
@@ -673,7 +601,6 @@ export function recordSettlement(
 		const payload = report.data.transactionEventReport;
 		const error = firstError(payload?.errors);
 		if (error || !payload) {
-			await releaseClaim();
 			return error ? saleorRefusal(error, "L'enregistrement du règlement a été refusé.") : SALEOR_DOWN;
 		}
 		if (payload.alreadyProcessed) {

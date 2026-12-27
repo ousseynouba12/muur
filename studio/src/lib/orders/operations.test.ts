@@ -21,7 +21,6 @@ const {
 	recordGapPayment,
 	acceptGapLoss,
 	recordGapRefund,
-	PAYMENT_CONFIRMATION_CLAIM_KEY,
 } = await import("./operations");
 const { readOrder } = await import("@studio/lib/services/order");
 
@@ -39,6 +38,8 @@ function fakeSaleor(
 		email?: string;
 		/** Pickup order (Saleor click & collect on warehouse W1). */
 		pickup?: boolean;
+		/** Channel setting « confirm new orders automatically » (default on, as on MURIDEEN's channels). */
+		autoConfirm?: boolean;
 		/** Gift card on the order: value Saleor counts, and what the card was debited for. */
 		giftCard?: { counted: number; debited: number; totalsUnreadable?: boolean };
 	} = {},
@@ -89,9 +90,8 @@ function fakeSaleor(
 			id: initial.channelId ?? "C1",
 			slug: "boutique",
 			currencyCode: "XOF",
-			orderSettings: { automaticallyConfirmAllNewOrders: true },
+			orderSettings: { automaticallyConfirmAllNewOrders: initial.autoConfirm ?? true },
 		},
-		paymentClaim: state.privateMeta[PAYMENT_CONFIRMATION_CLAIM_KEY] ?? null,
 		partialNotices: state.privateMeta["murideen.notifications.partial_payments"] ?? null,
 		pickupReady: state.privateMeta["murideen.pickup.ready"] ?? null,
 		notificationResends: state.privateMeta["murideen.notifications.resends"] ?? null,
@@ -260,6 +260,14 @@ function fakeSaleor(
 			tx.events.push({ type: v.type, psp: v.pspReference, amount: v.amount });
 			for (const m of v.metadata ?? []) tx.metadata.push(m);
 			if (v.type === "CHARGE_SUCCESS") tx.charged += v.amount;
+			// Saleor confirms a fully paid unconfirmed order silently when the channel auto-confirms.
+			if (
+				v.type === "CHARGE_SUCCESS" &&
+				state.status === "UNCONFIRMED" &&
+				(initial.autoConfirm ?? true) &&
+				(chargeStatus() === "FULL" || chargeStatus() === "OVERCHARGED")
+			)
+				state.status = "UNFULFILLED";
 			if (v.type === "REFUND_SUCCESS") {
 				tx.charged -= v.amount;
 				tx.refunded += v.amount;
@@ -335,16 +343,16 @@ describe("recordSettlement", () => {
 		vi.spyOn(console, "info").mockImplementation(() => undefined);
 	});
 
-	it("records partial then final payments natively, confirming the order first", async () => {
+	it("records partial then final payments natively; Saleor confirms the order silently once fully paid", async () => {
 		const saleor = fakeSaleor();
 		const session = sessionWith(CASHIER, saleor.saleor);
 		expect(await recordSettlement(session, 41, settlement({ amount: 10_000 }))).toMatchObject({
 			ok: true,
 			message: expect.stringMatching(/Reste à régler/),
 		});
-		expect(saleor.state.status).toBe("UNFULFILLED"); // confirmed explicitly → "Commande confirmée" e-mail
+		// Partially paid: stays unconfirmed (preparation requires full payment anyway).
+		expect(saleor.state.status).toBe("UNCONFIRMED");
 		expect(saleor.chargeStatus()).toBe("PARTIAL");
-		expect(saleor.state.privateMeta[PAYMENT_CONFIRMATION_CLAIM_KEY]).toBeUndefined(); // partial: no claim
 		expect(
 			await recordSettlement(
 				session,
@@ -353,11 +361,21 @@ describe("recordSettlement", () => {
 			),
 		).toMatchObject({ ok: true, message: expect.stringMatching(/entièrement réglée/) });
 		expect(saleor.chargeStatus()).toBe("FULL");
+		expect(saleor.state.status).toBe("UNFULFILLED"); // Saleor's automatic confirmation
 		expect(saleor.state.transactions.map((t) => t.metadata[0]?.value)).toEqual(["wave", "orange_money"]);
-		// Full payment: the storefront webhook is told not to send a second e-mail.
-		expect(JSON.parse(saleor.state.privateMeta[PAYMENT_CONFIRMATION_CLAIM_KEY]!)).toMatchObject({
-			via: "studio_settlement",
-		});
+		// No explicit confirmation (no « Commande confirmée » beside the payment e-mail), no claim.
+		expect(saleor.state.calls).not.toContain("StudioOrderConfirm");
+		expect(saleor.state.privateMeta["murideen.notifications.payment_confirmation"]).toBeUndefined();
+	});
+
+	it("a channel without automatic confirmation still confirms explicitly, once, before the first payment", async () => {
+		const saleor = fakeSaleor({ autoConfirm: false });
+		const session = sessionWith(CASHIER, saleor.saleor);
+		expect((await recordSettlement(session, 41, settlement({ amount: 10_000 }))).ok).toBe(true);
+		expect(saleor.state.status).toBe("UNFULFILLED");
+		expect(
+			(await recordSettlement(session, 41, settlement({ amount: 22_000, reference: "WV-2003" }))).ok,
+		).toBe(true);
 		expect(saleor.state.calls.filter((c) => c === "StudioOrderConfirm")).toHaveLength(1);
 	});
 
@@ -426,7 +444,7 @@ describe("recordSettlement", () => {
 			expect(fake.state.calls).not.toContain("StudioTransactionEventReport");
 	});
 
-	it("releases the e-mail claim when Saleor refuses the payment, keeps it when the outcome is unknown", async () => {
+	it("a refused, lost or unanswered payment is reported honestly and leaves nothing behind", async () => {
 		const refused = fakeSaleor({ status: "UNFULFILLED" });
 		const session = sessionWith(CASHIER, refused.saleor);
 		await recordSettlement(session, 41, settlement({ amount: 1_000, reference: "WV-A" }));
@@ -442,28 +460,26 @@ describe("recordSettlement", () => {
 		expect(
 			await recordSettlement(session, 41, settlement({ amount: 31_000, reference: "WV-B" })),
 		).toMatchObject({ ok: false });
-		expect(refused.state.privateMeta[PAYMENT_CONFIRMATION_CLAIM_KEY]).toBeUndefined();
+		expect(refused.chargeStatus()).toBe("PARTIAL");
 
-		// Timeout and the payment did not land: Studio checks, releases the claim, says so.
+		// Timeout and the payment did not land: Studio checks and says so.
 		const lost = fakeSaleor({ status: "UNFULFILLED" });
 		lost.state.failNext = "StudioTransactionEventReport";
 		expect(await recordSettlement(sessionWith(CASHIER, lost.saleor), 41, settlement())).toMatchObject({
 			ok: false,
 			message: expect.stringMatching(/n'a pas été enregistré/),
 		});
-		expect(lost.state.privateMeta[PAYMENT_CONFIRMATION_CLAIM_KEY]).toBeUndefined();
 		expect(lost.chargeStatus()).toBe("NONE");
 
-		// Timeout after Saleor applied it: reported as recorded, claim kept (one e-mail).
+		// Timeout after Saleor applied it: reported as recorded.
 		const applied = fakeSaleor({ status: "UNFULFILLED" });
 		applied.state.loseAnswerOf = "StudioTransactionEventReport";
 		expect(await recordSettlement(sessionWith(CASHIER, applied.saleor), 41, settlement())).toMatchObject({
 			ok: true,
 		});
 		expect(applied.chargeStatus()).toBe("FULL");
-		expect(applied.state.privateMeta[PAYMENT_CONFIRMATION_CLAIM_KEY]).toBeDefined();
 
-		// Saleor unreachable even for the check: unknown, claim kept, merchant asked to reload…
+		// Saleor unreachable even for the check: unknown, the merchant is asked to reload.
 		const unknown = fakeSaleor({ status: "UNFULFILLED" });
 		const session2 = sessionWith(CASHIER, unknown.saleor);
 		unknown.state.failNext = "StudioTransactionEventReport";
@@ -484,12 +500,10 @@ describe("recordSettlement", () => {
 			ok: false,
 			message: expect.stringMatching(/Rechargez/),
 		});
-		expect(unknown.state.privateMeta[PAYMENT_CONFIRMATION_CLAIM_KEY]).toBeDefined();
-		// …and the next partial settlement removes that stale claim (payment never landed).
 		expect(
 			await recordSettlement(session2, 41, settlement({ amount: 1_000, reference: "WV-NEXT" })),
 		).toMatchObject({ ok: true });
-		expect(unknown.state.privateMeta[PAYMENT_CONFIRMATION_CLAIM_KEY]).toBeUndefined();
+		expect(unknown.state.privateMeta["murideen.notifications.payment_confirmation"]).toBeUndefined();
 	});
 });
 
@@ -767,13 +781,11 @@ describe("customer notifications", () => {
 		expect(saleor.state.notifications[1]!.extra.received_label).toMatch(/^22\s000\sF\sCFA$/);
 		expect(saleor.state.notifications[1]!.extra.balance_label).toMatch(/^10\s000\sF\sCFA$/);
 		expect(saleor.state.notifications[1]!.extra.payment_label).toMatch(/^12\s000\sF\sCFA$/);
-		// The completing payment: Saleor sends « Paiement confirmé » itself. Studio's claim is
-		// still written although two partial e-mails produced « e-mail sent » events.
+		// The completing payment: Saleor sends « Paiement confirmé » itself, nothing from Studio.
 		expect(
 			(await recordSettlement(session, 41, settlement({ amount: 10_000, reference: "WV-2003" }))).ok,
 		).toBe(true);
 		expect(saleor.state.notifications).toHaveLength(2);
-		expect(saleor.state.privateMeta[PAYMENT_CONFIRMATION_CLAIM_KEY]).toBeTruthy();
 		// A replayed reference records nothing and e-mails nothing.
 		await recordSettlement(session, 41, settlement({ amount: 10_000, reference: "WV-2001" }));
 		expect(saleor.state.notifications).toHaveLength(2);
