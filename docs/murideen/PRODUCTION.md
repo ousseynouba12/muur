@@ -77,7 +77,8 @@ environment files in production.
       automatically. The storefront must stay reachable: when it is down Saleor applies no area filter
       and Studio's « Zone de livraison à vérifier » hold remains the safeguard.
 - [ ] **E-mail (User emails plugin)** on the production channel:
-  - Brevo SMTP set with `scripts/configure-saleor-smtp.sh`, or an equivalent run of the same
+  - Brevo SMTP on **port 2525 with STARTTLS** (Netcup filters outbound 587; DEPLOYMENT.md §4),
+    set by `provision.sh base`, or with `scripts/configure-saleor-smtp.sh`, or an equivalent run of the same
     Django snippet inside the production API container;
   - **all 14 templates** and French subjects installed (`dist/manifest.json`: orders, gift card,
     the six account e-mails; only `invoice_ready` keeps Saleor's default — never sent), built with

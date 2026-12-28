@@ -42,8 +42,9 @@ PY
   sub env/saleor.env ALLOWED_CLIENT_HOSTS "${SHOP_HOST},${STUDIO_HOST}"
   if [ "${EDGE_MODE}" = cloudflare ]; then
     # Permanent: Brevo, never Mailpit (not deployed). The SMTP login and key are filled by hand.
+    # Port 2525 with STARTTLS: Netcup filters outbound 25, 465 and 587.
     sub env/saleor.env DEFAULT_FROM_EMAIL "MURIDEEN <commandes@${SHOP_HOST}>"
-    sub env/saleor.env EMAIL_URL "smtp://<brevo-login-url-encoded>:<brevo-smtp-key>@smtp-relay.brevo.com:587/?tls=True"
+    sub env/saleor.env EMAIL_URL "smtp://<brevo-login-url-encoded>:<brevo-smtp-key>@smtp-relay.brevo.com:2525/?tls=True"
   fi
 fi
 # Cloudflare: the applications reach nginx with its Cloudflare Origin CA certificate (§7).

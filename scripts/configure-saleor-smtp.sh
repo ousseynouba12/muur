@@ -40,7 +40,7 @@ SMTP_LOGIN=""
 SENDER=""
 SMTP_KEY=""
 if [[ "$MODE" == "brevo" ]]; then
-	echo "Brevo SMTP for Saleor channel \"$CHANNEL\" (host smtp-relay.brevo.com:587, TLS on, SSL off, sender name MURIDEEN)."
+	echo "Brevo SMTP for Saleor channel \"$CHANNEL\" (host smtp-relay.brevo.com:2525, STARTTLS, SSL off, sender name MURIDEEN)."
 	read -r -p "Brevo SMTP login (Brevo → SMTP & API → SMTP): " SMTP_LOGIN
 	read -r -p "Verified sender address: " SENDER
 	read -r -s -p "Brevo SMTP key (hidden): " SMTP_KEY
@@ -94,7 +94,7 @@ if mode == "mailpit":
     pc.save(update_fields=["configuration"])
     fields = {k: v for k, v in fields.items() if k not in ("username", "password")}
 else:
-    fields = {"host": "smtp-relay.brevo.com", "port": "587", "username": login.strip(),
+    fields = {"host": "smtp-relay.brevo.com", "port": "2525", "username": login.strip(),
               "password": key, "use_tls": True, "use_ssl": False,
               "sender_name": "MURIDEEN", "sender_address": sender.strip()}
 

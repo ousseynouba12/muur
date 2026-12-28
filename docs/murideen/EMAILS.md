@@ -148,7 +148,7 @@ field and the subject into the matching `…_subject` field. Set _Sender name_ t
    bash scripts/configure-saleor-smtp.sh             # prompts: SMTP login, sender, SMTP key (hidden)
    bash scripts/configure-saleor-smtp.sh --mailpit   # back to local Mailpit
    ```
-   - **Values it sets:** host `smtp-relay.brevo.com`, port `587`, TLS on, SSL off, sender
+   - **Values it sets:** host `smtp-relay.brevo.com`, port `2525` (STARTTLS; Netcup filters 587), TLS on, SSL off, sender
      name `MURIDEEN`, plus your SMTP login, **verified** sender address and SMTP key.
    - **Save path:** it calls Saleor's own `save_plugin_configuration`, the path behind the
      `pluginUpdate` mutation. Saleor logs in to the SMTP server **before** saving, without

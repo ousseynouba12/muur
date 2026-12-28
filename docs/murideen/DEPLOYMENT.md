@@ -188,6 +188,12 @@ Internet ──► :80 ACME + redirect, :443 nginx         Cloudflare edge ─�
      (the same trap as the Azure htpasswd file).
    - **Netcup e-mail:** `generate-secrets.sh` writes a Brevo `EMAIL_URL` placeholder in
      `env/saleor.env`: fill in the SMTP login (`@` may be written `%40`) and key.
+   - **Brevo port 2525 (STARTTLS), not 587:** Netcup filters outbound SMTP on ports 25, 465 and
+     587 (connections time out, whatever the destination; UFW allows all outbound traffic).
+     Brevo also listens on 2525 with the same certificate and STARTTLS. `EMAIL_URL`
+     (`…@smtp-relay.brevo.com:2525/?tls=True`) and `SMTP_PORT=2525` in `env/provisioning.env`
+     both use it. Test without logging in or sending:
+     `openssl s_client -starttls smtp -connect smtp-relay.brevo.com:2525 -verify_return_error -verify_hostname smtp-relay.brevo.com`.
 5. **Deploy and create the owner:**
    - `./scripts/deploy.sh <studio-image> <storefront-image>`.
    - `docker compose run --rm api python manage.py createsuperuser` creates the owner (you type
