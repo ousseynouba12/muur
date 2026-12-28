@@ -12,5 +12,12 @@ check() { # check URL EXPECTED-CODES
 }
 check "https://$API_HOST/health/" "200"
 check "https://$SHOP_HOST/robots.txt" "200"
-check "https://$STUDIO_HOST/connexion" "200"
+if [ "${EDGE_MODE:-}" = cloudflare ]; then
+  # Studio is accepted only from cloudflared's network (Cloudflare Access): refused from here,
+  # which proves the restriction; the application itself is checked directly.
+  check "https://$STUDIO_HOST/connexion" "403"
+  check "http://studio:3001/connexion" "200"
+else
+  check "https://$STUDIO_HOST/connexion" "200"
+fi
 exit $fail
