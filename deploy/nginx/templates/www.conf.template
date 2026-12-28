@@ -1,0 +1,8 @@
+# www host: ${WWW_HOST} (permanent only). Permanent redirect to the storefront, keeping the path
+# and query. Unset elsewhere (www.invalid), so no visitor can ever match it.
+server {
+    server_name ${WWW_HOST};
+    include /etc/nginx/conf.d/edge/listen.conf;
+    include /etc/nginx/murideen/security-headers.conf;
+    return 301 https://${SHOP_HOST}$request_uri;
+}

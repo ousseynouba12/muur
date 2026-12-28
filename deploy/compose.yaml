@@ -221,6 +221,7 @@ services:
       SHOP_HOST: ${SHOP_HOST}
       API_HOST: ${API_HOST}
       STUDIO_HOST: ${STUDIO_HOST}
+      WWW_HOST: ${WWW_HOST:-www.invalid}
       MAIL_HOST: ${MAIL_HOST:-mail.invalid}
       DASHBOARD_HOST: ${DASHBOARD_HOST:-dashboard.invalid}
       APP_SUBNET: ${APP_SUBNET:-172.30.10.0/24}

@@ -30,6 +30,9 @@ Internet ──► :80 ACME + redirect, :443 nginx         Cloudflare edge ─�
 
 - **Only nginx publishes ports**, and only on Azure (80/443). With Cloudflare nothing is
   published: the origin cannot be reached around Cloudflare.
+- **Docker and the host firewall:** Docker routes published ports before UFW sees them. On
+  Netcup a `DOCKER-USER` rule (§4) drops every new connection from the internet to a container,
+  so even an accidental `ports:` entry stays unreachable.
 - **Server-side calls stay on the server.** The storefront and Studio resolve the public host
   names to nginx (`extra_hosts`) and call Saleor over TLS:
   - **Azure:** Let's Encrypt certificates, which are publicly trusted.
@@ -71,11 +74,11 @@ Internet ──► :80 ACME + redirect, :443 nginx         Cloudflare edge ─�
 
 |                                    | Azure demonstration                                                                                                                                  | Netcup (permanent)                                                                                                                                                                        |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Storefront, API, media             | **Access gate:** one shared password (HTTP Basic on `/__access`), then a random-token cookie for every host. Webhook paths are exempt (HMAC-signed). | Public                                                                                                                                                                                    |
+| Storefront, API, media             | **Access gate:** one shared password (HTTP Basic on `/__access`), then a random-token cookie for every host. Webhook paths are exempt (HMAC-signed). | Public after launch. **Before launch:** Cloudflare Access on the storefront and `www`, with a Bypass for Saleor's signed webhook paths (§7). The API and media stay reachable.            |
 | Studio                             | Access gate **and** Studio's own staff sign-in                                                                                                       | **Cloudflare Access**: cloudflared validates the Access JWT (signature, audience, expiry), and nginx accepts Studio only from cloudflared's network. Studio's staff sign-in also applies. |
 | Mailpit                            | Access gate                                                                                                                                          | Not deployed                                                                                                                                                                              |
-| Saleor Dashboard (`admin` profile) | Access gate **plus** the administrator IP allowlist (`ADMIN_ALLOW_CIDR`)                                                                             | Cloudflare Access, validated by cloudflared                                                                                                                                               |
-| SSH                                | Azure firewall (NSG): your IP only                                                                                                                   | Netcup firewall: your IP only; key authentication                                                                                                                                         |
+| Saleor Dashboard (`admin` profile) | Access gate **plus** the administrator IP allowlist (`ADMIN_ALLOW_CIDR`)                                                                             | **Not routed** through the tunnel. Started on demand and reached through SSH port forwarding only (§7).                                                                                   |
+| SSH                                | Azure firewall (NSG): your IP only                                                                                                                   | Key only, root login off, one administration user. UFW allows SSH only (rate limited); Fail2ban.                                                                                          |
 
 **Gate cookie:**
 
@@ -149,9 +152,28 @@ Internet ──► :80 ACME + redirect, :443 nginx         Cloudflare edge ─�
 
 ## 4. First installation (any server)
 
-1. **Ubuntu packages:** Docker Engine with the Compose plugin, `openssl`, `python3`.
-2. **Firewall:** SSH from your IP only. 80/443 open only on Azure; nothing inbound on Netcup
-   except SSH.
+1. **Packages** (Ubuntu 24.04 on Azure, Debian 13 on Netcup): Docker Engine with the Compose
+   plugin from Docker's official apt repository, `openssl`, `python3`. `/etc/docker/daemon.json`
+   rotates logs (`json-file`, 10 MB × 5) and sets `live-restore` and `no-new-privileges`.
+2. **Firewall:** 80/443 open only on Azure; nothing inbound on Netcup except SSH.
+   - **Netcup server baseline:** security updates applied, a 2 GB swap file, an administration
+     user with key-only SSH (root login and passwords off), `ufw limit 22/tcp`, Fail2ban (systemd
+     backend) and `unattended-upgrades` for Debian security updates, without automatic reboots.
+   - **Docker bypasses UFW for published ports.** Append this to `/etc/ufw/after.rules` and
+     `/etc/ufw/after6.rules` (`eth0` = the uplink), then `sudo ufw reload`:
+
+     ```
+     *filter
+     :DOCKER-USER - [0:0]
+     -A DOCKER-USER -i eth0 -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+     -A DOCKER-USER -i eth0 -j DROP
+     -A DOCKER-USER -j RETURN
+     COMMIT
+     ```
+
+     Containers keep their outbound access (replies are `ESTABLISHED`). Check from outside with a
+     throwaway `docker run -p 18081:80 nginx`: the port must stay closed, also after a reboot.
+
 3. **Configuration:**
    - Clone the repository, or copy `deploy/` only, to `/opt/murideen`.
    - `cp deploy/.env.example deploy/.env`, then fill in the host names, edge mode and image tags.
@@ -162,6 +184,10 @@ Internet ──► :80 ACME + redirect, :443 nginx         Cloudflare edge ─�
    - **Azure:** `docker compose up -d nginx`, then `./scripts/azure-tls.sh`.
    - **Netcup:** `cloudflared/config.yml` and the tunnel credentials (§7), plus the Origin CA
      certificate in `certs/tls/origin.pem|key` and its root in `certs/trust/extra-ca.pem`.
+     cloudflared runs as uid 65532 in its container: `chgrp 65532` and `chmod 640` its two files
+     (the same trap as the Azure htpasswd file).
+   - **Netcup e-mail:** `generate-secrets.sh` writes a Brevo `EMAIL_URL` placeholder in
+     `env/saleor.env`: fill in the SMTP login (`@` may be written `%40`) and key.
 5. **Deploy and create the owner:**
    - `./scripts/deploy.sh <studio-image> <storefront-image>`.
    - `docker compose run --rm api python manage.py createsuperuser` creates the owner (you type
@@ -172,6 +198,8 @@ Internet ──► :80 ACME + redirect, :443 nginx         Cloudflare edge ─�
    - Copy the printed `STUDIO_PAYMENT_GROUP_IDS`, and the owner's user ID, into `env/studio.env`.
    - `docker compose up -d studio`.
 7. **Check:** `./scripts/provision.sh verify` and `./scripts/healthcheck.sh`.
+8. **Backups (Netcup):** `env/backup.env` (R2) and the password file, then
+   `./scripts/install-backup-timers.sh` (§10).
 
 ## 5. Azure demonstration, then preparation, then migration
 
@@ -248,20 +276,44 @@ Brevo SMTP sends the transactional e-mails (PRODUCTION.md §1).
      `deploy/cloudflared/`.
    - Write `config.yml` from the example: one ingress rule per host name, all pointing at
      `http://nginx:80`.
-2. **DNS:** route `<domain>`, `api.<domain>`, `studio.<domain>` and `dashboard.<domain>` to the
-   tunnel.
+2. **Access first, DNS second.** Create the Access applications below before routing any host
+   name, so nothing is ever reachable without them.
 3. **Access:**
-   - One self-hosted application each for `studio.<domain>` and `dashboard.<domain>` (allowed
-     e-mails: the team).
-   - Copy each application's AUD tag and your team name into `originRequest.access`:
-     cloudflared then refuses any request without a valid Access token.
-4. **Origin certificate:** create a Cloudflare Origin CA certificate covering `<domain>` and
-   `*.<domain>`.
+   - **Studio:** one self-hosted application for `studio.<domain>` (allowed e-mails: the team).
+     Copy its AUD tag and your team name into `originRequest.access`: cloudflared then refuses
+     any request without a valid Access token.
+   - **Before launch:** one self-hosted application for `<domain>` and `www.<domain>` (same
+     allowlist), plus a second application on the paths `<domain>/api/revalidate` and
+     `<domain>/api/webhooks/*` with a **Bypass** policy (the more specific path wins). Saleor's
+     worker calls those paths through Cloudflare, HMAC-signed; the delivery-area filter is
+     synchronous, so blocking it breaks delivery at checkout. Delete the pre-launch application
+     at launch.
+   - `api.<domain>` stays outside Access: browsers load media from it, and the API needs a token
+     for anything private.
+4. **DNS:** route `<domain>`, `www.<domain>`, `api.<domain>` and `studio.<domain>` to the tunnel
+   (`cloudflared tunnel route dns murideen <host>`). `www` is redirected to the apex by nginx
+   (`WWW_HOST`).
+   - **The Saleor Dashboard is never routed.** When needed, start it, reach it through SSH port
+     forwarding, then stop it:
+
+     ```bash
+     docker compose --profile admin up -d dashboard
+     docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' murideen-dashboard-1
+     # on your Mac, with that address; then open http://localhost:9000
+     ssh -N -L 9000:<dashboard-ip>:80 <admin>@<server>
+     docker compose stop dashboard
+     ```
+
+5. **Origin certificate:** create a Cloudflare Origin CA certificate (RSA) covering `<domain>`
+   and `*.<domain>`. Cloudflare shows the private key once: write it straight to the server.
    - Save it as `certs/tls/origin.pem` and its key as `certs/tls/origin.key`.
-   - Save the Origin CA root as `certs/trust/extra-ca.pem`, and set
+   - Save the Origin CA root as `certs/trust/extra-ca.pem`. `generate-secrets.sh` sets
      `NODE_EXTRA_CA_CERTS=/certs/trust/extra-ca.pem` in the storefront and Studio env files.
-5. **WAF:** skip bot challenges for `/api/revalidate` and `/api/webhooks/*` on the storefront
-   host. These are Saleor's HMAC-signed calls.
+6. **SSL/TLS and WAF:**
+   - SSL/TLS mode Full (strict), Always Use HTTPS, minimum TLS 1.2.
+   - Skip WAF challenges for `/api/revalidate` and `/api/webhooks/*` on the storefront host.
+     These are Saleor's HMAC-signed calls.
+   - **Keep Bot Fight Mode off.** On the free plan it cannot be skipped for those paths.
 
 ## 8. Teardown checklist (Azure)
 
@@ -300,3 +352,30 @@ x86_64, Ubuntu Server 24.04 LTS.
   may be shared with other users. Always run `./scripts/azure-tls.sh --dry-run` first (staging).
   If production issuance is refused for rate limits, wait for the weekly window; or switch to
   another free ACME CA, which needs a free account, so ask first.
+
+## 10. Backups and restore test (Netcup)
+
+- **Target:** Cloudflare R2, through restic's S3 backend (`env/backup.env.example`): a private
+  bucket and an API token limited to it (Object Read & Write). Restic encrypts everything before
+  upload; the repository password lives in a file outside `deploy/`
+  (`~/.config/murideen/restic-password`, 600) and in your password manager.
+- **Schedule** (`./scripts/install-backup-timers.sh`, systemd timers run as the administration
+  user):
+  - database every 6 hours (00:15, 06:15, 12:15, 18:15 UTC): `backup.sh --scope db`;
+  - media daily (03:45 UTC): `backup.sh --scope media`;
+  - missed runs start at the next boot; runs never overlap (lock file).
+  - Status: `systemctl list-timers 'murideen-backup*'`; logs: `journalctl -u 'murideen-backup@*'`.
+- **Every snapshot carries the configuration** (env files, certificates, tunnel credentials): it
+  is encrypted, small and deduplicated.
+- **Retention**, per scope: the last 8 runs, then 14 daily, 8 weekly and 12 monthly snapshots;
+  `final` snapshots are kept for good. Unused data is pruned on the daily runs.
+- **Netcup's automatic snapshots** stay on as an extra recovery layer only: they copy a running
+  database disk, so the restic dumps are the reliable restore point.
+- **Integrity:** `./scripts/backup.sh --check` (repository structure plus 5% of the data) once a
+  month.
+- **Full restore test before launch** (production still holds no customer data):
+  1. `./scripts/backup.sh` (full), and note the store's state: products, photos, Studio settings.
+  2. `./scripts/restore.sh latest --yes`: newest database snapshot plus newest media snapshot.
+  3. `./scripts/provision.sh verify` and `./scripts/healthcheck.sh`, then check the store and
+     Studio by hand: same products, photos, prices, stock and settings.
+  4. Record the date and the restore duration in the launch notes.

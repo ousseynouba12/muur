@@ -1,11 +1,14 @@
-# cloudflared (permanent, compose.cloudflare.yaml). Locally-managed tunnel: create it with
-#   cloudflared tunnel create murideen   (writes <TUNNEL-ID>.json; copy it here, never commit it)
-# then route each host name to it in Cloudflare DNS. See docs/murideen/DEPLOYMENT.md.
+# cloudflared (permanent, compose.cloudflare.yaml). Locally-managed tunnel: create it on the
+# administrator's Mac with
+#   cloudflared tunnel login && cloudflared tunnel create murideen
+# then copy <TUNNEL-ID>.json here (never commit it). cloudflared runs as uid 65532 in its
+# container: chgrp 65532 <TUNNEL-ID>.json config.yml && chmod 640 them. Route the DNS host names to
+# the tunnel only when Cloudflare Access is in place (docs/murideen/DEPLOYMENT.md §7).
 tunnel: <TUNNEL-ID>
 credentials-file: /etc/cloudflared/<TUNNEL-ID>.json
 ingress:
-  # Studio and the Dashboard: cloudflared itself validates the Cloudflare Access JWT (signature,
-  # audience, expiry) and refuses the request otherwise — the header is never trusted on its own.
+  # Studio: cloudflared itself validates the Cloudflare Access JWT (signature, audience, expiry)
+  # and refuses the request otherwise — the header is never trusted on its own.
   - hostname: studio.<domain>
     service: http://nginx:80
     originRequest:
@@ -13,16 +16,13 @@ ingress:
         required: true
         teamName: <zero-trust-team-name>
         audTag: [<studio-application-aud>]
-  - hostname: dashboard.<domain>
-    service: http://nginx:80
-    originRequest:
-      access:
-        required: true
-        teamName: <zero-trust-team-name>
-        audTag: [<dashboard-application-aud>]
-  # Public: storefront (also receives Saleor's signed webhooks) and the Saleor API and media.
+  # Storefront (also receives Saleor's signed webhooks), its www redirect, and the Saleor API and
+  # media. Before launch, Cloudflare Access at the edge keeps the storefront private (§7).
   - hostname: <domain>
+    service: http://nginx:80
+  - hostname: www.<domain>
     service: http://nginx:80
   - hostname: api.<domain>
     service: http://nginx:80
+  # Anything else, the Saleor Dashboard included (private: SSH port forwarding only, §7).
   - service: http_status:404

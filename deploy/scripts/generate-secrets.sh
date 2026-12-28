@@ -40,13 +40,21 @@ PY
   sub env/saleor.env PUBLIC_URL "https://${API_HOST}/"
   sub env/saleor.env ALLOWED_HOSTS "${API_HOST},127.0.0.1"
   sub env/saleor.env ALLOWED_CLIENT_HOSTS "${SHOP_HOST},${STUDIO_HOST}"
+  if [ "${EDGE_MODE}" = cloudflare ]; then
+    # Permanent: Brevo, never Mailpit (not deployed). The SMTP login and key are filled by hand.
+    sub env/saleor.env DEFAULT_FROM_EMAIL "MURIDEEN <commandes@${SHOP_HOST}>"
+    sub env/saleor.env EMAIL_URL "smtp://<brevo-login-url-encoded>:<brevo-smtp-key>@smtp-relay.brevo.com:587/?tls=True"
+  fi
 fi
+# Cloudflare: the applications reach nginx with its Cloudflare Origin CA certificate (§7).
+TRUST=""; [ "${EDGE_MODE}" = cloudflare ] && TRUST=/certs/trust/extra-ca.pem
 if [ ! -f env/storefront.env ]; then
   fill env/storefront.env.example env/storefront.env
   sub env/storefront.env NEXT_PUBLIC_SALEOR_API_URL "https://${API_HOST}/graphql/"
   sub env/storefront.env NEXT_PUBLIC_STOREFRONT_URL "https://${SHOP_HOST}"
   for k in ORDER_VIEW_SECRET REVALIDATE_SECRET SALEOR_WEBHOOK_SECRET SALEOR_SHIPPING_FILTER_WEBHOOK_SECRET; do sub env/storefront.env "$k" "$(rnd 32)"; done
   sub env/storefront.env MURIDEEN_OFFER_CODE_SECRET "$OFFER"
+  sub env/storefront.env NODE_EXTRA_CA_CERTS "$TRUST"
 else OFFER=$(sed -n 's/^MURIDEEN_OFFER_CODE_SECRET=//p' env/storefront.env); fi
 if [ ! -f env/studio.env ]; then
   fill env/studio.env.example env/studio.env
@@ -55,10 +63,12 @@ if [ ! -f env/studio.env ]; then
   sub env/studio.env STUDIO_STOREFRONT_URL "https://${SHOP_HOST}"
   sub env/studio.env STUDIO_SESSION_SECRET "$(openssl rand -base64 48 | tr -d '\n')"
   sub env/studio.env MURIDEEN_OFFER_CODE_SECRET "$OFFER"
+  sub env/studio.env NODE_EXTRA_CA_CERTS "$TRUST"
 fi
 if [ ! -f env/nginx.env ]; then
   fill env/nginx.env.example env/nginx.env
-  sub env/nginx.env COOKIE_DOMAIN "${SHOP_HOST#*.}"
+  # Gate cookie domain (Azure/local): the part after "shop.". Unused with Cloudflare (no gate).
+  if [ "${EDGE_MODE}" = cloudflare ]; then sub env/nginx.env COOKIE_DOMAIN unused.invalid; else sub env/nginx.env COOKIE_DOMAIN "${SHOP_HOST#*.}"; fi
   sub env/nginx.env DEMO_ACCESS_TOKEN "$(rnd 32)"
 fi
 if [ "${EDGE_MODE}" != cloudflare ] && [ ! -f certs/tls/demo.htpasswd ]; then
@@ -70,3 +80,7 @@ if [ "${EDGE_MODE}" != cloudflare ] && [ ! -f certs/tls/demo.htpasswd ]; then
   echo "create certs/tls/demo.htpasswd (user: murideen)"
 fi
 echo "Done. Still to fill by hand: STUDIO_OWNER_USER_IDS and STUDIO_PAYMENT_GROUP_IDS (after provisioning)."
+if [ "${EDGE_MODE}" = cloudflare ]; then
+  echo "Cloudflare: also fill EMAIL_URL in env/saleor.env (Brevo SMTP login, with @ written %40, and key),"
+  echo "  then env/provisioning.env (Brevo) and env/backup.env (R2), and add the Origin CA files (§7)."
+fi
