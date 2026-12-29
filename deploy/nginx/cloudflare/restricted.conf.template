@@ -1,4 +1,7 @@
 # Studio is reachable only through cloudflared, which validates the Cloudflare Access token
 # (originRequest.access in cloudflared/config.yml) before forwarding. Any other source is refused.
-allow ${EDGE_SUBNET};
-deny all;
+# The check uses the network peer ($from_edge, http.conf), never the visitor's address: allow/deny
+# would compare the CF-Connecting-IP address that the realip module put in $remote_addr.
+if ($from_edge = 0) {
+    return 403;
+}
