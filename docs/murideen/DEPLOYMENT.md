@@ -377,11 +377,27 @@ x86_64, Ubuntu Server 24.04 LTS.
   `final` snapshots are kept for good. Unused data is pruned on the daily runs.
 - **Netcup's automatic snapshots** stay on as an extra recovery layer only: they copy a running
   database disk, so the restic dumps are the reliable restore point.
-- **Integrity:** `./scripts/backup.sh --check` (repository structure plus 5% of the data) once a
-  month.
-- **Full restore test before launch** (production still holds no customer data):
-  1. `./scripts/backup.sh` (full), and note the store's state: products, photos, Studio settings.
-  2. `./scripts/restore.sh latest --yes`: newest database snapshot plus newest media snapshot.
-  3. `./scripts/provision.sh verify` and `./scripts/healthcheck.sh`, then check the store and
-     Studio by hand: same products, photos, prices, stock and settings.
-  4. Record the date and the restore duration in the launch notes.
+- **Integrity:** `./scripts/backup.sh --check` (repository structure plus 5% of the data).
+- **Monthly, by hand (never scheduled): `./scripts/backup.sh --check`, then
+  `./scripts/restore-test.sh`.** The restore test:
+  - fetches the newest database snapshot (scope `db` or `full`) and the newest media snapshot
+    (`media` or `full`) from R2, the same way `restore.sh` does;
+  - restores them into a **separate, throwaway Compose project** (`murideen-rt`): its own
+    PostgreSQL and volumes, an internal network (no internet, no published port), checked
+    before anything is restored;
+  - compares with the live system: row counts of every table, media file count, Saleor reading
+    the restored database (migrations, staff, channel, app, webhooks, e-mail plugin and its 14
+    templates) and the configuration files in the snapshot (checksums only);
+  - deletes everything it created, also on failure. It fails when the restore itself fails,
+    when Saleor cannot read the restored database, when the table lists differ or when the
+    restore holds more media than live. Row counts changed by activity since the snapshot (new
+    orders, sessions) are listed, not failed: judge them by hand.
+  - **Isolation:** the live database, media and env files are only read; `restore.sh`, which
+    replaces this server's data, is never called; the Saleor read-back uses throwaway secrets.
+    Nothing secret is printed. Takes about 20 seconds on an empty store; plan a few minutes
+    once the catalogue and photos are in.
+  - Record the date and the result (PASSED, duration, snapshot dates) in the operations log.
+- **A real restore** (`./scripts/restore.sh latest --yes`) replaces this server's database and
+  media: only for an actual recovery, or on a server that holds no live data.
+- **Before launch (done 2026-12-29):** first full backup, `--check` with a 100% read-back, and the
+  isolated restore test passed (148 tables and 2,309 rows identical, 14 templates).
