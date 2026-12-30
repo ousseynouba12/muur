@@ -28,11 +28,21 @@ export type StockAlerts = {
 
 export function stockAlerts(
 	variants: ReadonlyArray<StockVariantInput>,
-	options: { threshold: number; channelWarehouseIds: ReadonlySet<string> },
+	options: {
+		threshold: number;
+		channelWarehouseIds: ReadonlySet<string>;
+		/** Warehouses Saleor sells from (default: all channel warehouses). */
+		sellableWarehouseIds?: ReadonlySet<string>;
+	},
 ): StockAlerts {
 	const result: StockAlerts = { out: 0, low: 0, tracked: 0, alerts: [] };
 	for (const variant of variants) {
-		const row = inventoryRow(variant, options.channelWarehouseIds, options.threshold);
+		const row = inventoryRow(
+			variant,
+			options.channelWarehouseIds,
+			options.threshold,
+			options.sellableWarehouseIds,
+		);
 		if (!row.tracked) continue;
 		result.tracked++;
 		const level = row.status === "rupture" ? "out" : row.status === "faible" ? "low" : null;

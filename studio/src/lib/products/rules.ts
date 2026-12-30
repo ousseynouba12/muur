@@ -61,16 +61,23 @@ export type StockFigures = {
 	allocated: number;
 	/** Units held by shoppers' checkouts (Saleor reservations, when enabled). */
 	reserved: number;
-	/** What can still be sold: per stock line, never below zero. */
+	/**
+	 * What can still be sold: per stock line, never below zero, and only in warehouses Saleor can
+	 * sell from (a warehouse no delivery or pickup reaches counts as physical, never as available).
+	 */
 	available: number;
 };
 
 const ZERO: StockFigures = { physical: 0, allocated: 0, reserved: 0, available: 0 };
 
-/** Stock of one variant in the given warehouses (Saleor's per-line availability rule). */
+/**
+ * Stock of one variant in the given warehouses (Saleor's per-line availability rule).
+ * `sellableIds`: the warehouses Saleor sells from (default: all of `warehouseIds`).
+ */
 export function variantStock(
 	stocks: readonly StockLineInput[] | null | undefined,
 	warehouseIds: ReadonlySet<string>,
+	sellableIds: ReadonlySet<string> = warehouseIds,
 ): StockFigures {
 	const figures = { ...ZERO };
 	for (const stock of stocks ?? []) {
@@ -79,7 +86,8 @@ export function variantStock(
 		figures.physical += stock.quantity;
 		figures.allocated += stock.quantityAllocated;
 		figures.reserved += reserved;
-		figures.available += Math.max(0, stock.quantity - stock.quantityAllocated - reserved);
+		if (sellableIds.has(stock.warehouse.id))
+			figures.available += Math.max(0, stock.quantity - stock.quantityAllocated - reserved);
 	}
 	return figures;
 }
@@ -90,6 +98,7 @@ export function productStock(
 		| null
 		| undefined,
 	warehouseIds: ReadonlySet<string>,
+	sellableIds: ReadonlySet<string> = warehouseIds,
 ): StockFigures & { outOfStock: boolean; untracked: number } {
 	const total = { ...ZERO };
 	let untracked = 0;
@@ -100,7 +109,7 @@ export function productStock(
 			untracked++;
 			continue;
 		}
-		const figures = variantStock(variant.stocks, warehouseIds);
+		const figures = variantStock(variant.stocks, warehouseIds, sellableIds);
 		total.physical += figures.physical;
 		total.allocated += figures.allocated;
 		total.reserved += figures.reserved;

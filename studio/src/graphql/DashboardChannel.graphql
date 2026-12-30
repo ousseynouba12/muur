@@ -1,6 +1,11 @@
 # Store channel Studio operates on: id (for order filters), currency, warehouses, and the
 # merchant's public settlement settings (which of Wave / Orange Money are enabled).
+# Whether each warehouse's stock can be sold: Saleor's stock availability mode, the warehouse's
+# pickup option and the delivery zones that link it to a channel (lib/inventory/reach.ts).
 query DashboardChannel($slug: String!) {
+	shop {
+		useLegacyShippingZoneStockAvailability
+	}
 	channel(slug: $slug) {
 		id
 		slug
@@ -8,6 +13,16 @@ query DashboardChannel($slug: String!) {
 		warehouses {
 			id
 			name
+			clickAndCollectOption
+			shippingZones(first: 100) {
+				edges {
+					node {
+						channels {
+							id
+						}
+					}
+				}
+			}
 		}
 		settlement: metafields(
 			keys: [

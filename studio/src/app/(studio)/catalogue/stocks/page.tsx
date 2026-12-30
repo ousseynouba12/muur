@@ -29,6 +29,8 @@ import { DataTable, type DataColumn } from "@studio/ui/data-table";
 import { EmptyState } from "@studio/ui/empty-state";
 import { ErrorState } from "@studio/ui/error-state";
 import { PageHeader } from "@studio/ui/page-header";
+import { UnsellableStockNotice } from "@studio/ui/unsellable-stock-notice";
+import { unsellableWarehouses } from "@studio/lib/services/channel";
 import { SearchFilterBar } from "@studio/ui/search-filter-bar";
 import { StatusBadge } from "@studio/ui/status-badge";
 import { SummaryCard } from "@studio/ui/summary-card";
@@ -83,6 +85,7 @@ export default async function CatalogueStocksPage({
 		);
 	}
 	const { threshold, channel } = inventory.data;
+	const unsellable = unsellableWarehouses(channel).map((warehouse) => warehouse.name);
 	const actions = (
 		<>
 			<Link href="/catalogue/stocks/reapprovisionner" className={studioButtonClassName({ size: "sm" })}>
@@ -101,6 +104,7 @@ export default async function CatalogueStocksPage({
 		return (
 			<>
 				{header(actions)}
+				<UnsellableStockNotice warehouses={unsellable} />
 				<StockTabs active="historique" />
 				<HistoryView
 					entries={inventory.data.history}
@@ -259,6 +263,7 @@ export default async function CatalogueStocksPage({
 	return (
 		<>
 			{header(actions)}
+			<UnsellableStockNotice warehouses={unsellable} />
 			<StockTabs active="stocks" />
 
 			<section aria-labelledby="stock-totaux">

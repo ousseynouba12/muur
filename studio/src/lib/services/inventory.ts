@@ -15,7 +15,8 @@ import {
 } from "@studio/lib/inventory/rules";
 import { collectPages } from "@studio/lib/metrics/pagination";
 import { productNumberFromId } from "@studio/lib/products/rules";
-import { readStoreChannel, type StoreChannel } from "./channel";
+import { channelWarehouseSets, readStoreChannel, type StoreChannel } from "./channel";
+import { withRecordedStock } from "./stock-lines";
 import { MESSAGES, unavailable, type ServiceResult } from "./result";
 
 const denied = { status: "forbidden" as const };
@@ -32,8 +33,11 @@ export type Inventory = {
 	history: (HistoryEntry & { variantId: string; productNumber: number | null })[];
 };
 
-const warehouseIdsOf = (channel: StoreChannel) =>
-	new Set(channel.warehouses.map((warehouse) => warehouse.id));
+const warehouseIdsOf = (channel: StoreChannel) => channelWarehouseSets(channel).recorded;
+const rowOf = (variant: StudioInventoryVariantFragment, channel: StoreChannel) => {
+	const sets = channelWarehouseSets(channel);
+	return inventoryRow(variant, sets.recorded, channel.lowStockThreshold, sets.sellable);
+};
 
 async function inventoryChannel(session: StaffSession): Promise<ServiceResult<StoreChannel>> {
 	if (!session.can("inventory.manage").allowed) return denied;
@@ -62,19 +66,19 @@ export async function readInventory(session: StaffSession): Promise<ServiceResul
 	}, MAX_PAGES);
 	if (forbidden) return denied;
 	if (!pages.ok) return unavailable(pages.reason === "too_large" ? MESSAGES.tooLarge : MESSAGES.saleor);
-	const warehouses = warehouseIdsOf(channel.data);
+	const variants = await withRecordedStock(session, channel.data, pages.items);
 	const threshold = channel.data.lowStockThreshold;
 	return {
 		status: "ok",
 		data: {
 			channel: channel.data,
 			threshold,
-			rawVariants: pages.items,
-			rows: pages.items.map((variant) => ({
-				...inventoryRow(variant, warehouses, threshold),
+			rawVariants: variants,
+			rows: variants.map((variant) => ({
+				...rowOf(variant, channel.data),
 				productNumber: productNumberFromId(variant.product.id),
 			})),
-			history: pages.items
+			history: variants
 				.flatMap((variant) =>
 					parseHistory(variant.history).map((entry) => ({
 						...entry,
@@ -131,7 +135,7 @@ export async function readVariantStock(
 		status: "ok",
 		data: {
 			variant,
-			row: inventoryRow(variant, warehouseIdsOf(channel.data), channel.data.lowStockThreshold),
+			row: rowOf(variant, channel.data),
 			lines: linesOf(variant, channel.data),
 			channel: channel.data,
 		},
@@ -158,7 +162,6 @@ export async function readProductStock(
 	if (!result.ok) return result.error.kind === "forbidden" ? denied : unavailable(MESSAGES.saleor);
 	const product = result.data.product;
 	if (!product) return { status: "ok", data: null };
-	const warehouses = warehouseIdsOf(channel.data);
 	return {
 		status: "ok",
 		data: {
@@ -172,7 +175,7 @@ export async function readProductStock(
 			variants: (product.variants ?? []).map((variant) => ({
 				variantId: variant.id,
 				variant,
-				row: inventoryRow(variant, warehouses, channel.data.lowStockThreshold),
+				row: rowOf(variant, channel.data),
 				lines: linesOf(variant, channel.data),
 				channel: channel.data,
 			})),

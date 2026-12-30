@@ -60,6 +60,29 @@ query InventoryVariants($channel: String!, $after: String) {
 	}
 }
 
+# The recorded stock lines of some variants, WITHOUT the channel argument. With a channel, Saleor
+# (shipping-zone stock availability) leaves out the lines of a warehouse that no delivery zone or
+# pickup of the channel reaches; Studio still shows those units as physical stock, not as sellable.
+query StudioWarehouseStockLines($ids: [ID!], $first: Int!) {
+	productVariants(ids: $ids, first: $first) {
+		edges {
+			node {
+				id
+				stocks {
+					id
+					warehouse {
+						id
+						name
+					}
+					quantity
+					quantityAllocated
+					quantityReserved
+				}
+			}
+		}
+	}
+}
+
 # One variant, read again right before an adjustment.
 query InventoryVariant($id: ID!) {
 	productVariant(id: $id) {

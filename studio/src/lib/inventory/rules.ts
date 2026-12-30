@@ -125,8 +125,10 @@ export function inventoryRow(
 	variant: InventoryVariantInput,
 	warehouseIds: ReadonlySet<string>,
 	threshold: number,
+	/** Warehouses Saleor sells from (default: all): the others count as physical, not available. */
+	sellableIds: ReadonlySet<string> = warehouseIds,
 ): InventoryRow {
-	const figures = variantStock(variant.stocks, warehouseIds);
+	const figures = variantStock(variant.stocks, warehouseIds, sellableIds);
 	const tracked = variant.trackInventory && !variant.preorder;
 	return {
 		variantId: variant.id,

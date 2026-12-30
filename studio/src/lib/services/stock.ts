@@ -2,6 +2,7 @@ import "server-only";
 
 import type { StaffSession } from "@studio/lib/auth/session";
 import { stockAlerts, type StockAlerts } from "@studio/lib/metrics/stock";
+import { channelWarehouseSets, unsellableWarehouses } from "./channel";
 import { readInventory } from "./inventory";
 import type { ServiceResult } from "./result";
 
@@ -11,7 +12,7 @@ import type { ServiceResult } from "./result";
  */
 export async function readStockAlerts(
 	session: StaffSession,
-): Promise<ServiceResult<StockAlerts & { threshold: number }>> {
+): Promise<ServiceResult<StockAlerts & { threshold: number; unsellableWarehouses: string[] }>> {
 	const inventory = await readInventory(session);
 	if (inventory.status !== "ok") return inventory;
 	const { channel, threshold, rawVariants } = inventory.data;
@@ -20,9 +21,11 @@ export async function readStockAlerts(
 		data: {
 			...stockAlerts(rawVariants, {
 				threshold,
-				channelWarehouseIds: new Set(channel.warehouses.map((warehouse) => warehouse.id)),
+				channelWarehouseIds: channelWarehouseSets(channel).recorded,
+				sellableWarehouseIds: channelWarehouseSets(channel).sellable,
 			}),
 			threshold,
+			unsellableWarehouses: unsellableWarehouses(channel).map((warehouse) => warehouse.name),
 		},
 	};
 }

@@ -571,6 +571,23 @@ is capped by the per-checkout limit (50 locally). The summary cards cover every 
 of the shop; untracked and pre-order variants have no stock limit: « Stock non suivi »,
 never « En rupture », not counted.
 
+**Stock that cannot be sold (no delivery area, no pickup).** In Saleor's shipping-zone stock
+availability mode (`useLegacyShippingZoneStockAvailability`, on for a database created by
+migration, production included), a warehouse's stock counts for the channel only when a delivery
+zone of the channel includes the warehouse or the warehouse offers pickup. Otherwise the storefront
+shows its products out of stock, the cart refuses them (`INSUFFICIENT_STOCK`), and every
+channel-scoped read (`product(channel:)`, `products(channel:)`, `productVariants(channel:)`) returns
+**no stock line** for that warehouse. Studio reads the store channel's mode, warehouses, pickup
+option and zones (`DashboardChannel`, `src/lib/inventory/reach.ts`); when a warehouse is
+unreachable it reads the recorded lines again without the channel (`StudioWarehouseStockLines`,
+`src/lib/services/stock-lines.ts`), so every surface (product editor, Produits, categories,
+collections, Stocks, Réapprovisionner, Vue d'ensemble) shows the same figures: the units as
+« Stock physique », **0 « Disponibles »** (what the storefront can sell), « En rupture », and a
+« Stock non vendable en boutique » notice linking to Ma vitrine → Livraison. Creating a delivery
+area (its zone is linked to the channel's warehouse) or turning pickup on makes the stock
+sellable everywhere, with no change to the quantities. When every warehouse is reachable (the
+usual case), no extra read is made. Tests: `src/lib/services/stock-reach.test.ts`.
+
 **Status (one rule everywhere — Stocks, Produits, product pages, Vue d'ensemble).** En stock:
 more than the threshold available · Stock faible: 1 to the threshold · En rupture: 0. The
 threshold is shop-wide, default 5, saved in the Studio channel's public metadata

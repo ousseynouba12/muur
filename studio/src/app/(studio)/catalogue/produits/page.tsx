@@ -30,6 +30,7 @@ import { ErrorState } from "@studio/ui/error-state";
 import { PageHeader } from "@studio/ui/page-header";
 import { SearchFilterBar } from "@studio/ui/search-filter-bar";
 import { StatusBadge } from "@studio/ui/status-badge";
+import { UnsellableStockNotice } from "@studio/ui/unsellable-stock-notice";
 import { PageSizeSelect } from "../../commandes/page-size";
 
 export const metadata: Metadata = { title: "Produits" };
@@ -161,6 +162,9 @@ export default async function ProductsPage({
 	return (
 		<>
 			{header}
+			{result.status === "ok" ? (
+				<UnsellableStockNotice warehouses={result.data.unsellableWarehouses} />
+			) : null}
 
 			<nav aria-label="Produits par statut" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
 				{cards.map(({ view, label, count }) => {

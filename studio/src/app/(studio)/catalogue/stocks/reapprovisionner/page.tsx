@@ -8,6 +8,8 @@ import { plural } from "@studio/lib/format";
 import { breadcrumbsFor } from "@studio/lib/navigation";
 import { parseProductNumber, productIdFromNumber } from "@studio/lib/products/rules";
 import { readInventory, readProductStock } from "@studio/lib/services/inventory";
+import { unsellableWarehouses } from "@studio/lib/services/channel";
+import { UnsellableStockNotice } from "@studio/ui/unsellable-stock-notice";
 import { AccessDenied } from "@studio/ui/access-denied";
 import { Card } from "@studio/ui/card";
 import { EmptyState } from "@studio/ui/empty-state";
@@ -62,6 +64,9 @@ export default async function RestockPage({
 		return (
 			<>
 				{header(`${product.productName} : indiquez les quantités reçues pour chaque déclinaison.`)}
+				<UnsellableStockNotice
+					warehouses={unsellableWarehouses(product.channel).map((warehouse) => warehouse.name)}
+				/>
 				<p className="mb-4 text-sm">
 					<Link
 						href="/catalogue/stocks/reapprovisionner"

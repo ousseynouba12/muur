@@ -16,6 +16,7 @@ import {
 import { readRefundsDue } from "@studio/lib/services/order";
 import { MESSAGES, type ServiceResult } from "@studio/lib/services/result";
 import { readStockAlerts } from "@studio/lib/services/stock";
+import { UnsellableStockNotice } from "@studio/ui/unsellable-stock-notice";
 import { AccessDenied } from "@studio/ui/access-denied";
 import { CardSection } from "@studio/ui/card";
 import { DataTable } from "@studio/ui/data-table";
@@ -241,6 +242,9 @@ export default async function OverviewPage() {
 							: "grid content-start gap-6 lg:grid-cols-2 2xl:col-span-3"
 					}
 				>
+					{stock && stock.status === "ok" && stock.data.unsellableWarehouses.length > 0 ? (
+						<UnsellableStockNotice warehouses={stock.data.unsellableWarehouses} />
+					) : null}
 					{stock && stock.status === "ok" && stock.data.alerts.length > 0 ? (
 						<CardSection
 							title="Stocks à surveiller"

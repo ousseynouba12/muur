@@ -20,6 +20,7 @@ import { Card } from "@studio/ui/card";
 import { ErrorState } from "@studio/ui/error-state";
 import { PageHeader } from "@studio/ui/page-header";
 import { StatusBadge } from "@studio/ui/status-badge";
+import { UnsellableStockNotice } from "@studio/ui/unsellable-stock-notice";
 import { PhotoManager } from "../photo-manager";
 import { ProductActions } from "../product-actions";
 import { ProductEditor } from "../product-editor";
@@ -127,6 +128,9 @@ export default async function ProductPage({
 					/>
 				}
 			/>
+			{trackedVariants.some((variant) => variant.stock.physical > 0) ? (
+				<UnsellableStockNotice warehouses={product.unsellableWarehouses} />
+			) : null}
 
 			{homepage && onHomepage ? (
 				<p className="mb-5 flex flex-wrap items-start gap-x-2 gap-y-1 rounded-md border border-border bg-accent/40 p-3 text-sm text-foreground">
