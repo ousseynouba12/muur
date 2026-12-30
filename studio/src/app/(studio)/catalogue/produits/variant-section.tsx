@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { currencyLabel } from "@studio/lib/format";
 import { combinationKey, suggestSku, type OptionValue } from "@studio/lib/products/rules";
 import type { ProductTypeDef, VariantDetail } from "@studio/lib/services/products";
-import { STOCK_STATUSES } from "@studio/lib/inventory/rules";
+import { isUnsellableStatus, STOCK_STATUSES } from "@studio/lib/inventory/rules";
 import { Button } from "@studio/ui/button";
 import { StatusBadge } from "@studio/ui/status-badge";
 import { ConfirmDialog } from "@studio/ui/confirm-dialog";
@@ -258,7 +258,9 @@ export function VariantSection({
 											{variant.tracked
 												? `${variant.stock.available} disponible${variant.stock.available > 1 ? "s" : ""}`
 												: "Stock non suivi"}
-											{variant.stockStatus === "faible" || variant.stockStatus === "rupture" ? (
+											{variant.stockStatus === "faible" ||
+											variant.stockStatus === "rupture" ||
+											isUnsellableStatus(variant.stockStatus) ? (
 												<StatusBadge tone={STOCK_STATUSES[variant.stockStatus].tone}>
 													{STOCK_STATUSES[variant.stockStatus].label}
 												</StatusBadge>

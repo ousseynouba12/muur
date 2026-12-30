@@ -39,3 +39,11 @@ query DashboardChannel($slug: String!) {
 		lowStock: metafield(key: "murideen.stock.low_threshold")
 	}
 }
+
+# Whether the store channel has any delivery area (read only when one of its warehouses cannot
+# sell, to tell « Livraison à configurer » from « Stock non commercialisable »).
+query StudioChannelDeliveryZones($channel: ID!) {
+	shippingZones(first: 1, filter: { channels: [$channel] }) {
+		totalCount
+	}
+}

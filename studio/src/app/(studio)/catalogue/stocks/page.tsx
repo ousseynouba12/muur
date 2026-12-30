@@ -16,6 +16,8 @@ import {
 	parseInventoryListParams,
 	describePending,
 	STOCK_STATUSES,
+	isUnsellableStatus,
+	type StockStatus,
 	VERIFY_AFTER_MS,
 	type InventoryRow,
 	type InventoryView,
@@ -30,7 +32,7 @@ import { EmptyState } from "@studio/ui/empty-state";
 import { ErrorState } from "@studio/ui/error-state";
 import { PageHeader } from "@studio/ui/page-header";
 import { UnsellableStockNotice } from "@studio/ui/unsellable-stock-notice";
-import { unsellableWarehouses } from "@studio/lib/services/channel";
+import { unsellableNotice } from "@studio/lib/services/channel";
 import { SearchFilterBar } from "@studio/ui/search-filter-bar";
 import { StatusBadge } from "@studio/ui/status-badge";
 import { SummaryCard } from "@studio/ui/summary-card";
@@ -85,7 +87,7 @@ export default async function CatalogueStocksPage({
 		);
 	}
 	const { threshold, channel } = inventory.data;
-	const unsellable = unsellableWarehouses(channel).map((warehouse) => warehouse.name);
+	const unsellable = unsellableNotice(channel);
 	const actions = (
 		<>
 			<Link href="/catalogue/stocks/reapprovisionner" className={studioButtonClassName({ size: "sm" })}>
@@ -127,7 +129,9 @@ export default async function CatalogueStocksPage({
 	// Quick-view counts follow the search and category: what each view would show.
 	const scoped = filterInventory(rows, { ...params, vue: undefined }, categoryIds);
 	const matching = params.vue
-		? scoped.filter((row) => row.status === INVENTORY_VIEWS[params.vue!].status)
+		? scoped.filter((row) =>
+				(INVENTORY_VIEWS[params.vue!].statuses as readonly StockStatus[]).includes(row.status),
+			)
 		: scoped;
 	const pageSize = params.par ?? DEFAULT_INVENTORY_PAGE_SIZE;
 	const page = paginate(matching, params.page ?? 1, pageSize);
@@ -258,6 +262,16 @@ export default async function CatalogueStocksPage({
 			label: INVENTORY_VIEWS.rupture.label,
 			count: scoped.filter((row) => row.status === "rupture").length,
 		},
+		// Units there but not for sale (delivery setup): shown only when the case exists.
+		...(summary.blocked > 0 || params.vue === "non-vendable"
+			? [
+					{
+						view: "non-vendable" as const,
+						label: INVENTORY_VIEWS["non-vendable"].label,
+						count: scoped.filter((row) => isUnsellableStatus(row.status)).length,
+					},
+				]
+			: []),
 	];
 
 	return (
@@ -281,11 +295,19 @@ export default async function CatalogueStocksPage({
 						value={String(summary.held)}
 						hint="Unités retenues par des commandes"
 					/>
-					<SummaryCard label="Disponibles" value={String(summary.available)} hint="Unités encore en vente" />
+					<SummaryCard
+						label="Disponibles"
+						value={String(summary.available)}
+						hint={
+							summary.blockedUnits > 0
+								? `Unités encore en vente · ${summary.blockedUnits} en stock mais non vendables (livraison)`
+								: "Unités encore en vente"
+						}
+					/>
 					<SummaryCard
 						label="Déclinaisons en alerte"
 						value={String(summary.alerts)}
-						hint={`${summary.out} en rupture · ${summary.low} en stock faible (≤ ${threshold})`}
+						hint={`${summary.out} en rupture · ${summary.low} en stock faible (≤ ${threshold})${summary.blocked > 0 ? ` · ${summary.blocked} non vendable${summary.blocked > 1 ? "s" : ""}` : ""}`}
 						href={summary.out > 0 ? "/catalogue/stocks?vue=rupture" : "/catalogue/stocks?vue=faible"}
 					/>
 				</div>

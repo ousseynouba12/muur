@@ -36,7 +36,7 @@ export type Inventory = {
 const warehouseIdsOf = (channel: StoreChannel) => channelWarehouseSets(channel).recorded;
 const rowOf = (variant: StudioInventoryVariantFragment, channel: StoreChannel) => {
 	const sets = channelWarehouseSets(channel);
-	return inventoryRow(variant, sets.recorded, channel.lowStockThreshold, sets.sellable);
+	return inventoryRow(variant, sets.recorded, channel.lowStockThreshold, sets.sellable, sets.blocked);
 };
 
 async function inventoryChannel(session: StaffSession): Promise<ServiceResult<StoreChannel>> {

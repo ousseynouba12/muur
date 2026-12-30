@@ -12,7 +12,7 @@ import {
 	PUBLICATION_STATUSES,
 	type MediaAssociation,
 } from "@studio/lib/products/rules";
-import { STOCK_STATUSES, stockStatus } from "@studio/lib/inventory/rules";
+import { isUnsellableStatus, STOCK_STATUSES, stockStatus } from "@studio/lib/inventory/rules";
 import { readProduct } from "@studio/lib/services/products";
 import { homepageProductReferences, readHomepageSettings } from "@studio/lib/services/catalogue-references";
 import { AccessDenied } from "@studio/ui/access-denied";
@@ -96,9 +96,16 @@ export default async function ProductPage({
 	const trackedVariants = product.variants.filter((variant) => variant.tracked);
 	const tracked = trackedVariants.length > 0;
 	const available = trackedVariants.reduce((sum, variant) => sum + variant.stock.available, 0);
-	const productStatus = stockStatus(available, product.lowStockThreshold, tracked);
+	const blocked = trackedVariants.reduce((sum, variant) => sum + variant.stock.blocked, 0);
+	const productStatus = stockStatus(available, product.lowStockThreshold, tracked, {
+		units: blocked,
+		cause: trackedVariants.find((variant) => variant.stock.blockedCause)?.stock.blockedCause ?? null,
+	});
 	const alerts = trackedVariants.filter(
-		(variant) => variant.stockStatus === "faible" || variant.stockStatus === "rupture",
+		(variant) =>
+			variant.stockStatus === "faible" ||
+			variant.stockStatus === "rupture" ||
+			isUnsellableStatus(variant.stockStatus),
 	).length;
 	const prices = product.variants.flatMap((variant) => (variant.price === null ? [] : [variant.price]));
 	const range = prices.length > 0 ? { min: Math.min(...prices), max: Math.max(...prices) } : null;
@@ -195,7 +202,9 @@ export default async function ProductPage({
 					<p className="text-xs text-muted-foreground">Disponible à la vente</p>
 					<div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm font-medium tabular-nums text-foreground">
 						{tracked ? plural(available, "unité", "unités") : "Stock non suivi"}
-						{productStatus === "faible" || productStatus === "rupture" ? (
+						{productStatus === "faible" ||
+						productStatus === "rupture" ||
+						isUnsellableStatus(productStatus) ? (
 							<StatusBadge tone={STOCK_STATUSES[productStatus].tone}>
 								{STOCK_STATUSES[productStatus].label}
 							</StatusBadge>

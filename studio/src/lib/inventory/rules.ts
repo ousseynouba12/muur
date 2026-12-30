@@ -7,6 +7,7 @@
  * is never added), tracked variants only (an untracked variant has no stock limit).
  */
 import { searchable, SALEOR_ID } from "@studio/lib/catalogue/ids";
+import type { BlockCause } from "@studio/lib/inventory/reach";
 import { variantStock, type StockFigures, type StockLineInput } from "@studio/lib/products/rules";
 import type { StatusTone } from "@studio/ui/status-badge";
 
@@ -53,23 +54,45 @@ export function checkThreshold(raw: unknown): { ok: true; value: number } | { ok
 
 /* --------------------------------------------------------------------- status */
 
-export type StockStatus = "en-stock" | "faible" | "rupture" | "non-suivi";
+export type StockStatus = "en-stock" | "faible" | "rupture" | "non-suivi" | BlockCause;
 
 export const STOCK_STATUSES: Record<StockStatus, { label: string; tone: StatusTone }> = {
 	"en-stock": { label: "En stock", tone: "success" },
 	faible: { label: "Stock faible", tone: "warning" },
 	rupture: { label: "En rupture", tone: "danger" },
 	"non-suivi": { label: "Stock non suivi", tone: "neutral" },
+	livraison: { label: "Livraison à configurer", tone: "warning" },
+	"non-commercialisable": { label: "Stock non commercialisable", tone: "warning" },
 };
+
+/** Statuses that need the merchant's attention because nothing can be sold. */
+export const UNSELLABLE_STATUSES: readonly StockStatus[] = ["livraison", "non-commercialisable"];
+export const isUnsellableStatus = (status: StockStatus) => UNSELLABLE_STATUSES.includes(status);
 
 /**
  * En stock: more than the threshold available · Stock faible: 1 to the threshold ·
- * En rupture: nothing available · Stock non suivi: Saleor does not limit this variant.
+ * Livraison à configurer / Stock non commercialisable: nothing for sale, but units are physically
+ * there in a warehouse no delivery area or pickup reaches (`blocked`, lib/inventory/reach.ts) ·
+ * En rupture: nothing for sale and nothing physically left · Stock non suivi: Saleor does not
+ * limit this variant. Sellable units always win: some for sale → En stock / Stock faible.
  */
-export function stockStatus(available: number, threshold: number, tracked = true): StockStatus {
+export function stockStatus(
+	available: number,
+	threshold: number,
+	tracked = true,
+	blocked: { units: number; cause: BlockCause | null } = { units: 0, cause: null },
+): StockStatus {
 	if (!tracked) return "non-suivi";
-	if (available <= 0) return "rupture";
+	if (available <= 0) return blocked.units > 0 ? (blocked.cause ?? "non-commercialisable") : "rupture";
 	return available <= threshold ? "faible" : "en-stock";
+}
+
+/** The status of stock figures (see `stockStatus`). */
+export function figuresStatus(figures: StockFigures, threshold: number, tracked = true): StockStatus {
+	return stockStatus(figures.available, threshold, tracked, {
+		units: figures.blocked,
+		cause: figures.blockedCause,
+	});
 }
 
 /* ------------------------------------------------------------------- variants */
@@ -127,8 +150,9 @@ export function inventoryRow(
 	threshold: number,
 	/** Warehouses Saleor sells from (default: all): the others count as physical, not available. */
 	sellableIds: ReadonlySet<string> = warehouseIds,
+	causes: ReadonlyMap<string, BlockCause> = new Map(),
 ): InventoryRow {
-	const figures = variantStock(variant.stocks, warehouseIds, sellableIds);
+	const figures = variantStock(variant.stocks, warehouseIds, sellableIds, causes);
 	const tracked = variant.trackInventory && !variant.preorder;
 	return {
 		variantId: variant.id,
@@ -148,7 +172,7 @@ export function inventoryRow(
 		tracked,
 		preorder: Boolean(variant.preorder),
 		figures,
-		status: stockStatus(figures.available, threshold, tracked),
+		status: figuresStatus(figures, threshold, tracked),
 		pending: parsePending(variant.pending),
 		lines: (variant.stocks ?? [])
 			.filter((stock) => warehouseIds.has(stock.warehouse.id))
@@ -164,7 +188,19 @@ export function inventoryRow(
 
 /** The four summary cards: tracked variants of the store channel only. */
 export function inventorySummary(rows: readonly InventoryRow[]) {
-	const summary = { physical: 0, held: 0, available: 0, alerts: 0, low: 0, out: 0, tracked: 0, untracked: 0 };
+	// `blocked`: variants with units in stock that cannot be sold (delivery setup), never in `out`.
+	const summary = {
+		physical: 0,
+		held: 0,
+		available: 0,
+		alerts: 0,
+		low: 0,
+		out: 0,
+		blocked: 0,
+		blockedUnits: 0,
+		tracked: 0,
+		untracked: 0,
+	};
 	for (const row of rows) {
 		if (!row.tracked) {
 			summary.untracked++;
@@ -174,8 +210,10 @@ export function inventorySummary(rows: readonly InventoryRow[]) {
 		summary.physical += row.figures.physical;
 		summary.held += row.figures.allocated + row.figures.reserved;
 		summary.available += row.figures.available;
+		summary.blockedUnits += row.figures.blocked;
 		if (row.status === "faible") summary.low++;
 		if (row.status === "rupture") summary.out++;
+		if (isUnsellableStatus(row.status)) summary.blocked++;
 	}
 	summary.alerts = summary.low + summary.out;
 	return summary;
@@ -184,9 +222,10 @@ export function inventorySummary(rows: readonly InventoryRow[]) {
 /* --------------------------------------------------------------- list filters */
 
 export const INVENTORY_VIEWS = {
-	faible: { label: "Stock faible", status: "faible" },
-	rupture: { label: "En rupture", status: "rupture" },
-} as const satisfies Record<string, { label: string; status: StockStatus }>;
+	faible: { label: "Stock faible", statuses: ["faible"] },
+	rupture: { label: "En rupture", statuses: ["rupture"] },
+	"non-vendable": { label: "Non vendable", statuses: ["livraison", "non-commercialisable"] },
+} as const satisfies Record<string, { label: string; statuses: readonly StockStatus[] }>;
 export type InventoryView = keyof typeof INVENTORY_VIEWS;
 export const INVENTORY_PAGE_SIZES = [25, 50, 100] as const;
 export const DEFAULT_INVENTORY_PAGE_SIZE = 25;
@@ -246,7 +285,8 @@ export function filterInventory<T extends InventoryRow>(
 ): T[] {
 	const words = params.q ? searchable(params.q).split(/\s+/).filter(Boolean) : [];
 	return rows.filter((row) => {
-		if (params.vue && row.status !== INVENTORY_VIEWS[params.vue].status) return false;
+		if (params.vue && !(INVENTORY_VIEWS[params.vue].statuses as readonly StockStatus[]).includes(row.status))
+			return false;
 		if (categoryIds && (!row.categoryId || !categoryIds.has(row.categoryId))) return false;
 		if (words.length === 0) return true;
 		const haystack = searchable(

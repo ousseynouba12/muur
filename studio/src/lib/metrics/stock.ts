@@ -4,7 +4,8 @@
  * not Saleor's `quantityAvailable`, which is capped by the per-checkout limit), the shop-wide
  * threshold, and untracked or pre-order variants left out (no stock limit).
  */
-import { inventoryRow, type InventoryVariantInput } from "@studio/lib/inventory/rules";
+import type { BlockCause } from "@studio/lib/inventory/reach";
+import { inventoryRow, isUnsellableStatus, type InventoryVariantInput } from "@studio/lib/inventory/rules";
 
 export type StockVariantInput = InventoryVariantInput;
 
@@ -22,6 +23,8 @@ export type StockAlert = {
 export type StockAlerts = {
 	out: number;
 	low: number;
+	/** Variants with units in stock that cannot be sold (no delivery area or pickup reaches them). */
+	blocked: number;
 	tracked: number;
 	alerts: StockAlert[];
 };
@@ -33,18 +36,26 @@ export function stockAlerts(
 		channelWarehouseIds: ReadonlySet<string>;
 		/** Warehouses Saleor sells from (default: all channel warehouses). */
 		sellableWarehouseIds?: ReadonlySet<string>;
+		/** Why each unsellable warehouse cannot sell. */
+		blockedCauses?: ReadonlyMap<string, BlockCause>;
 	},
 ): StockAlerts {
-	const result: StockAlerts = { out: 0, low: 0, tracked: 0, alerts: [] };
+	const result: StockAlerts = { out: 0, low: 0, blocked: 0, tracked: 0, alerts: [] };
 	for (const variant of variants) {
 		const row = inventoryRow(
 			variant,
 			options.channelWarehouseIds,
 			options.threshold,
 			options.sellableWarehouseIds,
+			options.blockedCauses,
 		);
 		if (!row.tracked) continue;
 		result.tracked++;
+		// Units there but not for sale (delivery setup): counted apart, never as out of stock.
+		if (isUnsellableStatus(row.status)) {
+			result.blocked++;
+			continue;
+		}
 		const level = row.status === "rupture" ? "out" : row.status === "faible" ? "low" : null;
 		if (!level) continue;
 		result[level]++;

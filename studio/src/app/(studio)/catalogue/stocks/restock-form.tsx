@@ -8,6 +8,7 @@ import {
 	ADJUSTMENT_TYPES,
 	MAX_QUANTITY,
 	STOCK_STATUSES,
+	isUnsellableStatus,
 	type StockStatus,
 } from "@studio/lib/inventory/rules";
 import { plural } from "@studio/lib/format";
@@ -142,7 +143,9 @@ export function RestockForm({
 											{variant.available} disponible
 											{variant.available > 1 ? "s" : ""}
 										</span>
-										{variant.status === "faible" || variant.status === "rupture" ? (
+										{variant.status === "faible" ||
+										variant.status === "rupture" ||
+										isUnsellableStatus(variant.status) ? (
 											<StatusBadge tone={STOCK_STATUSES[variant.status].tone}>
 												{STOCK_STATUSES[variant.status].label}
 											</StatusBadge>

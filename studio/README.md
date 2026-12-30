@@ -582,8 +582,19 @@ option and zones (`DashboardChannel`, `src/lib/inventory/reach.ts`); when a ware
 unreachable it reads the recorded lines again without the channel (`StudioWarehouseStockLines`,
 `src/lib/services/stock-lines.ts`), so every surface (product editor, Produits, categories,
 collections, Stocks, Réapprovisionner, Vue d'ensemble) shows the same figures: the units as
-« Stock physique », **0 « Disponibles »** (what the storefront can sell), « En rupture », and a
-« Stock non vendable en boutique » notice linking to Ma vitrine → Livraison. Creating a delivery
+« Stock physique », **0 « Disponibles »** (what the storefront can sell), and a notice linking to
+Ma vitrine → Livraison.
+
+Status of such a variant or product (never « En rupture », which stays for nothing physically
+left to sell): **« Livraison à configurer »** when the channel has no delivery area at all and
+pickup is off; **« Stock non commercialisable »** when delivery areas exist but none serves the
+warehouse (also when Studio cannot read the areas: `StudioChannelDeliveryZones`, MANAGE_SHIPPING,
+read only in this case). Units held by orders or checkouts are not « blocked »: a variant whose
+units are all held is « En rupture ». Any sellable unit keeps the usual « En stock » / « Stock
+faible ». Stocks gets a « Non vendable » quick view and counts these variants apart from the
+alerts (summary card, Vue d'ensemble); Produits' « En rupture » view and counter are then computed
+by Studio (every product of the channel, bounded; offset cursors) instead of Saleor's
+`OUT_OF_STOCK` filter, which counts delivery-blocked products as out of stock. Creating a delivery
 area (its zone is linked to the channel's warehouse) or turning pickup on makes the stock
 sellable everywhere, with no change to the quantities. When every warehouse is reachable (the
 usual case), no extra read is made. Tests: `src/lib/services/stock-reach.test.ts`.

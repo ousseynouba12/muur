@@ -126,7 +126,10 @@ export default async function ProductsPage({
 			header: "Stock",
 			cell: (product) => {
 				const tracked = product.variants > product.stock.untracked;
-				const status = stockStatus(product.stock.available, threshold, tracked);
+				const status = stockStatus(product.stock.available, threshold, tracked, {
+					units: product.stock.blocked,
+					cause: product.stock.blockedCause,
+				});
 				if (status === "en-stock")
 					return (
 						<span className="whitespace-nowrap tabular-nums">

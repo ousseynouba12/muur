@@ -1,14 +1,39 @@
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
+import type { BlockCause } from "@studio/lib/inventory/reach";
 
 /**
  * Stock recorded in a warehouse that no delivery area or pickup point reaches: Saleor keeps the
  * units, but the storefront shows the products out of stock and the cart refuses them
  * (lib/inventory/reach.ts). Studio counts those units as physical stock, never as available.
  */
-export function UnsellableStockNotice({ warehouses }: { warehouses: readonly string[] }) {
+const CAUSES: Record<BlockCause, { title: string; reason: (names: string, plural: boolean) => string }> = {
+	livraison: {
+		title: "Livraison à configurer",
+		reason: (names, plural) =>
+			`Aucune zone de livraison n'est configurée et le retrait est désactivé : ${plural ? "les entrepôts" : "l'entrepôt"} ${names} ne ${plural ? "peuvent" : "peut"} pas encore vendre.`,
+	},
+	"non-commercialisable": {
+		title: "Stock non commercialisable",
+		reason: (names, plural) =>
+			`${plural ? "Les entrepôts" : "L'entrepôt"} ${names} ${plural ? "ne sont desservis" : "n'est desservi"} par aucune zone de livraison de la boutique et le retrait y est désactivé.`,
+	},
+};
+
+export function UnsellableStockNotice({
+	warehouses,
+}: {
+	warehouses: readonly { name: string; cause: BlockCause }[];
+}) {
 	if (warehouses.length === 0) return null;
-	const names = warehouses.map((name) => `« ${name} »`).join(", ");
+	const causes = (Object.keys(CAUSES) as BlockCause[]).flatMap((cause) => {
+		const names = warehouses
+			.filter((warehouse) => warehouse.cause === cause)
+			.map((warehouse) => `« ${warehouse.name} »`);
+		return names.length > 0
+			? [{ cause, text: CAUSES[cause].reason(names.join(", "), names.length > 1) }]
+			: [];
+	});
 	return (
 		<div
 			role="status"
@@ -17,14 +42,16 @@ export function UnsellableStockNotice({ warehouses }: { warehouses: readonly str
 		>
 			<p className="flex items-center gap-1.5 font-medium">
 				<TriangleAlert className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-				Stock non vendable en boutique
+				{causes.map(({ cause }) => CAUSES[cause].title).join(" · ")}
 			</p>
+			{causes.map(({ cause, text }) => (
+				<p key={cause}>{text}</p>
+			))}
 			<p>
-				{warehouses.length === 1 ? "L'entrepôt" : "Les entrepôts"} {names}{" "}
-				{warehouses.length === 1 ? "n'est desservi" : "ne sont desservis"} par aucune zone de livraison et le
-				retrait y est désactivé. Les quantités restent enregistrées (« en stock »), mais elles ne sont pas
-				disponibles à la vente : la boutique affiche ces articles en rupture. Elles le deviennent dès
-				qu&apos;une zone de livraison ou le retrait est configuré.
+				Les quantités restent enregistrées (« en stock ») mais ne sont pas disponibles à la vente : la
+				boutique en ligne affiche ces articles indisponibles. Elles le deviennent dès qu&apos;une zone de
+				livraison desservant l&apos;entrepôt ou le retrait est configuré. Ce n&apos;est pas une rupture de
+				stock.
 			</p>
 			<Link
 				href="/vitrine/livraison"

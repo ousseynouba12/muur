@@ -16,6 +16,8 @@ import {
 import type { StaffSession } from "@studio/lib/auth/session";
 import { collectPages } from "@studio/lib/metrics/pagination";
 import {
+	DEFAULT_PRODUCT_PAGE_SIZE,
+	productListFilter,
 	productListVariables,
 	type ProductListParams,
 	type ProductView,
@@ -33,8 +35,15 @@ import {
 	type PublicationKey,
 	type StockFigures,
 } from "@studio/lib/products/rules";
-import { stockStatus, type StockStatus } from "@studio/lib/inventory/rules";
-import { channelWarehouseSets, readStoreChannel, unsellableWarehouses, type StoreChannel } from "./channel";
+import { figuresStatus, type StockStatus } from "@studio/lib/inventory/rules";
+import {
+	channelWarehouseSets,
+	readStoreChannel,
+	unsellableNotice,
+	unsellableWarehouses,
+	type StoreChannel,
+	type UnsellableWarehouse,
+} from "./channel";
 import { withRecordedProductStock, withRecordedStock } from "./stock-lines";
 import { MESSAGES, unavailable, type ServiceResult } from "./result";
 
@@ -71,7 +80,7 @@ export function productRowFrom(node: StudioProductRowFragment, channel: StoreCha
 		category: node.category?.name ?? null,
 		publication: publicationKey(node.channelListings, channel.slug, price !== null),
 		price,
-		stock: productStock(node.variants, warehouses.recorded, warehouses.sellable),
+		stock: productStock(node.variants, warehouses.recorded, warehouses.sellable, warehouses.blocked),
 		variants: node.variants?.length ?? 0,
 		inChannel: (node.channelListings ?? []).some((listing) => listing.channel.slug === channel.slug),
 	};
@@ -90,7 +99,7 @@ export type ProductsPage = {
 	/** Shop-wide low-stock threshold (Catalogue → Stocks). */
 	threshold: number;
 	/** Channel warehouses no delivery or pickup reaches (their stock is not sellable). */
-	unsellableWarehouses: string[];
+	unsellableWarehouses: UnsellableWarehouse[];
 };
 
 const denied = { status: "forbidden" as const };
@@ -104,12 +113,96 @@ async function catalogueChannel(session: StaffSession): Promise<ServiceResult<St
 	return readStoreChannel(session);
 }
 
+/* Delivery-blocked stock and « En rupture ». Saleor's OUT_OF_STOCK filter counts a product whose
+ * units sit in a warehouse no delivery area or pickup reaches as out of stock. When the store has
+ * such a warehouse, Studio reads every product of the channel (bounded, never truncated) and
+ * applies its own rule (nothing physically left to sell), with offset cursors for the pages. */
+const ALL_PRODUCTS_MAX_PAGES = 30;
+const OFFSET_PREFIX = "studio-offset:";
+const offsetCursor = (offset: number) => btoa(`${OFFSET_PREFIX}${offset}`);
+function cursorOffset(cursor: string | null | undefined): number | null {
+	if (!cursor) return null;
+	try {
+		const decoded = atob(cursor);
+		if (!decoded.startsWith(OFFSET_PREFIX)) return null;
+		const value = Number(decoded.slice(OFFSET_PREFIX.length));
+		return Number.isInteger(value) && value >= 0 ? value : null;
+	} catch {
+		return null;
+	}
+}
+
+async function readAllProductRows(
+	session: StaffSession,
+	channel: StoreChannel,
+	filter: ReturnType<typeof productListFilter>,
+): Promise<ServiceResult<ProductRow[]>> {
+	let forbidden = false;
+	const pages = await collectPages<StudioProductRowFragment>(async (after) => {
+		const result = await session.saleor(ProductsListDocument, {
+			variables: { channel: channel.slug, filter, first: 100, after },
+		});
+		if (!result.ok) {
+			forbidden = result.error.kind === "forbidden";
+			return { error: result.error };
+		}
+		const connection = result.data.products;
+		return {
+			items: connection?.edges.map(({ node }) => node) ?? [],
+			hasNextPage: connection?.pageInfo.hasNextPage ?? false,
+			endCursor: connection?.pageInfo.endCursor ?? null,
+		};
+	}, ALL_PRODUCTS_MAX_PAGES);
+	if (forbidden) return denied;
+	if (!pages.ok) return unavailable(pages.reason === "too_large" ? MESSAGES.tooLarge : MESSAGES.saleor);
+	const nodes = await withRecordedProductStock(session, channel, pages.items);
+	return {
+		status: "ok",
+		data: nodes.flatMap((node) => {
+			const row = productRowFrom(node, channel);
+			return row ? [row] : [];
+		}),
+	};
+}
+
+async function readOutOfStockPage(
+	session: StaffSession,
+	channel: StoreChannel,
+	params: ProductListParams,
+): Promise<ServiceResult<ProductsPage>> {
+	const all = await readAllProductRows(session, channel, productListFilter({ ...params, vue: undefined }));
+	if (all.status !== "ok") return all;
+	const rows = all.data.filter((row) => row.stock.outOfStock);
+	const size = params.par ?? DEFAULT_PRODUCT_PAGE_SIZE;
+	const before = cursorOffset(params.avant);
+	const start = before !== null ? Math.max(0, before - size) : (cursorOffset(params.apres) ?? 0);
+	const end = Math.min(rows.length, start + size);
+	return {
+		status: "ok",
+		data: {
+			currency: channel.currency,
+			threshold: channel.lowStockThreshold,
+			unsellableWarehouses: unsellableNotice(channel),
+			totalCount: rows.length,
+			pageInfo: {
+				hasNextPage: end < rows.length,
+				hasPreviousPage: start > 0,
+				startCursor: offsetCursor(start),
+				endCursor: offsetCursor(end),
+			},
+			rows: rows.slice(start, end),
+		},
+	};
+}
+
 export async function readProductsList(
 	session: StaffSession,
 	params: ProductListParams,
 ): Promise<ServiceResult<ProductsPage>> {
 	const channel = await catalogueChannel(session);
 	if (channel.status !== "ok") return channel;
+	if (params.vue === "rupture" && unsellableWarehouses(channel.data).length > 0)
+		return readOutOfStockPage(session, channel.data, params);
 	const result = await session.saleor(ProductsListDocument, {
 		variables: productListVariables(params, channel.data.slug),
 	});
@@ -126,7 +219,7 @@ export async function readProductsList(
 		data: {
 			currency: channel.data.currency,
 			threshold: channel.data.lowStockThreshold,
-			unsellableWarehouses: unsellableWarehouses(channel.data).map((warehouse) => warehouse.name),
+			unsellableWarehouses: unsellableNotice(channel.data),
 			totalCount: products.totalCount ?? null,
 			pageInfo: {
 				hasNextPage: products.pageInfo.hasNextPage,
@@ -153,14 +246,21 @@ export async function readProductsCounts(session: StaffSession): Promise<Service
 	const { all, published, drafts, outOfStock } = result.data;
 	const counts = [all, published, drafts, outOfStock].map((connection) => connection?.totalCount);
 	if (counts.some((count) => typeof count !== "number")) return unavailable(MESSAGES.saleor);
-	const [total, publies, brouillons, rupture] = counts as number[];
+	const [total, publies, brouillons, saleorRupture] = counts as number[];
+	// See readOutOfStockPage: Saleor's count includes delivery-blocked products.
+	let rupture = saleorRupture!;
+	if (unsellableWarehouses(channel.data).length > 0) {
+		const all = await readAllProductRows(session, channel.data, {});
+		if (all.status !== "ok") return all;
+		rupture = all.data.filter((row) => row.stock.outOfStock).length;
+	}
 	return {
 		status: "ok",
 		data: {
 			all: total!,
 			publies: publies!,
 			brouillons: brouillons!,
-			rupture: rupture!,
+			rupture,
 			incomplete: Math.max(0, total! - publies! - brouillons!),
 		},
 	};
@@ -361,7 +461,7 @@ export type ProductDetail = {
 	/** Shop-wide low-stock threshold (Catalogue → Stocks). */
 	lowStockThreshold: number;
 	/** Channel warehouses no delivery or pickup reaches (their stock is not sellable). */
-	unsellableWarehouses: string[];
+	unsellableWarehouses: UnsellableWarehouse[];
 };
 
 export function toProductDetail(product: StudioProductFragment, channel: StoreChannel): ProductDetail | null {
@@ -421,10 +521,10 @@ export function toProductDetail(product: StudioProductFragment, channel: StoreCh
 				),
 				price: listingEntry?.price?.amount ?? null,
 				listingId: listingEntry?.id ?? null,
-				stock: variantStock(variant.stocks, warehouses.recorded, warehouses.sellable),
+				stock: variantStock(variant.stocks, warehouses.recorded, warehouses.sellable, warehouses.blocked),
 				tracked: variant.trackInventory,
-				stockStatus: stockStatus(
-					variantStock(variant.stocks, warehouses.recorded, warehouses.sellable).available,
+				stockStatus: figuresStatus(
+					variantStock(variant.stocks, warehouses.recorded, warehouses.sellable, warehouses.blocked),
 					channel.lowStockThreshold,
 					variant.trackInventory,
 				),
@@ -434,7 +534,7 @@ export function toProductDetail(product: StudioProductFragment, channel: StoreCh
 		currency: channel.currency,
 		warehouse: channel.warehouses[0] ?? null,
 		lowStockThreshold: channel.lowStockThreshold,
-		unsellableWarehouses: unsellableWarehouses(channel).map((warehouse) => warehouse.name),
+		unsellableWarehouses: unsellableNotice(channel),
 	};
 }
 

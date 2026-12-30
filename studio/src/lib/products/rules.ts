@@ -10,6 +10,7 @@
  *   stock line is available for `quantity − allocated − reserved` in the store channel's
  *   warehouses; a product is « En rupture » when none of its stock lines has any.
  */
+import type { BlockCause } from "@studio/lib/inventory/reach";
 import { parseAmountInput } from "@studio/lib/orders/money";
 
 /* ------------------------------------------------------------------ publication */
@@ -66,9 +67,23 @@ export type StockFigures = {
 	 * sell from (a warehouse no delivery or pickup reaches counts as physical, never as available).
 	 */
 	available: number;
+	/**
+	 * Units that would be available but sit in warehouses Saleor cannot sell from (no delivery area
+	 * or pickup reaches them): physically there, not for sale. Never counted as available.
+	 */
+	blocked: number;
+	/** Why those units cannot be sold (null when `blocked` is 0). */
+	blockedCause: BlockCause | null;
 };
 
-const ZERO: StockFigures = { physical: 0, allocated: 0, reserved: 0, available: 0 };
+const ZERO: StockFigures = {
+	physical: 0,
+	allocated: 0,
+	reserved: 0,
+	available: 0,
+	blocked: 0,
+	blockedCause: null,
+};
 
 /**
  * Stock of one variant in the given warehouses (Saleor's per-line availability rule).
@@ -78,16 +93,22 @@ export function variantStock(
 	stocks: readonly StockLineInput[] | null | undefined,
 	warehouseIds: ReadonlySet<string>,
 	sellableIds: ReadonlySet<string> = warehouseIds,
+	/** Cause per unsellable warehouse (default: « non commercialisable »). */
+	causes: ReadonlyMap<string, BlockCause> = new Map(),
 ): StockFigures {
 	const figures = { ...ZERO };
 	for (const stock of stocks ?? []) {
 		if (!warehouseIds.has(stock.warehouse.id)) continue;
 		const reserved = stock.quantityReserved ?? 0;
+		const free = Math.max(0, stock.quantity - stock.quantityAllocated - reserved);
 		figures.physical += stock.quantity;
 		figures.allocated += stock.quantityAllocated;
 		figures.reserved += reserved;
-		if (sellableIds.has(stock.warehouse.id))
-			figures.available += Math.max(0, stock.quantity - stock.quantityAllocated - reserved);
+		if (sellableIds.has(stock.warehouse.id)) figures.available += free;
+		else if (free > 0) {
+			figures.blocked += free;
+			figures.blockedCause ??= causes.get(stock.warehouse.id) ?? "non-commercialisable";
+		}
 	}
 	return figures;
 }
@@ -99,6 +120,7 @@ export function productStock(
 		| undefined,
 	warehouseIds: ReadonlySet<string>,
 	sellableIds: ReadonlySet<string> = warehouseIds,
+	causes: ReadonlyMap<string, BlockCause> = new Map(),
 ): StockFigures & { outOfStock: boolean; untracked: number } {
 	const total = { ...ZERO };
 	let untracked = 0;
@@ -109,13 +131,17 @@ export function productStock(
 			untracked++;
 			continue;
 		}
-		const figures = variantStock(variant.stocks, warehouseIds, sellableIds);
+		const figures = variantStock(variant.stocks, warehouseIds, sellableIds, causes);
 		total.physical += figures.physical;
 		total.allocated += figures.allocated;
 		total.reserved += figures.reserved;
 		total.available += figures.available;
+		total.blocked += figures.blocked;
+		total.blockedCause ??= figures.blockedCause;
 	}
-	return { ...total, outOfStock: untracked === 0 && total.available <= 0, untracked };
+	// Out of stock = nothing physically left to sell; units held back only by the delivery setup
+	// are « Livraison à configurer » / « Stock non commercialisable », never « En rupture ».
+	return { ...total, outOfStock: untracked === 0 && total.available <= 0 && total.blocked <= 0, untracked };
 }
 
 /* ------------------------------------------------------------------------ price */

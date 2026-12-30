@@ -30,3 +30,16 @@ export function warehouseSellable(
 		node.channels.some((channel) => channel.id === channelId),
 	);
 }
+
+/**
+ * Why a warehouse's stock cannot be sold, as the merchant can act on it:
+ * - `livraison`: the channel has no delivery area at all and pickup is off (« Livraison à
+ *   configurer »: nothing is set up yet);
+ * - `non-commercialisable`: the channel has delivery areas, but none serves this warehouse, and it
+ *   offers no pickup (« Stock non commercialisable »); also when Studio cannot tell which.
+ */
+export type BlockCause = "livraison" | "non-commercialisable";
+
+export function blockCause(channelHasDeliveryZones: boolean | null): BlockCause {
+	return channelHasDeliveryZones === false ? "livraison" : "non-commercialisable";
+}

@@ -60,7 +60,14 @@ describe("stock (Saleor's availability rule)", () => {
 			],
 			W,
 		);
-		expect(stock).toEqual({ physical: 10, allocated: 3, reserved: 2, available: 5 });
+		expect(stock).toEqual({
+			physical: 10,
+			allocated: 3,
+			reserved: 2,
+			available: 5,
+			blocked: 0,
+			blockedCause: null,
+		});
 		expect(variantStock([{ warehouse: { id: "w1" }, quantity: 2, quantityAllocated: 5 }], W).available).toBe(
 			0,
 		);

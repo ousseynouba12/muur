@@ -190,10 +190,12 @@ export default async function OverviewPage() {
 											? "Aucune alerte"
 											: plural(stock.data.out + stock.data.low, "déclinaison", "déclinaisons")
 									}
-									hint={`${stock.data.out} en rupture · ${stock.data.low} en stock faible (${stock.data.threshold} disponible${stock.data.threshold > 1 ? "s" : ""} ou moins)`}
+									hint={`${stock.data.out} en rupture · ${stock.data.low} en stock faible (${stock.data.threshold} disponible${stock.data.threshold > 1 ? "s" : ""} ou moins)${stock.data.blocked > 0 ? ` · ${stock.data.blocked} non vendable${stock.data.blocked > 1 ? "s" : ""} (livraison)` : ""}`}
 									href={
 										stock.data.out + stock.data.low === 0
-											? "/catalogue/stocks"
+											? stock.data.blocked > 0
+												? "/catalogue/stocks?vue=non-vendable"
+												: "/catalogue/stocks"
 											: stock.data.out > 0
 												? "/catalogue/stocks?vue=rupture"
 												: "/catalogue/stocks?vue=faible"

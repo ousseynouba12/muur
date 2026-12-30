@@ -285,7 +285,14 @@ describe("status rules (one threshold everywhere)", () => {
 			new Set([W.id]),
 			5,
 		);
-		expect(row.figures).toEqual({ physical: 10, allocated: 6, reserved: 2, available: 2 });
+		expect(row.figures).toEqual({
+			physical: 10,
+			allocated: 6,
+			reserved: 2,
+			available: 2,
+			blocked: 0,
+			blockedCause: null,
+		});
 		expect(row.status).toBe("faible");
 	});
 });
